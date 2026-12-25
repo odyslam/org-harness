@@ -141,6 +141,13 @@ approves the intended audience. Access to another session through a history
 tool does not authorize scheduled learning from it. Automatic cross-session
 consolidation remains open.
 
+[Learning evidence](IDEAS.md#human-evidence) requires a private admission
+receipt for conversation text. A foreground CLI receipt stores the session
+ID, request ID and a digest bound to the exact input and session binding.
+That receipt can exist even with learning paused. The receipt does not copy
+the prompt into review sources or authorize model calls. Task events and
+other generated continuations cannot ground a human preference.
+
 A shared note records `MemberReview`: reviewer principal (from the authenticated
 host binding, never request text), request ID, shareable evidence and uncertainty.
 This attests a member review, not independent verification of the source claim.

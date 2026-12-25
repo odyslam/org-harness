@@ -354,32 +354,28 @@ interval before considering the next model review. This option also authorizes t
 copied text to become eligible for the already authorized model reviewer. It stops
 with the reviewer process or when its per-process review limit is exhausted.
 
-The importer checks the session registry, the member's current exact scope and the
-recognized foreground role/binding, reads only `operator-runtime`, and verifies each
-page against the committed gate sequence. Only `prompt` inputs with the plain text
-shape produced by the local operator become private sources. Incomplete projections
-trigger bounded single-gate recovery: it checks the prompt identity and supported
-same-gate chunk hashes and lengths before copying the full prompt. Unsupported or
-unavailable content, corrupt chunks, configured-limit failures, unavailable gates,
-and changed logs stop the page; no unread message is skipped. The atomic desk save
-includes the copied sources and per-session gate checkpoint. On a lost save acknowledgment, inspect
-the checkpoint; a later scan resumes from the persisted value. Already captured
-prompts deduplicate by session, request ID and content. Deleting a source after its
-checkpoint has passed does not rewind that checkpoint or delete the native log. If a
-prompt is removed before its first history scan, a later authorized import can copy it.
+The importer checks the registered foreground binding and member scope.
+It reads a bounded range of committed nanocode gates from `operator-runtime`.
+[Input checks](IDEAS.md#human-evidence) require a matching private receipt
+and use the final text for supported edits. The importer skips known
+generated events. It stops without saving the page on missing proof,
+unsupported content, corrupt chunks, policy overflow or a changed log.
+Older CLI sessions without receipts may therefore stop at the first prompt.
 
-If compaction retired gates that may precede the cursor, the checkpoint permanently
-marks a possible gap. A caught-up checkpoint means only that currently available gates
-were copied as of the displayed scan, not that all prior dialogue was retained or that
-model review succeeded. The importer does not recover assistant replies or other
-applications' history. The pinned SDK projection limits payload size. Direct recovery
-can read supported inline content and plain chunks stored in the same gate, within the
-configured page limits; older compressed chunks, references outside that gate and
-missing content may still block later messages rather than being silently skipped.
-Paused learning stops new captures. Membership is rechecked before
-saving, but that check and the desk write are separate local operations; this is not a
-hosted, transactional revocation guarantee. Page/response limits bound copied data,
-not total SDK index I/O; the read is also subject to the configured request timeout.
+The importer verifies hashes and lengths for plain chunks in the same gate.
+Legacy compressed chunks and external references remain unsupported.
+If compaction retired earlier gates, the checkpoint retains a visible gap.
+The request timeout and page limits bound each scan. Membership is checked
+again before saving. That check and the local write are separate operations.
+
+The desk saves the copied sources and per-session checkpoint together.
+After a lost acknowledgment, inspect that checkpoint. A later scan resumes
+at the saved position. The checkpoint records copying only. It says nothing
+about model review or the completeness of earlier history. Already captured
+prompts deduplicate by session, request and text. Removing a source leaves
+the checkpoint and native history intact. A later authorized import can copy
+a removed prompt if its gate has yet to be scanned. Pausing learning stops
+new captures.
 
 ## Durable behavior
 
@@ -512,9 +508,10 @@ See [Attached tasks](TASKS.md) for lifecycle and recovery boundaries.
 ## Conversation recall
 
 The foreground operator can query retained native conversation history through
-`log_query`. Visibility stays within its member, project and bound account.
-It can recall an earlier decision in a new session without pooling colleagues'
-private conversations. The operator prints this disclosure before dispatch.
+`log_query`. Private recall stays within the member, project and bound account.
+[Member history](BRAIN.md#history-composition) also includes sessions of
+spaces the caller currently belongs to, under each space's own account.
+A space cannot query a member's private conversation.
 
 Recalled text can reach the model under the existing workspace-data authorization.
 Recall neither enables automatic review nor stores a shared memory. Result limits

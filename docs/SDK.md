@@ -64,8 +64,13 @@ The same Rust brain serves native and WASM. SQLite and local workerd exercise
 this path. PostgreSQL execution remains unverified.
 
 Shared memory uses nanocode SQL. Private history uses `SqlGates`, `GateLogIndex`
-and `LogQueryTools`. These do not require a second persistence engine or a copied
-inference loop.
+and `LogQueryTools`. [Learning inputs](IDEAS.md#human-evidence) use
+`nanocode_gates::unframed`, SDK input classes, prompt types and private receipts.
+The pin exposes `prompt_id` but keeps keyed steer and edit IDs private.
+The [Rust reader](../crates/runtime/harness/src/history/export/input.rs)
+checks those IDs against the pinned wire format using the SDK's hash and
+varint primitives. Recheck this boundary on SDK upgrades. The harness
+continues to use the native inference loop and gate store.
 Hosted session review and space management also add no SDK primitive: they compose
 the existing session registry, preference snapshot, catalog CAS and organizational
 space rules in Rust. TypeScript authenticates/routes and asks the host to provision

@@ -205,9 +205,14 @@ uncertainty; a recent review does not make an old fact current.
 Its tool-aware workflow directs investigation before drafting, same-ID draft
 revision, explicit withdrawal, evidence-backed handoff and source-grounded
 learning proposals. A proposal still requires human review before memory changes.
-The operator is **not** a complete autonomous executive assistant: there are no connected accounts, provider sends, host shell, browser,
-connected-app learning or full conversation-history review. A private Cloudflare
-adapter exists and passes local workerd checks, but is not deployed. A separate opt-in importer can review retained foreground user prompts as described below; it does not import assistant replies or lost history. A bounded live Codex subscription check verified draft persistence, restart and a memory-driven revision. This does not establish general model quality.
+The operator can use a [sandboxed hand](docs/WORKBENCH.md) and explicitly
+installed adapters. It has no general message sender, browser or host shell.
+Learning from newly connected accounts and consolidation across conversations
+remain open. The [local importer](#import-retained-operator-history-without-model-calls)
+can copy verified foreground text for private review. A bounded live Codex
+check covered draft persistence, restart and a memory-driven revision.
+See the [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage)
+for separate local workerd checks and deployment limits.
 
 1. Create the local desk first, import documents and review or teach memory.
    Stop the desk before starting the operator; both take the same workspace lock.
@@ -511,14 +516,16 @@ Procedure packs are selected by the host rather than inferred from task keywords
 
 ## Historical recall and source evidence
 
-`history_tool` composes nanocode's `GateLogIndex` and `LogQueryTools`. It verifies
-the registered binding, enumerates only sessions in the exact organization,
-principal, and project scope, and binds access to the calling session. Arbitrary
-query predicates cannot add foreign sessions to that index. No second transcript
-store is maintained. The visible-session set is a snapshot: rebuild the tool to
-include later registrations or to apply a changed host authorization decision.
-Registry enumeration currently scans registered bindings; it is not a measured
-large-tenant implementation.
+Use [`Brain::history_tool`](docs/BRAIN.md#history-composition) for local
+organizational recall. It rechecks membership, filters private sessions by
+member, project and account, and includes permitted space sessions under
+each space's own account. The [Worker](docs/CLOUDFLARE.md#private-history)
+offers paged private foreground recall. Neither path authorizes learning
+or publication.
+
+The lower-level `history::history_tool` is for a static trusted host. It
+snapshots the registered scope without live membership or account filtering.
+All three paths reuse nanocode's gate logs.
 
 History is evidence of past observations, not current business truth. Native query
 limits report `truncated`; consumers must paginate or narrow queries rather than
@@ -616,7 +623,9 @@ The operator hand adds an offline virtual [workbench](docs/WORKBENCH.md), never 
 scripts/check
 ```
 
-The check runs formatting, Clippy, contract and fault-injection tests, a
+Run `scripts/check-ledger` alone to verify capability IDs, totals, work
+assignments, implementation order and local documentation links offline.
+The full check also runs formatting, Clippy, contract and fault-injection tests, a
 portable-library WASM check, and all three native demonstrations. Dependencies
 must already be cached.
 The demo uses a caller policy of 30 seconds and 1 MiB per remote frame.

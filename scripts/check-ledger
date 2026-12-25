@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Check ledger bookkeeping and local guide links without SDK or model access."""
+from collections import Counter, defaultdict
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parents[1]
+ledger = (root / "docs/IDEAS.md").read_text()
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(f"ledger: {message}")
+
+
+def rows(text):
+    for line in text.splitlines():
+        if line.startswith("| ") and line.endswith(" |"):
+            yield [cell.strip() for cell in line[1:-1].split("|")]
+
+
+def section(title):
+    heading = f"\n## {title}\n"
+    require(ledger.count(heading) == 1, f"expected one {title} section")
+    return ledger.split(heading)[1].split("\n## ")[0]
+
+
+# Only the capability tables define IDs. Later sections refer back to them.
+tables = list(rows(ledger.split("\n## Conversation boundaries\n")[0]))
+families = "FPMHATCB"
+states = ["Checked", "Partial", "Open", "SDK", "Intentional"]
+counts = defaultdict(Counter)
+decisions = defaultdict(set)
+other = {"G": "Backend portability", "S": "Shared spaces", "W": "Optional CRM"}
+ids = []
+space_work = set()
+for code, *cells in tables:
+    if not re.fullmatch(r"[A-Z]\d\d", code):
+        continue
+    require(code not in ids, f"duplicate {code}")
+    ids.append(code)
+    if code.startswith("N"):
+        require(len(cells) == 2 and all(cells), f"incomplete finding {code}")
+        continue
+    require(code[0] in families or code[0] in other, f"unclassified ID {code}")
+    require(len(cells) == 4 and all(cells), f"incomplete row {code}")
+    _, _, state, gate = cells
+    require(state in states, f"unknown state for {code}")
+    if code.startswith("S") and state == "Partial":
+        space_work.add(code)
+    if code[0] in other:
+        counts[other[code[0]]][state] += 1
+        continue
+    counts["Foundation"][state] += 1
+    if state == "Partial":
+        decision = re.match(r"\*\*(Finish S\d+|Validate|Adapter-only)\.\*\*", gate)
+        require(decision, f"{code} needs a decision")
+        decisions[decision[1]].add(code)
+    if gate.startswith("**Planned Open.**"):
+        require(state == "Open", f"{code} is already {state}")
+        decisions["Planned Open"].add(code)
+
+for key in families + "SGW":
+    series = [i for i in ids if i[0] == key]
+    require(series and series == [f"{key}{i:02}" for i in range(1, len(series) + 1)],
+            f"missing or out-of-order numbering in {key}")
+require([f"N{i:02}" for i in range(1, 9)] == [i for i in ids if i.startswith("N")], "expected findings N01 through N08")
+for scope, count in counts.items():
+    expected = [scope, *(str(count[s]) for s in states), str(sum(count.values()))]
+    require([row for row in tables if row[0] == scope] == [expected], f"expected {expected}")
+
+queue = {}
+for label, size, members in rows(section("Current open foundation gates")):
+    if label in ("Decision", "---"):
+        continue
+    key = label.split(",")[0].split(" with ")[0]
+    listed = members.split(", ")
+    require(key not in queue and len(listed) == len(set(listed)) == int(size), f"bad count or duplicate in {label}")
+    queue[key] = set(listed)
+require(queue == decisions, f"queue disagrees with rows, expected {dict(decisions)}")
+plan = set(re.findall(r"\b[A-Z]\d\d\b", section("Implementation order").split("### Remaining work")[-1]))
+needed = space_work.union(*(items for key, items in decisions.items() if key != "Adapter-only"))
+require(not needed - plan, f"missing from implementation order: {sorted(needed - plan)}")
+extra = plan - needed - {i for i in ids if i.startswith("S")}
+require(not extra, f"unexpected IDs in remaining work: {sorted(extra)}")
+require(plan.issubset(ids), f"unknown IDs in plan: {sorted(plan.difference(ids))}")
+
+evidence = [row[0].split()[0] for row in rows(section("Research-to-implementation reconciliation"))
+            if re.match(r"E\d+ ", row[0])]
+require(evidence == [f"E{i}" for i in range(1, 19)], "expected original evidence families E1 through E18")
+
+links = 0
+for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", *root.glob("docs/*.md")]:
+    for target in re.findall(r"\]\(([^()\s]+)\)", file.read_text()):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        name, _, anchor = target.partition("#")
+        path = file.parent / name if name else file
+        require(path.exists(), f"{file.name} missing target {target}")
+        if anchor and path.suffix == ".md":
+            headings = re.findall(r"^#+ (.*)$", path.read_text(), re.M)
+            slugs = {re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-") for title in headings}
+            require(anchor in slugs, f"{file.name} missing heading {target}")
+        links += 1
+
+print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, totals, queue, plan and {links} local links")

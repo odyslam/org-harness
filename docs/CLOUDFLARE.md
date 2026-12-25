@@ -561,7 +561,9 @@ uncertain provider call. The shared alarm never retries publication.
 
 The reviewer must read its source, check current authorized memory, ground each
 proposal in an exact human excerpt, and finish consistently with its proposal
-count. A native completed receipt is also required before advancing the cursor.
+count. Once a model review starts, advancing the cursor also requires a native
+completion receipt. A complete window containing no eligible human input
+can advance without dispatch. Unverified input blocks that shortcut.
 Every model request is charged durably **before** transport. Authorization is
 checked around model/tool egress and export release. Pause/revocation cannot recall
 bytes already delivered to a provider, but prevent subsequent authorized work.
