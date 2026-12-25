@@ -28,7 +28,7 @@ fn guidance(names: &[&str], catalog: bool) -> String {
         ),
         (
             &["artifacts_list", "artifacts_read", "artifacts_write"][..],
-            "For requested files use artifacts_list and artifacts_read to find existing work, then artifacts_write for a private UTF-8 deliverable with sources and gaps. Revise the same ID at its exact revision. Read back contents before citing ID and revision. Reconcile uncertainty before retrying. Saving grants no publication, approval or task acceptance.",
+            "For requested files use artifacts_list and artifacts_read to find existing work, then artifacts_write for a private UTF-8 deliverable with sources and gaps. Revise the same ID at its exact revision. Read back contents before citing ID and revision. Reconcile uncertainty before retrying. Saving, downloading or linking one does not send it, approve an action, publish memory or accept a task.",
         ),
         (
             &["history_sessions", "history_query"][..],
