@@ -24,8 +24,9 @@ management. `Desk.create` can route read, send and stop to a private `Chat.creat
 instance. The example Worker does not mount these as additional HTTP endpoints.
 
 The [private history](#private-history) and [computation hand](#authenticated-computation-hand)
-transports are optional. The example Worker supplies neither. Scripted adapters
-exercise four backends for history. The hand also needs Code Mode cells.
+transports are optional. The example Worker installs history in private foreground
+chat only and leaves the hand disconnected. Scripted adapters exercise four
+backends for history. The hand also needs Code Mode cells.
 Pi rejects that configuration at setup. See [backend coverage](BACKENDS.md#verified-integration)
 before selecting a transport. Local workerd checks establish no deployed service
 or real plan entitlement.
@@ -306,7 +307,7 @@ grant organization-memory publication or access to private transcripts.
 
 Use the [Team API](#worker-and-adapter-coverage) for action review and task
 answers. Workspace does not forward those commands. One-turn binary inputs,
-bounded session discovery and paged conversation receipts remain open.
+paged Workspace session lists and paged conversation receipts remain open.
 `checks/chat.ts` exercises authenticated workspace-to-native-chat/artifact readback
 and space management over local workerd on all four scripted backends. These checks
 do not establish real identity, deployment, model effectiveness or space execution.
@@ -760,6 +761,31 @@ No real Access, plan, provider-backed task turn or deployed service is establish
 
 ## Private history
 
+The example Worker installs two tools in authenticated private foreground
+chat. They use the existing conversation route and private session RPC.
+They add no public history endpoint, scheduled review access, task access
+or space access.
+
+1. Call `history_sessions` with `{"limit":1}`. Pass the returned `next` object
+   as `after` until `next` is null. IDs are in ascending order, including the
+   caller when eligible. Restart discovery after a directory change. A cursor
+   belongs to one caller and directory revision. New sessions with earlier IDs
+   require a new listing.
+2. Pick an exact ID. For a short log, call `history_query` with
+   `{"session":"earlier","query":{"sql":"SELECT prompt, response FROM nanocode_log_turns ORDER BY seq"}}`.
+   Inspect the SDK truncation indicator and any `compacted_before` marker.
+3. For longer logs use `{"session":"earlier","page":{"after":0,"gates":4}}`.
+   Supply just one of `query` and `page`. Continue with `through` as `after`
+   until it reaches `available`. Check `entries` for omitted input, and inspect
+   `compacted_before` and `ends_at_turn_boundary` before drawing conclusions.
+   Reduce the window on byte refusal. A single oversized gate can remain unreadable.
+
+The registry indexes binding metadata when a session is registered or prepared.
+For older registries, each discovery call indexes at most one row- and byte-bounded
+batch. Repeat the same request on `incomplete`. An empty list during that migration
+says nothing about prior conversations. The Worker requires the target's persisted
+host setup and matching chat binding and provider. It never adopts an unbound log.
+
 For a custom host, supply `history` to `Session.connect` to advertise `history_sessions`
 and `history_query`. Without it, neither tool nor its workflow instructions appear.
 The manifest and query schema come from Rust, including nanocode's `log_query` arguments.
@@ -783,6 +809,8 @@ const connection = await Session.connect({
 })
 ```
 
+For a chat-backed store, set `chat: true` on `History.create` to enable gate
+pages using the persisted provider. A raw gate store supports SQL only.
 The target object's private `readHistory(read)` delegates to its own
 `History.create(...).read(read)`. `privateSession` is trusted organization-qualified
 routing, not a model-controlled URL or HTTP endpoint. Bind each private object to
@@ -791,7 +819,8 @@ need an explicitly authorized binding migration before retrieval; no scanning ad
 unknown transcripts automatically.
 
 1. Rust checks the native caller/root and current membership, then selects the exact registered target.
-2. Only the same member, project and account can appear in the catalog or read plan.
+2. The target must match organization, member, project, read account and session
+   class. Prepared conversations cannot read registration-only task sessions.
 3. The target Rust reader verifies its locally persisted binding, preventing misrouting.
 4. Private RPC rechecks the organization revision before reading the target's gate log.
 5. Rust uses `SqlGates::sole`, `GateLogIndex` and `LogQueryTools`, with only that target visible.
@@ -808,11 +837,20 @@ row and performs the SDK's normal schema initialization when opening the gate st
 Model SQL passes through nanocode's read-only projection, never directly to SQLite.
 A missing native log is an error, not an empty successful search.
 
-Rows and output bytes are host-bounded. Truncation is explicit. Catalog overflow
-fails instead of hiding sessions. The current catalog has no paging and scans the
-registered bindings. The gate projector does not provide a preemptive CPU deadline;
-its timeout argument is not proof of one. Hosts still need RPC cancellation/deadlines.
-Compaction, retention and projection can omit text even on an untruncated page.
+The example Worker allows up to 50 session IDs, SQL result rows or gates per
+request. Discovery reads an indexed page plus one ID for continuation. SQL
+requires the entire retained log to fit the gate budget even with `LIMIT 1`.
+Rust checks the gate range, decoded payload and declared chunk lengths before
+the SDK query and rejects a changed tip. Gate pages use the existing role-aware
+range export. Separate 2 MiB policies bound cumulative storage values returned
+by the gate reader (including rereads) and result bytes. Tool output also has
+a token budget. Compaction, retention and projection can omit text.
+
+Storage accounting happens after the SQL driver returns each batch. These limits
+do not guarantee peak memory or preempt CPU work. Hosts still need RPC deadlines.
+Run `scripts/check` for portable recall checks and `scripts/check-cloudflare` for
+the local Worker restart and peer-denial case with synthetic identity and scripted
+Codex. The separate management session list remains unpaged.
 
 A directory change invalidates an in-flight plan conservatively. Revocation after
 text already reached a provider cannot retract that text. Production provider-egress

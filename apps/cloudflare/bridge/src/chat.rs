@@ -473,6 +473,23 @@ async fn tip(sql: Arc<dyn Sql + Send + Sync>, binding: &SessionBinding) -> Resul
         .await?
         .is_some())
 }
+
+pub(crate) async fn history_provider(
+    sql: &dyn Sql,
+    binding: &SessionBinding,
+) -> Result<&'static str, Error> {
+    let state = load(sql).await?.ok_or(Error::NotFound)?;
+    if state.binding != *binding || state.execution.is_some_and(|e| e.event.is_some()) {
+        return Err(Error::BindingConflict);
+    }
+    Ok(match state.selection.provider {
+        Provider::Claude => "claude",
+        Provider::Codex => "codex",
+        Provider::Antigravity => "antigravity",
+        Provider::Pi => "pi",
+    })
+}
+
 async fn load(sql: &dyn Sql) -> Result<Option<State>, Error> {
     let rows = sql
         .run(

@@ -217,6 +217,56 @@ async fn prompt_bytes(
     }
 }
 
+async fn window(
+    gates: &(dyn GateStore + Send + Sync),
+    key: &Session,
+    head: Head,
+    start: u64,
+    through: u64,
+    byte_limit: NonZeroUsize,
+) -> Result<Scan, Error> {
+    let mut scan = Scan {
+        key: key.key(),
+        expected: start.checked_add(1).ok_or(Error::InvalidRecord)?,
+        bytes: 0,
+        decoded_bytes: 0,
+        limit: byte_limit.get(),
+        gates: vec![],
+    };
+    if through > start {
+        let observed = gates.live_range(key, start, through, &mut scan).await?;
+        if observed != head
+            || scan.expected != through.checked_add(1).ok_or(Error::InvalidRecord)?
+        {
+            return Err(Error::RevisionConflict);
+        }
+    }
+    Ok(scan)
+}
+
+pub(super) async fn check_query(
+    gates: &(dyn GateStore + Send + Sync),
+    key: &Session,
+    head: Head,
+    limit: NonZeroUsize,
+) -> Result<(), Error> {
+    let scan = window(gates, key, head, head.first() - 1, head.last, limit).await?;
+    let mut remaining = limit.get() - scan.decoded_bytes;
+    for entry in scan.gates.iter().flat_map(|gate| &gate.entries) {
+        if let Some(Content::Chunks { total, .. }) = entry.content() {
+            remaining = usize::try_from(*total)
+                .ok()
+                .and_then(|n| remaining.checked_sub(n))
+                .ok_or_else(|| {
+                    Error::InvalidInput(
+                        "history chunk data exceeds scan policy; use gate pages".into(),
+                    )
+                })?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn read(
     gates: &(dyn GateStore + Send + Sync),
     session: SessionId,
@@ -237,22 +287,7 @@ pub async fn read(
         .checked_add(u64::from(gate_limit.get()))
         .ok_or(Error::InvalidRecord)?
         .min(tip.head.last);
-    let mut scan = Scan {
-        key: key.key(),
-        expected: start.checked_add(1).ok_or(Error::InvalidRecord)?,
-        bytes: 0,
-        decoded_bytes: 0,
-        limit: byte_limit.get(),
-        gates: vec![],
-    };
-    if through > start {
-        let head = gates.live_range(&key, start, through, &mut scan).await?;
-        if head != tip.head
-            || scan.expected != through.checked_add(1).ok_or(Error::InvalidRecord)?
-        {
-            return Err(Error::RevisionConflict);
-        }
-    }
+    let scan = window(gates, &key, tip.head, start, through, byte_limit).await?;
     let ends_at_turn_boundary = through == start
         || scan.gates.last().is_some_and(|gate| {
             gate.entries

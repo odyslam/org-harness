@@ -166,10 +166,11 @@ The local operator supplies its existing `operator-runtime` gate store.
 `member_history_tool` includes the member's own sessions and sessions of spaces
 they belong to. Shared memory grants no access to another member's private logs.
 
-A custom Cloudflare host can install `history_sessions` and `history_query`.
-`RemoteHistory` authorizes discovery and exact target reads. Each private session
-object reads its own native gate log through nanocode Rust primitives. The
-[example Worker](CLOUDFLARE.md#worker-and-adapter-coverage) omits that transport.
+The [example Worker](CLOUDFLARE.md#worker-and-adapter-coverage) installs
+`history_sessions` and `history_query` in private foreground chat. `RemoteHistory`
+authorizes paged discovery and exact target reads. Each private session object
+reads its own native gate log through nanocode Rust primitives. Automatic tasks
+and scheduled reviews do not inherit the foreground transport.
 See [the hosted history contract](CLOUDFLARE.md#private-history).
 
 The earlier `history::history_tool` remains available for static trusted-host

@@ -597,14 +597,10 @@ pub async fn execute(
                 } => {
                     before(&policy, &root_session_id, &context).await?;
                     if history && name == "history_sessions" {
-                        if input != json!({}) {
-                            return Err(Error::InvalidInput(
-                                "history_sessions takes no arguments".into(),
-                            ));
-                        }
-                        return Ok(
-                            json!({"success":true,"output":{"sessions":remote.sessions().await?}}),
-                        );
+                        let page = remote
+                            .page(input, limits.page_items, limits.state_bytes)
+                            .await?;
+                        return Ok(json!({"success":true,"output":page}));
                     }
                     if history && name == "history_query" {
                         let read = remote.prepare(input).await?;

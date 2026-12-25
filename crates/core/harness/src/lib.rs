@@ -23,6 +23,6 @@ pub use identity::{
     AccountId, ActionId, ArtifactId, CapabilityId, MemoryId, OrganizationId, PrincipalId,
     ProcedureId, ProjectId, RequestId, Revision, RoleId, SessionId, SpaceId, TaskId,
 };
-pub use session::{SessionRegistry, SessionStart};
+pub use session::{RecallPage, SessionRegistry, SessionStart};
 
 pub mod spaces;

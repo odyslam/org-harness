@@ -619,6 +619,7 @@ pub async fn purge(
     for session in &sessions {
         for sql in [
             "DELETE FROM org_session_starts WHERE session_id = $1",
+            "DELETE FROM org_session_recall WHERE session_id = $1",
             "DELETE FROM org_harness_sessions WHERE session_id = $1",
             "DELETE FROM org_space_turns WHERE session = $1",
             "DELETE FROM org_space_steers WHERE session = $1",

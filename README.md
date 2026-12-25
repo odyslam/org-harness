@@ -6,9 +6,9 @@ desk and example Cloudflare Worker serve JSON. Hosts choose which tools,
 accounts and background work to enable.
 
 Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
-limits. The [implementation order](docs/IDEAS.md#implementation-order)
-starts with recovering a private decision after restart and checking it
-against new evidence. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
+limits. The example Worker can [recover a private decision](docs/CLOUDFLARE.md#private-history)
+after restart. The [next step](docs/IDEAS.md#subsequent-deliveries) is to check
+that decision against a current, account-backed source. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
 for earlier model results and costs.
 
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
@@ -139,8 +139,9 @@ has automatic task execution. A recorded task needs an explicit start.
 Human delegation can record and start it in one command.
 
 Private conversation and scheduled review run in the session object. The
-example Worker does not install the optional cross-session history or hand
-transports. Members can exchange attributed space messages. Only the
+example Worker enables bounded recall in foreground chat within the same
+organization, member, project and read account. It leaves the optional hand
+disconnected. Members can exchange attributed space messages. Only the
 [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.
 
 For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)

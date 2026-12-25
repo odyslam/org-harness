@@ -32,7 +32,9 @@ execution, tool dispatch and the next model round, including after tools return.
 ## Verified integration
 
 This table covers adapters. The [example Worker](CLOUDFLARE.md#worker-and-adapter-coverage)
-enables two providers and omits the optional history and hand transports.
+enables Claude and Codex, with [private history](CLOUDFLARE.md#private-history)
+in foreground chat. The Worker restart check uses scripted Codex. The hand
+transport remains optional and disconnected in this Worker.
 
 | Backend | Native Rust loop | Local WASM/workerd with scripted provider |
 | --- | --- | --- |

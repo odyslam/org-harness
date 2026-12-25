@@ -1,10 +1,5 @@
 use crate::Limits;
-use nanocode::{
-    gates::log::{GateStore, Session, SqlGates},
-    log_query::QueryBounds,
-};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
-use nanocode_tool_host::{Tool, ToolContext, ToolInput};
 use org_harness::{Error, SessionBinding, history::remote::HistoryRead};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -16,6 +11,7 @@ pub enum Command {
     Bind { binding: Box<SessionBinding> },
     Check { read: Box<HistoryRead> },
     Read { read: Box<HistoryRead> },
+    ReadChat { read: Box<HistoryRead> },
 }
 
 pub async fn execute(
@@ -44,41 +40,29 @@ pub async fn execute(
                 json!({"op":"session","scope":read.caller().context().scope(),"session":read.caller().session(),"command":{"op":"history_validate","read":read}}),
             )
         }
-        Command::Read { read } => {
-            check(&*sql, &read).await?;
-            let gates = Arc::new(SqlGates::sole(sql).await?);
-            if gates
-                .tip(&Session::new(read.target().session().as_str()))
-                .await?
-                .is_none()
-            {
-                return Err(Error::NotFound);
-            }
-            let bounds = QueryBounds {
-                max_rows: limits.page_items.get(),
-                max_bytes: u32::try_from(limits.result_bytes.get())
-                    .map_err(|error| Error::InvalidInput(error.to_string()))?,
-                ..QueryBounds::default()
-            };
-            let tool = read.tool(gates, bounds)?;
-            let session = read.caller().session().as_str();
-            let result = tool
-                .execute(
-                    ToolInput::Function(serde_json::value::to_raw_value(read.query())?),
-                    ToolContext::new(
-                        "history",
-                        session,
-                        "history",
-                        &[],
-                        limits.tool_output_tokens.get(),
-                    )
-                    .with_root_session_id(Some(session)),
-                )
-                .await
-                .map_err(|error| Error::InvalidInput(error.to_string()))?;
-            Ok(json!({"success":result.success,"output":result.output.structured_result()}))
+        Command::Read { read } => project(sql, limits, &read, None).await,
+        Command::ReadChat { read } => {
+            let provider = crate::chat::history_provider(&*sql, read.target()).await?;
+            project(sql, limits, &read, Some(provider)).await
         }
     }
+}
+
+async fn project(
+    sql: Arc<dyn Sql + Send + Sync>,
+    limits: Limits,
+    read: &HistoryRead,
+    provider: Option<&str>,
+) -> Result<Value, Error> {
+    check(&*sql, read).await?;
+    let projection = provider.map(org_harness::history_projection).transpose()?;
+    read.project(
+        sql,
+        limits.into(),
+        limits.tool_output_tokens,
+        projection.as_deref(),
+    )
+    .await
 }
 
 async fn check(sql: &dyn Sql, read: &HistoryRead) -> Result<(), Error> {

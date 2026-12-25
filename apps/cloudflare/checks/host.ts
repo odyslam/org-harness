@@ -57,12 +57,19 @@ const main :Workerd.Worker = (
   durableObjectStorage = (localDisk = "storage")
 );
 `)
-const proc = ChildProcess.spawn(workerd, ['serve', 'config.capnp', '--experimental', '--control-fd=3'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+const spawn = () => ChildProcess.spawn(workerd, ['serve', 'config.capnp', '--experimental', '--control-fd=3'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+let proc = spawn()
 const logs: Buffer[] = []
-proc.stdout!.on('data', chunk => logs.push(chunk))
-proc.stderr!.on('data', chunk => { logs.push(chunk); process.stderr.write(chunk) })
-try {
-  const base = await new Promise<string>((resolve, reject) => {
+async function stop() {
+  if (proc.exitCode !== null || proc.signalCode !== null) return
+  const exit = once(proc, 'exit')
+  proc.kill('SIGKILL')
+  await exit
+}
+function listen() {
+  proc.stdout!.on('data', chunk => logs.push(chunk))
+  proc.stderr!.on('data', chunk => { logs.push(chunk); process.stderr.write(chunk) })
+  return new Promise<string>((resolve, reject) => {
     let pending = ''
     proc.stdio[3]!.on('data', chunk => {
       pending += chunk.toString()
@@ -76,6 +83,9 @@ try {
     proc.once('error', reject)
     proc.once('exit', code => reject(new Error(`workerd exited ${code}: ${Buffer.concat(logs)}`)))
   })
+}
+try {
+  let base = await listen()
   async function api(command: unknown, identity = owner, status = 200, headers: Record<string, string> = {}, path = '/api') {
     const response = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'cf-access-jwt-assertion': identity, ...headers }, body: JSON.stringify(command) })
     const body = await response.text()
@@ -194,10 +204,10 @@ try {
     const { session, digest } = await api({ op: 'session_new', role: 'executive' })
     await api({ op: 'session_create', session, role: 'executive', digest })
     const turn = { op: 'conversation_send', session, request: 'first', prompt: 'Inspect authorized context without sending anything' }
-    async function completed(index: number) {
+    async function completed(index: number, target = session, identity = owner) {
       const deadline = Date.now() + 30000
       for (;;) {
-        const page = await api({ op: 'conversation', session })
+        const page = await api({ op: 'conversation', session: target }, identity)
         Assert.doesNotMatch(JSON.stringify(page), /PRIVATE_|fixture-code|synthetic-relay/)
         const state = page.conversation.turns[index]?.state
         if (state?.status === 'completed') {
@@ -286,8 +296,24 @@ try {
     Assert.equal(paused.pending.length, 1)
     Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Keep drafts private for review|without sending anything/)
     console.log('PASS private review alongside task alarms: opt-in, source isolation, pending-only proposal, premature approval rejected and pause')
-    Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     Assert.deepEqual(await (await fetch(base + '/__fixture/codex-metrics')).json(), { relayed: 3, taskRequests: 9, reviewRequests: 5, blockedFetches: 0 })
+    await stop()
+    proc = spawn()
+    base = await listen()
+    const fresh = await api({ op: 'session_new', role: 'executive' })
+    await api({ op: 'session_create', session: fresh.session, role: 'executive', digest: fresh.digest })
+    await api({ op: 'conversation_send', session: fresh.session, request: 'recall', prompt: 'Find the prior decision' })
+    await completed(0, fresh.session)
+    await api({ op: 'conversation_send', session: files.session, request: 'denied', prompt: 'Check a different member ' + session }, member)
+    await completed(0, files.session, member)
+    Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Inspect authorized context/)
+    Assert.deepEqual(await review({ op: 'read' }), paused)
+    for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
+      const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
+      Assert.equal(storage.includes('Inspect authorized context'), false)
+    }
+    Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
+    console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')
   } else {
     for (const state of ['authenticated', 'signed_out', 'pending', 'expired', 'account_on_hold', 'exchange_uncertain', 'validating']) {
@@ -319,10 +345,6 @@ try {
     console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, no UI routes, unsupported backend refusal; no model or outbound service calls')
   }
 } finally {
-  if (proc.exitCode === null && proc.signalCode === null) {
-    const exit = once(proc, 'exit')
-    proc.kill('SIGKILL')
-    await exit
-  }
+  await stop()
   await Fs.writeFile(Path.join(dir, 'workerd.log'), Buffer.concat(logs))
 }

@@ -1,11 +1,11 @@
 # Capability ledger
 
-**Build bounded private recall for the example Worker next.** A member should
-be able to resume a decision from an earlier session, check it against current
-evidence and revise the same work product. A colleague should see only what
-the team has deliberately shared. This is the [first acceptance case](#first-acceptance-case).
+**Next, connect a current read-only source (B04).** A private foreground
+session can now [recover an earlier decision](#first-delivery) after restart.
+The next part of the [first acceptance case](#first-acceptance-case) is to
+check that decision against new evidence and revise the existing brief.
+A colleague should see only what the team has deliberately shared.
 
-Reviewed against [d02d7c5](https://github.com/odyslam/org-harness/commit/d02d7c5b7a842b06a80f6f3ee383031b21214425).
 Use the [implementation order](#implementation-order) for sequencing, the
 [verification map](#verification-map) for coverage and the
 [research mapping](#research-to-implementation-reconciliation) for the rationale.
@@ -13,15 +13,15 @@ Use the [implementation order](#implementation-order) for sequencing, the
 | What works today | Where the evidence stops |
 | --- | --- |
 | Native guards inject current memory and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. One-time binary inputs and recovery during compaction remain open. |
-| Private history can be queried locally and through an optional Cloudflare transport. | The example Worker does not connect that transport. Catalog enumeration can still scan every binding. A small result does not prove a small scan. |
+| The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
 | Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | One eligible session per hosted review schedule. No automatic consolidation across sessions. A human still selects the target of a hosted correction. |
 | The example Worker routes owner task delegation, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. External intake, aggregate quotas and production recovery remain open. |
 | Members can post attributed space messages. The local desk can answer an explicit mention. | Hosted space agents, space account grants, shared review and deletion of native transcripts remain gated. |
 | An installed role can use imported evidence, read a saved artifact and revise it by ID. | A current account-backed source with a verified detail path and human assessment of the result is still needed. |
 
-**How much is left?** Of 103 foundation rows, 46 are Checked, 39 Partial,
+**How much is left?** Of 103 foundation rows, 47 are Checked, 38 Partial,
 11 Open, 3 SDK and 4 Intentional. The [build queue](#current-open-foundation-gates)
-contains 24 partial rows to finish and three selected open capabilities.
+contains 23 partial rows to finish and three selected open capabilities.
 These counts describe contracts of unequal size. They do not measure product
 readiness. Space, SDK integration, optional workflow and research rows are separate.
 
@@ -46,13 +46,13 @@ An item is not closed merely because its schema, prompt or underlying SDK capabi
 
 ## Decisions for partial items
 
-The 39 partial foundation rows split into 24 to finish, 10 to validate and
+The 38 partial foundation rows split into 23 to finish, 10 to validate and
 5 for adapters only. Two partial optional workflow rows also belong to
 adapters. The table includes both groups. Shared spaces are counted separately.
 
 | Decision | Rows | Meaning |
 | --- | --- | --- |
-| **Finish** | 24 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
+| **Finish** | 23 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
 | **Validate** | 10 | No additional generic mechanism is justified yet. Keep the existing behavior and run the named acceptance check; implement only a demonstrated gap. This is not a passed acceptance result. |
 | **Adapter-only** | 7 | Excluded from the foundation build queue. Retain existing optional code and regression coverage; an enabled adapter must satisfy its own gate before use. This is not a claim of parity for that adapter. |
 
@@ -172,11 +172,11 @@ Shared organizational policy must not silently disappear when the backend change
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | H01 | Native resume is not a fabricated transcript in a new user message. | Nanocode session runtime and gate store | Checked | Long-running and automatic-compaction acceptance |
-| H02 | Retrieve prior human/assistant context before asking for repetition. | Local `Brain::history_tool` and optional Cloudflare `history_sessions` / `history_query` transport | Checked | Adapter checks only. Connect bounded private history to the example Worker, then evaluate recall on incomplete and contradictory evidence. |
+| H02 | Retrieve prior human/assistant context before asking for repetition. | Local `Brain::history_tool` and optional Cloudflare `history_sessions` / `history_query` transport | Checked | Worker foreground chat uses both tools after restart. Evaluate recall on incomplete and contradictory evidence separately. |
 | H03 | History visibility is exact member/project/account, not shared-memory access. | `history/remote.rs`, scoped registry, reader binding | Checked | Authenticated production gateway; explicit separate sharing policy if later requested |
 | H04 | Keep transcripts in private session objects, not organization memory. | Cloud `History.ts`, Rust reader over native `SqlGates` | Checked | Production retention, deletion and encrypted storage operations |
 | H05 | Revalidate before read and release; stale membership cannot release new text. | Rust `RemoteHistory::validate`, private RPC transport | Checked | Instant cancellation of already-dispatched model requests is not guaranteed |
-| H06 | Bounded results identify truncation. Empty results do not establish complete historical coverage. | `history::export` bounds its gate range and decoded bytes. `SessionRegistry::sessions` checks result size after enumerating bindings. SDK query rows and output are bounded separately. | Partial | **Finish S3.** Page authorized bindings at the source. Bound actual query work, report omissions and test cancellation, drift and revocation through the host. See [first delivery](#first-delivery). |
+| H06 | Bounded results identify truncation. Empty results do not establish complete historical coverage. | [Worker recall](CLOUDFLARE.md#private-history) pages authorized session IDs, limits SDK SQL by retained gates and bytes and offers role-aware gate pages. | Checked | [First delivery](#first-delivery) covers private foreground recall. It excludes unpaged management lists, hard CPU deadlines and automatic cross-session review. |
 | H07 | Periodic history import uses committed event cursors. | Local import checkpoints and hosted per-session export support request IDs, timestamps and plain inline or uncompressed chunked prompts. | Partial | **Finish S3.** Coordinate per-session cursors after M14. Test overlap and restart. Compressed or external references and lost ranges must remain explicit gaps until supported. |
 | H08 | Compaction loss and projection omissions remain visible. | Export reports compacted range and omitted reasoning/tools/provider blocks; no automatic review across missing human context; unfinished live conversations defer without charging a model request | Partial | **Validate.** Keep the implemented compaction/omission reporting and refusal to review missing human context. Verify it against the current retained-history formats and supported projections. Deliberately omit reconstruction of deleted/compacted archives; H07 covers any newly supported reads without claiming archival completeness. |
 
@@ -351,6 +351,7 @@ different command sets. Neither backend serves the optional preview client.
 | P01–P09, T01–T11, C01–C03 | Prompt/workflow/task tests; `apps/local/src/operator*`, `task/checks.rs`, `task_worker/checks.rs`; Cloudflare inference checks |
 | P11–P12, T03 | `tests/brain.rs` checks bounded references, origin/account isolation, cross-session edits, stale revisions, same-revision replacement, missing and oversized files, revocation and reopen. `checks/host.ts` exercises authenticated selection. `checks/inference.ts` checks selected server guidance, exact reads, change and removal across restart and scripted compaction on all four backends. |
 | H02–H05 | Portable `tests/support/history.rs`; local native history inference; `apps/cloudflare/checks/inference.ts` |
+| H06 | [Portable recall contract](../checks/recall-contract.rs) on native and WASM. [Authenticated Worker](../apps/cloudflare/checks/host.ts) restart, two read paths, peer denial, shared storage and review isolation. |
 | Hosted history transport | `checks/session.ts`: cancellation, explicit authorization reply, failures and no automatic retries |
 | Preference profiles and new sessions | `tests/contracts.rs`; `desk/checks.rs`; `scripts/check-desk`; all-backend native prepared-session/resume fixtures; portable native/WASM profile and one-use start fixture. Cloud drift checks use the production Rust bridge. |
 | Selected memory drift | `tests/prompt.rs`: scoped off-page review, invalid revision/identity/budget rejection; native reuse/compaction check; `checks/pinned-memory.ts`: portable current/changed/forgotten/missing and revocation; four-provider native inference checks after process restart |
@@ -661,7 +662,7 @@ composition. The host checks cover synthetic Access identities, cross-member
 denial, stale selection and owner task continuation. They do not exercise a
 deployed identity service. Hosted agent turns in spaces, account grants,
 shared review, native transcript deletion, transient binary inputs and
-bounded session discovery remain open.
+paging for Workspace management lists remain open.
 
 ## S1 catalog checks and limits
 
@@ -771,14 +772,14 @@ implementation, not a commitment to build every listed product feature.
 
 ## Current open foundation gates
 
-Count F, P, M, H, A, T, C and B once each. The 39 Partial foundation rows
+Count F, P, M, H, A, T, C and B once each. The 38 Partial foundation rows
 split as follows. S1–S5 are workstreams. S01–S08 are separate space contracts.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
 | Finish S1, usable evidence | 1 | B04 |
 | Finish S2, work products and controls | 7 | F04, F06, A05, C05, B08, B12, B19 |
-| Finish S3, continuity and learning | 6 | H06, H07, M11, M13, M14, P12 |
+| Finish S3, continuity and learning | 5 | H07, M11, M13, M14, P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
 | Validate with representative work | 10 | F01, F05, F07, F08, M05, M08, H08, A10, T02, B18 |
@@ -856,32 +857,32 @@ account-backed source. A human must assess whether the result is usable.
 
 ### First delivery
 
-**H06, private recall.** Start in [SessionRegistry](../crates/core/harness/src/session.rs).
-Its list query reads all bindings and checks the byte budget after decoding.
-[Member history](../crates/runtime/harness/src/history.rs) repeats that work
-for the member and eligible spaces. [Remote history](../crates/runtime/harness/src/history/remote.rs)
-filters by account after the scope list. Neither behavior scales with a
-small page request.
+**H06 · Bounded private recall in the example Worker.** The foreground
+[session object](../apps/cloudflare/host/SessionObject.ts) routes a read to
+one private object. [Rust](../crates/runtime/harness/src/history/remote.rs)
+checks the caller, directory revision, scope, read account and session class
+before releasing results. A hit cannot approve work, publish memory or advance
+a review cursor. See the [tool contract and limits](CLOUDFLARE.md#private-history).
 
-To reproduce the discovery cost, run the registry's `SCHEMA`, `INSERT`, `LIST`
-and exact-ID `SELECT` statements against in-memory SQLite. With one matching
-marker among 1, 100 and 10,000 synthetic records, `LIST` returned 1, 100 and
-10,000 records to its caller. Exact lookup returned one each time. This
-measures SQL rows returned before Rust filtering. It says nothing about
-latency, the contents of a real binding or what a member can see.
+- [Discovery](../crates/core/harness/src/session/recall.rs) uses the binding
+  index, a continuation and an explicit gap during incremental backfill.
+  With one matching record among 10,000 synthetic bindings, the indexed
+  SQLite page returned one ID to Rust. The original registry list returned
+  10,000 bindings before filtering. This compares steady-state SQL results
+  only. It excludes migration, authorization, RPC and latency.
+- [Reads](../crates/runtime/harness/src/history/remote/scan.rs) use nanocode's
+  native log projection for short logs. A one-row query still has to fit
+  the scan budget. Longer histories use the existing [range export](../crates/runtime/harness/src/history/export.rs)
+  with visible omissions and compaction boundaries.
+- Native and WASM checks cover migration, budget refusals, scope isolation,
+  stale cursors and release checks, and compaction. The local Worker check
+  uses synthetic identity and scripted Codex through `/api` after process loss.
+  It verifies both reads, peer denial, unchanged review state and absence of
+  a private marker from organization storage.
 
-| Step | Reuse and change | Exit check |
-| --- | --- | --- |
-| 1. Page discovery | Use Nanocode SQL and the canonical registry. Index by organization, member, project, read account and session ID. Apply scope before decoding. Recheck the exact binding before use. Use stable keyset pagination and caller row and byte budgets. Preserve exact-ID lookup. Migrate old bindings incrementally and surface incomplete coverage while indexing. | Measure rows read and bytes decoded with many unrelated sessions. Cover sparse matches, oversized records, legacy data, changed membership, cold restart and a cursor presented under another identity. Return a continuation or explicit gap. Never silently drop entries. |
-| 2. Bound actual work | Keep SDK `GateLogIndex` and `LogQueryTools` for recall. Use the existing [range export](../crates/runtime/harness/src/history/export.rs) for review. Account for gates and chunk bytes inspected as well as output. If the SDK cannot interrupt or bound a query, restrict that path and propose only the missing generic primitive upstream. | A large scan that returns one row must still respect the work budget. Test cancellation, gaps, compaction and drift. A partial read cannot advance a learning cursor over unread evidence. |
-| 3. Connect the Worker | Wire the existing [history transport](CLOUDFLARE.md#private-history) to the example [SessionObject](../apps/cloudflare/host/SessionObject.ts) for authorized private foreground sessions. Keep target selection and result-release checks in Rust. | Through authenticated `/api`, recover an earlier decision after restart. Reject other members, accounts, projects, misrouting and revocation between read and release. Inspect organization storage for copied transcript or query-result bodies. |
-
-Run the foreground case after each step. An empty authorized page is different
-from an incomplete scan. Keep the distinction visible in the tool response.
-H06 alone does not authorize scheduled review of another session. A history
-hit is evidence, never an instruction to act. Verify private recall on both
-Rust targets and the enabled Worker providers. Recheck compaction and restart
-on the four adapter backends. Respect SDK persisted-format rollout gates.
+Local registry enumeration and management session lists still use the full
+list. Production identity, provider behavior, preemptive deadlines and the
+usefulness of the resulting brief require separate evidence.
 
 ### Subsequent deliveries
 
@@ -901,9 +902,8 @@ a demonstrated cost or quality problem.
 
 ## How to validate each delivery
 
-Start with existing [contract checks](#verification-map). For the first
-delivery, exercise history, scope isolation and restart through Rust and
-local workerd. Repeat the [decision brief](#first-acceptance-case) from
+Start with existing [contract checks](#verification-map). Preserve history,
+scope isolation and restart checks through Rust and local workerd. Repeat the [decision brief](#first-acceptance-case) from
 identical starting state with a different caller and with access revoked.
 Compare actual provider requests, canonical records and the answer. Record
 which facts were retrieved, which were missed, what needed a human and where

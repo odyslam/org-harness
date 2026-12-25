@@ -65,7 +65,9 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     const payload = JSON.parse(body)
     if (payload.store !== false || payload.model !== 'gpt-6.2-astra' || payload.max_output_tokens !== 8192 ||
         !body.includes('memory') || body.includes('PRIVATE_')) throw new Error('Incorrect native model request')
+    const history = body.includes('history_query')
     if (body.includes('org_review_source')) {
+      if (history) throw new Error('Review received history access')
       if (body.includes('Continue the host-bound task') || body.includes('actions_prepare')) throw new Error('Review received task or action context')
       switch (++reviewRequests) {
         case 1: return Provider.response({ name: 'org_review_source', input: {} }, 'codex')
@@ -86,6 +88,7 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       }
     }
     if (body.includes('Continue the host-bound task')) {
+      if (history) throw new Error('Task received history access')
       if (body.includes('Inspect authorized context')) throw new Error('Private foreground transcript in task')
       const calls = [
         { name: 'current_task_read', input: {} },
@@ -102,6 +105,29 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       if (taskRequests === 7 && !body.includes('followup_due')) throw new Error('Missing scheduled event')
       if (call === undefined || (taskRequests === 4 && !body.includes('Release A'))) throw new Error('Unexpected task continuation')
       return Provider.response(call, 'codex')
+    }
+    if (!history) throw new Error('Missing foreground history tools')
+    const outputs = payload.input.filter((item: { type: string }) => item.type === 'function_call_output')
+    if (body.includes('Find the prior decision')) {
+      if (!outputs.length) return Provider.response({ name: 'history_sessions', input: { limit: 1 } }, 'codex')
+      const first = JSON.parse(outputs[0].output)
+      if (first.sessions.length !== 1 || !first.next || first.sessions[0] === payload.prompt_cache_key) throw new Error('Expected earlier session and continuation')
+      const session = first.sessions[0]
+      if (outputs.length === 1) return Provider.response({ name: 'history_sessions', input: { after: first.next } }, 'codex')
+      const last = JSON.parse(outputs[1].output)
+      if (last.sessions.length !== 1 || last.sessions[0] !== payload.prompt_cache_key || last.next !== null) throw new Error('Unexpected recall identities')
+      if (outputs.length === 2) return Provider.response({ name: 'history_query', input: { session, query: { sql: 'SELECT prompt FROM nanocode_log_turns ORDER BY seq LIMIT 1' } } }, 'codex')
+      if (!outputs[2].output.includes('Inspect authorized context')) throw new Error('Missing earlier decision')
+      if (outputs.length === 3) return Provider.response({ name: 'history_query', input: { session, page: { after: 0, gates: 50 } } }, 'codex')
+      const page = JSON.parse(outputs[3].output)
+      if (page.session !== session || page.available !== page.through || !page.entries.some((entry: { content: { role: string; text?: string } }) => entry.content.role === 'human' && entry.content.text?.includes('Inspect authorized context'))) throw new Error('Missing role-aware read')
+      return Provider.response(null, 'codex')
+    }
+    if (body.includes('Check a different member')) {
+      const session = body.match(/Check a different member ([0-9a-f-]+)/)?.[1]
+      if (!outputs.length) return Provider.response({ name: 'history_query', input: { session, page: { after: 0, gates: 1 } } }, 'codex')
+      if (body.includes('Inspect authorized context') || !/not found|not authorized/.test(outputs[0].output)) throw new Error('Private recall crossed membership')
+      return Provider.response(null, 'codex')
     }
     if (!body.includes('Inspect authorized context')) throw new Error('Missing foreground prompt')
     relayed++

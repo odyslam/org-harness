@@ -1,5 +1,7 @@
+mod recall;
 use crate::{Error, Scope, SessionBinding, SessionId};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
+pub use recall::RecallPage;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -30,6 +32,7 @@ pub struct SessionRegistry {
 impl SessionRegistry {
     pub async fn prepare(&self, binding: &SessionBinding) -> Result<(), Error> {
         binding.authorize(binding.context().scope())?;
+        let scope = serde_json::to_string(binding.context().scope())?;
         let encoded = serde_json::to_string(&Record {
             format: FORMAT,
             binding: binding.clone(),
@@ -38,6 +41,7 @@ impl SessionRegistry {
             SqlStatement { sql: "INSERT INTO org_session_starts (session_id, state) SELECT $1, 'prepared' WHERE NOT EXISTS (SELECT 1 FROM org_harness_sessions WHERE session_id = $1) ON CONFLICT(session_id) DO NOTHING", params: vec![binding.session().as_str()] },
             SqlStatement { sql: INSERT, params: vec![binding.session().as_str(), &encoded] },
             SqlStatement { sql: SELECT, params: vec![binding.session().as_str()] },
+            recall::index(&scope, binding, &encoded),
         ]).await?;
         let stored = rows
             .get(2)
@@ -138,20 +142,20 @@ impl SessionRegistry {
         Ok(sessions)
     }
     pub async fn open(sql: Arc<dyn Sql>) -> Result<Self, Error> {
-        sql.run(
-            SqlAccess::Schema,
-            "org_schema",
-            &[SqlStatement { sql: SCHEMA, params: vec![] }, SqlStatement {
-                sql: "CREATE TABLE IF NOT EXISTS org_session_starts (session_id TEXT PRIMARY KEY, state TEXT NOT NULL)",
-                params: vec![],
-            }],
-        )
-        .await?;
+        let schema = [
+            SCHEMA,
+            "CREATE TABLE IF NOT EXISTS org_session_starts (session_id TEXT PRIMARY KEY, state TEXT NOT NULL)",
+            recall::INDEX,
+            recall::PROGRESS,
+            recall::START,
+        ].map(|sql| SqlStatement { sql, params: vec![] });
+        sql.run(SqlAccess::Schema, "org_schema", &schema).await?;
         Ok(Self { sql })
     }
 
     pub async fn register(&self, binding: &SessionBinding) -> Result<(), Error> {
         binding.authorize(binding.context().scope())?;
+        let scope = serde_json::to_string(binding.context().scope())?;
         let encoded = serde_json::to_string(&Record {
             format: FORMAT,
             binding: binding.clone(),
@@ -169,6 +173,7 @@ impl SessionRegistry {
                         sql: SELECT,
                         params: vec![binding.session().as_str()],
                     },
+                    recall::index(&scope, binding, &encoded),
                 ],
             )
             .await?;

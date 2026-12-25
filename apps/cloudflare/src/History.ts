@@ -14,7 +14,7 @@ export function create(options: create.Options): create.ReturnType {
     async read(read) {
       const authorization = execute({ op: 'check', read })
       await authorize(authorization)
-      const result = execute({ op: 'read', read }) as { success: boolean; output: unknown }
+      const result = execute({ op: options.chat ? 'read_chat' : 'read', read }) as { success: boolean; output: unknown }
       await authorize(authorization)
       return result
     },
@@ -23,6 +23,7 @@ export function create(options: create.Options): create.ReturnType {
 
 export declare namespace create {
   type Options = Engine.bind.Options & {
+    chat?: boolean
     organization: Organization
   }
   type ReturnType = {

@@ -3,6 +3,7 @@ import agentModule from './agent.wasm'
 import organizationModule from './organization.wasm'
 import * as Alarm from '../src/Alarm.ts'
 import * as Review from '../src/Review.ts'
+import * as History from '../src/History.ts'
 import * as Chat from '../src/Chat.ts'
 import * as Host from './Host.ts'
 import type { Admitted, Env, Setup } from './Host.ts'
@@ -38,10 +39,32 @@ export class SessionObject extends DurableObject<Env> {
       else if (JSON.stringify(current) !== JSON.stringify(setup)) throw new Error('Session binding is immutable')
     })
   }
+  #history() {
+    return History.create({ module: organizationModule, storage: this.ctx.storage, organization: Host.organization(this.env),
+      chat: true, limits: Host.limits, sqlValueBytes: Host.sqlValueBytes })
+  }
+  async readHistory(read: unknown) {
+    const setup = await this.#setup()
+    const history = this.#history()
+    await history.bind(setup.binding)
+    return history.read(read)
+  }
   #open() {
     return this.#chat ??= (async () => {
       const setup = await this.#setup()
+      const local = this.#history()
       return Chat.create({ ...this.#options(setup),
+        connection: { history: {
+          bind: local.bind,
+          read: async ({ target_session, read }, signal) => {
+            signal.throwIfAborted()
+            const result = target_session === setup.binding.session
+              ? await local.read(read)
+              : await Host.session(this.env, target_session).readHistory(read)
+            signal.throwIfAborted()
+            return result
+          },
+        } },
         dispatch: Model.dispatch(this.env),
         waitUntil: work => this.ctx.waitUntil(work) })
     })().catch(error => { this.#chat = undefined; throw error })
