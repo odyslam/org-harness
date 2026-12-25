@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+case "$#:${1:-}" in
+  0:) ;;
+  1:workflows-v1) set -- --workflows-v1 ;;
+  *) echo "Usage: $0 [workflows-v1]" >&2; exit 1 ;;
+esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 scripts/verify-sdk .deps/nanoeval nanoeval.rev
@@ -7,4 +12,4 @@ NANOCODE_AGENT_WASM="$root/output/cloudflare-sdk/agent.wasm" scripts/verify-clou
 test apps/cloudflare/node_modules/nanocode-ts -ef .deps/nanocode-ts
 cargo build --locked --offline -p org-harness-cloudflare --target wasm32-unknown-unknown
 cd apps/cloudflare
-env -i PATH="$PATH" node ../../checks/nanoeval.mjs
+env -i PATH="$PATH" node ../../checks/nanoeval.mjs "$@"

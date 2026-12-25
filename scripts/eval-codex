@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 [ "${EVAL_AUTHORIZE:-}" = synthetic-org-to-chatgpt ] || { echo 'Live comparison requires EVAL_AUTHORIZE=synthetic-org-to-chatgpt' >&2; exit 1; }
+case "$#:${1:-}" in
+  0:) ;;
+  1:workflows-v1) set -- --workflows-v1 ;;
+  *) echo "Usage: $0 [workflows-v1]" >&2; exit 1 ;;
+esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 scripts/verify-sdk .deps/nanoeval nanoeval.rev
@@ -9,4 +14,4 @@ test apps/cloudflare/node_modules/nanocode-ts -ef .deps/nanocode-ts
 cargo build --locked --offline -p org-harness-cloudflare --target wasm32-unknown-unknown
 cd apps/cloudflare
 umask 077
-exec env -i PATH="$PATH" EVAL_AUTHORIZE="$EVAL_AUTHORIZE" EVAL_AUTH_FILE="${CODEX_HOME:-$HOME/.codex}/auth.json" node ../../checks/nanoeval.mjs --codex
+exec env -i PATH="$PATH" EVAL_AUTHORIZE="$EVAL_AUTHORIZE" EVAL_AUTH_FILE="${CODEX_HOME:-$HOME/.codex}/auth.json" node ../../checks/nanoeval.mjs --codex "$@"
