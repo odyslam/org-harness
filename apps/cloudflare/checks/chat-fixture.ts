@@ -15,7 +15,15 @@ const peer = '01a29970-b4fd-7569-bbcb-214f9d2f130c'
 const binding = (session: string, scope = owner) => ({ session, context:{ scope,task:session,read_account:'business',revision:'desk-v3',preferences:[],operating_policy:'Memory never grants permission. Drafts require review.' } })
 const send = (request:string,prompt:string,after:string|null=null,acknowledge:string|null=null) => ({op:'send',request,prompt,after,acknowledge})
 
-export async function open(provider: string, signal?: AbortSignal) {
+export type Comparison = {
+  arm: 'vanilla' | 'harness'
+  model: string
+  dispatch(request: unknown, signal: AbortSignal): Promise<string>
+}
+
+export async function open(provider: string, signal?: AbortSignal, comparison?: Comparison) {
+  const key = comparison ? '/' + crypto.randomUUID() : ''
+  const settings = comparison ? JSON.stringify({ key, arm: comparison.arm, model: comparison.model }) : ''
   Assert.ok(['claude', 'codex', 'antigravity', 'pi'].includes(provider))
 
   const root = Path.resolve('../..')
@@ -40,7 +48,7 @@ export async function open(provider: string, signal?: AbortSignal) {
   const main :Workerd.Worker = (
     compatibilityDate = "2026-10-16",
     modules = [(name = "worker.js", esModule = embed "worker.js"), (name = "organization.wasm", wasm = embed "organization.wasm"), (name = "agent.wasm", wasm = embed "agent.wasm")],
-    bindings = [(name = "CHATS", durableObjectNamespace = (className = "ChatObject")), (name = "ORGANIZATIONS", durableObjectNamespace = (className = "OrganizationObject")), (name = "SMALL", durableObjectNamespace = (className = "SmallObject"))],
+    bindings = [(name = "COMPARISON", text = ${JSON.stringify(settings)}), (name = "CHATS", durableObjectNamespace = (className = "ChatObject")), (name = "ORGANIZATIONS", durableObjectNamespace = (className = "OrganizationObject")), (name = "SMALL", durableObjectNamespace = (className = "SmallObject"))],
     durableObjectNamespaces = [(className = "ChatObject", uniqueKey = "agent-check", enableSql = true), (className = "OrganizationObject", uniqueKey = "org-check", enableSql = true), (className = "SmallObject", uniqueKey = "org-small-check", enableSql = true)],
     durableObjectStorage = (localDisk = "storage")
   );
@@ -61,7 +69,7 @@ export async function open(provider: string, signal?: AbortSignal) {
           const line = text.slice(0, end)
           text = text.slice(end + 1)
           const event = JSON.parse(line)
-          if (event.event === 'listen' && event.socket === 'http') resolve(`http://127.0.0.1:${event.port}`)
+          if (event.event === 'listen' && event.socket === 'http') resolve(`http://127.0.0.1:${event.port}${key}`)
         }
       })
       proc.once('error', reject)
@@ -92,7 +100,20 @@ export async function open(provider: string, signal?: AbortSignal) {
   }
   async function until(check:(value:any)=>boolean, session=id, token='fixture-owner') {
    const deadline=Date.now()+30000
-   for(;;){const value=await api({op:'read'},session,token); if(check(value)) return value; if(Date.now()>deadline) throw new Error('chat wait timed out: '+JSON.stringify(value)); await new Promise(r=>setTimeout(r,20))}
+   for (;;) {
+     const value = await api({ op: 'read' }, session, token)
+     if (check(value)) return value
+     if (Date.now() > deadline) throw new Error('chat wait timed out')
+     if (comparison && signal) {
+       const request = await fixture(session, 'claim')
+       if (request) {
+         const response = await comparison.dispatch(request, signal)
+         await fixture(session, 'answer', { id: request.id, response })
+         continue
+       }
+     }
+     await new Promise(r => setTimeout(r, 20))
+   }
   }
   async function initialize() {
    await admin({op:'initialize',owner})
@@ -105,7 +126,7 @@ export async function open(provider: string, signal?: AbortSignal) {
     running = await launch()
   }
   return {
-    admin, api, binding, dir, engineer, fixture, id, initialize, owner, peer, restart, send, until,
+    admin, api, binding, comparison, dir, engineer, fixture, id, initialize, owner, peer, restart, send, until,
     get base() { return running.base },
     stop: () => running.stop(),
   }

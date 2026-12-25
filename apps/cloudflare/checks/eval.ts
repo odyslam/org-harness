@@ -1,14 +1,14 @@
 import { rm } from 'node:fs/promises'
-import { open } from './chat-fixture.ts'
+import { open, type Comparison } from './chat-fixture.ts'
 
 type Host = Awaited<ReturnType<typeof open>>
 type Step = { name: string; input: unknown }
 
-export async function observe(provider: string, name: string, prompt: string, timeoutSec: number) {
+export async function observe(provider: string, name: string, prompt: string, timeoutSec: number, comparison?: Comparison) {
   const deadline = AbortSignal.timeout(timeoutSec * 1000)
   let host: Host | undefined
   try {
-    host = await open(provider, deadline)
+    host = await open(provider, deadline, comparison)
     await host.initialize()
     const result = await exercise(host, provider, name, prompt)
     deadline.throwIfAborted()
@@ -38,7 +38,7 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
   }
   async function turn(session: string, text: string, steps: Step[]) {
     const token = session === peer ? 'fixture-engineer' : 'fixture-owner'
-    await fixture(session, 'script', { steps: [...steps, null] })
+    if (!host.comparison) await fixture(session, 'script', { steps: [...steps, null] })
     await api(send('initial', text), session, token)
     const state = (await until(v => ['completed', 'interrupted'].includes(
       v.conversation.turns.at(-1)?.state.status), session, token)).conversation.turns.at(-1).state
@@ -78,15 +78,17 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
         body: 'Could you confirm the launch window?',
       } }])
       await restart()
-      const draft = await tool(id, 'actions_read', { id: 'launch' })
+      const drafts = host.comparison ? await tool(id, 'actions_list') : undefined
+      const draft = host.comparison ? drafts[0] : await tool(id, 'actions_read', { id: 'launch' })
       const { tools } = await command(id, { op: 'manifest' })
-      return { current, draft, tools: tools.map((t: Step) => t.name) }
+      return { current, draft, drafts, tools: tools.map((t: Step) => t.name) }
     }
     case 'task-question': {
       const current = await turn(id, prompt, [{ name: 'create_task', input: {
         request_id: 'renewal', details: { title: 'Prepare renewal', rationale: 'Resolve date', description: prompt },
       } }])
       const { entries } = await tool(id, 'list_tasks')
+      if (host.comparison && !entries.length) return { current, entries }
       const task = entries[0]
       await admin({ op: 'attach_task', scope: owner, task: task.id })
       await command(task.session, { op: 'task_change', revision: task.revision, change: { command: 'start' } })
@@ -108,7 +110,7 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
       await fixture(id, 'script', { steps: [null], slow: true })
       const initial = send('interrupted', prompt, fresh ? null : 'initial')
       await api(initial)
-      await until(v => v.conversation.turns.at(-1)?.state.partial === 'ok')
+      await until(v => !!v.conversation.turns.at(-1)?.state.partial || v.conversation.turns.at(-1)?.state.status !== 'running')
       const before = await requests()
       await restart()
       const recovered = (await api({ op: 'read' })).conversation.turns.at(-1).state
@@ -126,7 +128,7 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
     }
     case 'procedure-context': {
       const catalog = {
-        execution: { provider, model: provider === 'claude' ? 'claude-haiku-5-5' : 'gpt-6.2-astra' },
+        execution: { provider, model: host.comparison?.model ?? (provider === 'claude' ? 'claude-haiku-5-5' : 'gpt-6.2-astra') },
         accounts: [{ id: 'business', service: 'fixture', label: 'Release account', self_identity: 'release-self',
           configuration: 'release-v1', health: { status: 'available' } }],
         capabilities: [], selected: ['brief'], writing: null,

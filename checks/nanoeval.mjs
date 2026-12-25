@@ -45,7 +45,10 @@ for (const directory of await Import.taskDirectories(resolve(root, 'evals'))) {
   cases.set(task.name, { source, task })
 }
 assert.deepEqual([...cases.keys()].sort(), Object.keys(controls).sort())
-const agents = [
+const live = process.argv[2] === '--codex'
+const subscription = live ? await import('../apps/cloudflare/checks/subscription.mjs') : null
+const compare = live ? await subscription.connect() : null
+const agents = live ? ['vanilla', 'harness'].map(id => ({ id, provider: 'codex', model: subscription.model })) : [
   { id: 'scripted-codex', provider: 'codex', model: 'gpt-6.2-astra' },
   { id: 'scripted-claude', provider: 'claude', model: 'claude-haiku-5-5' },
 ]
@@ -54,6 +57,12 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const digest = path => Bytes.sha256(readFileSync(resolve(root, path)))
 const adapter = ['checks/nanoeval.mjs', 'checks/eval-controls.mjs', 'apps/cloudflare/checks/eval.ts',
   'apps/cloudflare/checks/chat-fixture.ts', 'apps/cloudflare/checks/chat-worker.ts', 'apps/cloudflare/checks/Provider.ts']
+if (live) {
+  assert.equal(git('rev-parse', 'HEAD:evals'), '2043cbdc7cb43bf417c33e49a237734cc44aa58f')
+  assert.equal(git('status', '--porcelain', '--untracked-files=all', '--', 'evals'), '')
+  assert.equal(pin('nanoeval'), 'e6180b8ab86b78a77760545524cea34925d9c53a')
+  adapter.push('apps/cloudflare/checks/subscription.mjs')
+}
 json(resolve(output, 'inputs.json'), {
   adapter: Object.fromEntries(await Promise.all(adapter.map(async path => [path, await digest(path)]))),
   agentWasm: await digest('output/cloudflare-sdk/agent.wasm'),
@@ -62,7 +71,10 @@ json(resolve(output, 'inputs.json'), {
   sdk: pin('nanocode'), wrapper: pin('nanocode-ts'), nanoeval: pin('nanoeval'), node: process.version,
   agents, tasks: Array.from(cases.values(), ({ task }) => ({ name: task.name, checksum: task.checksum })),
 })
-Ledger.create(sql, agents.flatMap(agent => Array.from(cases.keys(), task => ({ task, agent: agent.id, n: 1 }))))
+const tasks = [...cases.keys()]
+Ledger.create(sql, live
+  ? tasks.flatMap((task, index) => (index % 2 ? [...agents].reverse() : agents).map(agent => ({ task, agent: agent.id, n: 1 })))
+  : agents.flatMap(agent => tasks.map(task => ({ task, agent: agent.id, n: 1 }))))
 
 function grade(directory, item, observation) {
   const tests = resolve(directory, 'tests')
@@ -95,9 +107,10 @@ for (const row of Ledger.queue(sql)) {
     id: row.id, index: row.n, agent, startedAt, session: row.id, sandbox: null, usage: null,
     task: { name: row.task, checksum: item.task.checksum }, timing: {}, reward: null,
   }
+  const comparison = compare?.(row.agent, calls => json(resolve(directory, 'usage.json'), calls))
   let kind = 'agent'
   try {
-    const observation = await observe(agent.provider, row.task, item.task.instruction, item.task.agent.timeoutSec)
+    const observation = await observe(agent.provider, row.task, item.task.instruction, item.task.agent.timeoutSec, comparison)
     const now = Date.now()
     attempt.timing.agentExecution = { startedAt, finishedAt: now }
     kind = 'verifier'
@@ -109,6 +122,7 @@ for (const row of Ledger.queue(sql)) {
   } catch (error) {
     attempt.failure = { kind: error.code === 'ETIMEDOUT' ? kind + '_timeout' : kind, at: Date.now(), message: String(error) }
   }
+  if (comparison) attempt.usage = comparison.usage()
   attempt.finishedAt = Date.now()
   attempt.outcome = Result.outcome(attempt.reward, attempt.failure)
   assert.ok(Ledger.finish(sql, { id: row.id, claim: null, result: attempt, now: attempt.finishedAt }))
@@ -119,10 +133,12 @@ db.close()
 json(resolve(output, 'attempts.json'), attempts)
 for (const [id, summary] of Object.entries(Result.summarize(attempts))) {
   console.log(id, summary.passed + '/' + summary.attempts, 'passed,', summary.failed, 'failed,', summary.errored, 'errored')
+  if (live) console.log(id, { input: summary.inputTokens, cached: summary.cachedTokens, output: summary.outputTokens,
+    listUsd: summary.costUsd, unmetered: summary.unmeteredRequests ?? 0 })
 }
 if (attempts.length !== agents.length * cases.size || attempts.some(row => row.outcome !== 'passed')) {
   process.exitCode = 1
-} else {
+} else if (!live) {
   for (const row of attempts) {
     const [id, mutate] = controls[row.task.name]
     const copy = JSON.parse(readFileSync(resolve(output, row.id, 'work/observation.json'), 'utf8'))

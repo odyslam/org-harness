@@ -9,11 +9,38 @@ import type * as Session from '../src/Session.ts'
 import commands from './worker.ts'
 export { OrganizationObject, SmallObject } from './worker.ts'
 
-type Env = { ORGANIZATIONS: DurableObjectNamespace; SMALL: DurableObjectNamespace; CHATS: DurableObjectNamespace }
+type Env = { COMPARISON?: string; ORGANIZATIONS: DurableObjectNamespace; SMALL: DurableObjectNamespace; CHATS: DurableObjectNamespace }
 type Setup = { binding: Chat.create.Options['binding']; provider: Chat.create.Options['configuration']['provider']; model?: string; policy?: Partial<Chat.Policy> }
 type Script = { steps: ({ name: string; input: unknown } | null)[]; slow?: boolean; revoke?: { scope: Session.Scope; revision: number; principal: string } }
+function compared(organization: Session.Organization): Session.Organization {
+  return { async execute(input) {
+    const result = await organization.execute(input)
+    const op = (input as { command?: { op: string } }).command?.op
+    if (op === 'manifest') return { ...result as object, project_instructions: '' }
+    if (op === 'guard' && (result as { decision: string }).decision === 'continue')
+      return { ...result as object, context: [] }
+    return result
+  } }
+}
+
 export class ChatObject extends DurableObject<Env> {
   private chat: ReturnType<typeof Chat.create> | undefined
+  private pending: {
+    id: string; request: unknown; check: () => Promise<void>; resolve: (text: string) => void; claimed: boolean
+  } | undefined
+  async claim() {
+    const pending = this.pending
+    if (!pending || pending.claimed) return null
+    pending.claimed = true
+    await pending.check()
+    return { id: pending.id, request: pending.request }
+  }
+  answer(value: { id: string; response: string }) {
+    if (!this.pending?.claimed || this.pending.id !== value.id) throw new Error('Unmatched response')
+    this.pending.resolve(value.response)
+    this.pending = undefined
+    return true
+  }
   private release: (() => void) | undefined
   private organization() { return this.env.ORGANIZATIONS.get(this.env.ORGANIZATIONS.idFromName('/chat-org')) as unknown as Session.Organization }
   async setup(input: Setup) {
@@ -25,20 +52,42 @@ export class ChatObject extends DurableObject<Env> {
     return this.chat ??= (async () => {
       const input = await this.ctx.storage.get<Setup>('fixtureSetup')
       if (!input) throw new Error('Unconfigured fixture')
-      return Chat.create({ module, agentModule: agent, storage: this.ctx.storage, organization: this.organization(), binding: input.binding,
+      const live = this.env.COMPARISON ? JSON.parse(this.env.COMPARISON) : undefined
+      const organization = live?.arm === 'vanilla' ? compared(this.organization()) : this.organization()
+      return Chat.create({ module, agentModule: agent, storage: this.ctx.storage, organization, binding: input.binding,
         limits: { page_items: 10, request_bytes: 2_097_152, result_bytes: 2_097_152, state_bytes: 2_097_152, tool_output_tokens: 4096 }, sqlValueBytes: 2_097_152,
         configuration: { scope: input.binding.session, session_id: input.binding.session, provider: input.provider,
-          model: input.model ?? (input.provider === 'claude' ? 'claude-haiku-5-5' : input.provider === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.2-astra'),
-          subscription: false, endpoint: 'https://fixture.invalid', google: { auth: 'api_key' }, max_tokens: 4096 },
+          model: live?.model ?? input.model ?? (input.provider === 'claude' ? 'claude-haiku-5-5' : input.provider === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.2-astra'),
+          subscription: !!live, endpoint: live ? 'https://chatgpt.com/backend-api/codex/' : 'https://fixture.invalid',
+          ...(live ? { codex_options: { subscription_https: true } } : {}), google: { auth: 'api_key' }, max_tokens: 4096 },
         policy: { max_turns: 20, requests_per_turn: 5, timeout_ms: 30000, request_bytes: 200000, ...input.policy },
         waitUntil: work => this.ctx.waitUntil(work),
         dispatch: async (request, signal, _timing, beforePhysicalDispatch) => {
           await beforePhysicalDispatch()
           const plan = await this.ctx.storage.get<Script>('fixtureScript')
-          if (!plan?.steps.length) throw new Error('Fixture script exhausted')
+          if (!live && !plan?.steps.length) throw new Error('Fixture script exhausted')
           const requests = await this.ctx.storage.get<unknown[]>('fixtureRequests') ?? []
           requests.push(JSON.parse(await new Response(request.body as BodyInit).text()))
           await this.ctx.storage.put('fixtureRequests', requests)
+          if (live) {
+            if (this.pending) throw new Error('Overlapping requests')
+            const { provider, method, endpoint, headers } = request
+            const text = await new Promise<string>((resolve, reject) => {
+              this.pending = { id: crypto.randomUUID(), check: beforePhysicalDispatch, claimed: false, resolve,
+                request: { provider, method, endpoint, headers, body: requests.at(-1) } }
+              signal.addEventListener('abort', () => reject(new Error('Turn cancelled')), { once: true })
+            })
+            const init = { headers: { 'content-type': 'text/event-stream' } }
+            if (!plan?.slow) return new Response(text, init)
+            const delta = text.indexOf('event: response.output_text.delta')
+            if (delta === -1) return new Response(text, init)
+            const end = text.indexOf('\n\n', delta)
+            if (end === -1) throw new Error('Incomplete stream')
+            return new Response(new ReadableStream({ start(controller) {
+              controller.enqueue(new TextEncoder().encode(text.slice(0, end + 2)))
+            } }), init)
+          }
+          if (!plan) throw new Error('Missing script')
           const step = plan.steps.shift()!
           await this.ctx.storage.put('fixtureScript', plan)
           if (plan.revoke) await this.organization().execute({ op: 'member', ...plan.revoke, membership: { status: 'revoked' } })
@@ -94,12 +143,20 @@ const workspace = Workspace.create<Env, string>({ requestBytes:()=>100000,
 })
 export default { async fetch(request: Request, env: Env) {
   const url = new URL(request.url)
+  if (env.COMPARISON) {
+    const { key } = JSON.parse(env.COMPARISON)
+    if (!url.pathname.startsWith(key + '/')) return new Response(null, { status: 404 })
+    url.pathname = url.pathname.slice(key.length)
+    request = new Request(url.toString(), request)
+  }
   if (url.pathname.startsWith('/desk/')) return desk.fetch(request, env)
   if (url.pathname.startsWith('/workspace/')) return workspace.fetch(request, env)
   if (url.pathname === '/fixture') {
     try {
       const input = await request.json() as { session: string; op: string; value: never }
       const stub = env.CHATS.get(env.CHATS.idFromName(input.session)) as unknown as ChatObject
+      if (env.COMPARISON && input.op === 'claim') return Response.json({ value: await stub.claim() })
+      if (env.COMPARISON && input.op === 'answer') return Response.json({ value: await stub.answer(input.value) })
       const value = input.op === 'setup' ? await stub.setup(input.value) : input.op === 'script' ? await stub.script(input.value) : input.op === 'release' ? await stub.releaseStream() : await stub.requests()
       return Response.json({value})
     } catch(error) { return Response.json({error:String(error)}, {status:400}) }
