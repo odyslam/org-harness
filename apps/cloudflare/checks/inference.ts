@@ -171,6 +171,17 @@ try {
   Assert.equal(deliverable.turn.report.status, 'completed')
   Assert.match(JSON.stringify(deliverable.requests[0]), /Saving, downloading or linking one does not send/)
   Assert.match(toolResult(deliverable.requests[2]), /PRIVATE_DELIVERABLE_ONLY/)
+  if (provider === 'codex') {
+    for (const request of [...recalled.requests, ...refreshed.requests]) {
+      Assert.equal(request.prompt_cache_key, engineerBinding.session)
+      Assert.equal(request.store, false)
+    }
+    const project = (request: any) => request.input.find((item: any) => item.content?.[0]?.text?.includes('## Bound context'))?.content[0].text
+    Assert.match(project(recalled.requests[0]), /## Bound context/)
+    Assert.equal(project(recalled.requests[0]), project(refreshed.requests[0]))
+    Assert.equal(deliverable.requests[0].prompt_cache_key, deliverableSession)
+    Assert.doesNotMatch(project(deliverable.requests[0]), /shared-rule/)
+  }
   const hiddenFile = await send(session(engineer, '01a29970-b4fd-7569-bbcb-214f9d2f130c', tool('artifacts_read', { id: 'renewal-plan' }, '01a29970-b4fd-7569-bbcb-214f9d2f130c')))
   Assert.equal(hiddenFile.success, false)
   Assert.equal((await call(owner, deliverableSession, 'artifacts_list', {})).entries.length, 1)

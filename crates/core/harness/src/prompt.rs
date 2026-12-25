@@ -120,7 +120,6 @@ pub struct TurnContext {
     pinned_revision: Revision,
     pinned_digest: String,
     read_account: AccountId,
-    observed_at_ms: i64,
     membership_revision: u64,
     workspace: WorkspaceContext,
     memory: Vec<MemoryIndex>,
@@ -134,6 +133,7 @@ pub struct TurnContext {
     catalog: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     space: Option<SpaceTurnContext>,
+    observed_at_ms: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
