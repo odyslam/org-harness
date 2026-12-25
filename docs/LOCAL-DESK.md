@@ -44,9 +44,23 @@ there is no clickable invitation or sign-in page.
 `apps/ui` holds a static chat client for this API. The desk does not serve it.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
+
+Turns carry only reply text, so when a completed reply ends with a question and a
+numbered list of two to six options, the client shows them as a dismissible card
+above the box. In a private chat its owner answers; in a space any contributor
+can, never a viewer, and the card looks past people's chatter to the latest agent
+exchange. A pick is sent as an ordinary reply in that chat, starting with @Agent in
+a space's main chat; it never approves anything.
+
+Replies stay condensed. A running reply shows one "Working…" line instead of its
+thinking, tool steps or streamed text. A pick shows as one ✓ line. A completed reply
+that only acknowledges, such as "Got it" or "Sure, thanks", is not shown. A stopped
+reply shows why it stopped, with its partial text folded behind a toggle. Stored
+history keeps every turn in full.
+
 The client uses `snapshot`, `sessions`, `conversation`, `session_new`,
-`session_create`, `conversation_send` and `conversation_stop`. The desk returns
-`spaces: null`, so the client hides its space controls.
+`session_create`, `conversation_send` and `conversation_stop` for private chats,
+and the space operations below for shared spaces.
 For the owner, the model button in the chat header shows the configured plan and
 uses `settings`, `settings_sign_in` and `settings_sign_out` to connect, reconnect
 and disconnect it. The provider's redirect returns to this desk's computer, so
@@ -54,6 +68,27 @@ sign-in must finish in a browser there; from another computer use
 `org-harness-local login`. A desk configured with an API key shows that setup owns
 the key. The hosted Worker's device code and Claude code paste use the same
 dialog; see [Configure a plan](CLOUDFLARE.md#configure-a-plan).
+
+## Spaces
+
+A space is a shared chat for colleagues, like a channel. Any active member creates
+one with `space_create {name, goal}`; its owner or the organization owner adds or
+removes people with `space_member {space, principal, role}`, where `role` is
+`contributor`, `viewer` or `null`. Contributors post with `space_send {space,
+request, text}`; every member reads with `space_messages {space, after}`, which
+pages oldest first by `seq`. `snapshot` lists only the caller's spaces under `spaces`.
+
+Messages are people talking to each other: posting runs no model and starts no
+turn. Each post records its sender and rechecks current space and organization
+membership, so removed or revoked members lose the history at once. A retry with
+the same `request` and text returns the recorded message. A refused space operation
+answers 409 without saying whether the space exists; only lost sign-in answers 401.
+Private chats, memory and drafts stay in each member's own scope. The client follows
+the open space every second and other spaces every few seconds by polling.
+
+To try it with two people, the owner adds a member with `team_set` and issues
+their link with `team_invite`, then each person opens the preview URL with their
+own `#token=`. The agent does not read or answer in spaces yet.
 
 ## Workflows
 
