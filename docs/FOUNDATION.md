@@ -10,6 +10,11 @@ explicit host extension isolates native I/O and optional workflows from the
 portable control dependency graph. Cloudflare depends on this library, not the
 native application. Existing local `hosted` exports remain compatible.
 
+See [Worker and adapter coverage](CLOUDFLARE.md#worker-and-adapter-coverage)
+for installed routes and optional transports. The [SDK pins](SDK.md#pinned-build-inputs)
+still include fork changes. Check the installed revision before assuming
+an upstream feature is available.
+
 ## Ownership
 
 - Nanocode owns inference, native prompts, lifecycle hooks, gates, storage,

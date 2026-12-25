@@ -162,11 +162,14 @@ history. Supply nanocode's existing `SharedGates` store and `QueryBounds`, then 
 the returned `FunctionTool` to the normal manifest. Session visibility, current
 membership, binding checks and result-release checks stay in Rust.
 
-The local operator supplies its existing `operator-runtime` gate store. Shared
-organizational memory does not grant access to another member's transcripts.
-The Cloudflare host optionally installs `history_sessions` and `history_query`.
+The local operator supplies its existing `operator-runtime` gate store.
+`member_history_tool` includes the member's own sessions and sessions of spaces
+they belong to. Shared memory grants no access to another member's private logs.
+
+A custom Cloudflare host can install `history_sessions` and `history_query`.
 `RemoteHistory` authorizes discovery and exact target reads. Each private session
-object reads its own native gate log through nanocode Rust primitives.
+object reads its own native gate log through nanocode Rust primitives. The
+[example Worker](CLOUDFLARE.md#worker-and-adapter-coverage) omits that transport.
 See [the hosted history contract](CLOUDFLARE.md#private-history).
 
 The earlier `history::history_tool` remains available for static trusted-host

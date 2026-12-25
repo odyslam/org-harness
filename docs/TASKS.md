@@ -293,8 +293,10 @@ Space tasks still require space admission and space-owned grants. See
 
 ### Atomic quick delegation
 
-The authenticated local `tasks` command `delegate` takes the same `id`, `role` and
-`details` as `create`, but explicitly starts the task. `ScopedTasks::delegate`
+On both the local and [hosted Team API](CLOUDFLARE.md#worker-and-adapter-coverage),
+`tasks` with `delegate` takes the same `id`, `role` and `details` as `create`
+and explicitly starts the task. The example Worker runs automatic turns
+only for its configured owner. `ScopedTasks::delegate`
 commits the original `TaskDelegation`, running task and start outbox event in one
 SQL transaction. Use a stable ID across ambiguous responses. `delegated` verifies
 the original intent and reads current state; a retry never restarts terminal work

@@ -59,16 +59,18 @@ use this membership-aware path for member-facing sessions; the lower-level
 `MemoryAccess` constructor remains a trusted-host API, not authentication.
 Authorization checks cannot recall information already delivered to a session.
 Concurrent hosts must serialize membership changes with dispatched work if they
-need stronger cancellation semantics. The local desk already has one owning
-command worker; it does not run model tasks.
+need stronger cancellation semantics. The local desk serializes commands
+through one owner. Its optional [task worker](TASKS.md) requires separate
+authorization. Already dispatched requests may still complete.
 
 ## Shared spaces
 
 A space is a shared place for a team to work with the model on one idea, like a
 chat channel: it has a name, a goal, its own members and its own notes, and it
 belongs to the organization, not to any member or project. Any active member can
-create one and becomes its owner. When the work is done, archive it or delete it.
-Private sessions keep working next to spaces.
+create one and becomes its owner. Archive a space when the work is done.
+Deletion requires host cleanup of native transcripts and remains unavailable
+through the hosted controls. Private sessions keep working next to spaces.
 
 `Organization::create_space` returns the space's scope, `Scope::space(organization,
 space)`. Reserved space-prefixed IDs fill its principal and project, so the existing
@@ -131,6 +133,13 @@ an active turn. Cloudflare allows attributed Team messages but refuses model
 execution under a space identity. Its private history catalog stays scope-bound.
 
 ## Review and retention
+
+The [hosted schedule](CLOUDFLARE.md#private-scheduled-memory-review) starts
+paused and covers one private foreground session. A review can propose a
+change. A person selects the correction target, reviews the exact text and
+approves the intended audience. Access to another session through a history
+tool does not authorize scheduled learning from it. Automatic cross-session
+consolidation remains open.
 
 A shared note records `MemberReview`: reviewer principal (from the authenticated
 host binding, never request text), request ID, shareable evidence and uncertainty.

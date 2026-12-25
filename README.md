@@ -1,31 +1,29 @@
 # Organizational harness
 
-A Rust-first organizational harness above nanocode: shared memory, scoped private
-history, learning, task continuity, attention and approval-aware native loops.
-The foundation is portable across hosts and enabled backends. Business workflows
-and connectors are optional adapters, not requirements of the core.
+This Rust harness gives nanocode agents shared organizational memory,
+private session history, reviewed learning and resumable tasks. The local
+desk and example Cloudflare Worker serve JSON. Hosts choose which tools,
+accounts and background work to enable.
 
-See [the foundation contract](docs/FOUNDATION.md) for crate boundaries and reusable
-ephemeral evidence processing. The local JSON service and Cloudflare adapters are example hosts.
-Both hosts serve JSON. The [optional local preview](docs/LOCAL-DESK.md#preview-the-chat-ui)
-runs separately. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
-for observed behavior and token use. [Session continuity](docs/PROMPTS.md#session-continuity)
-restores file and task references after restart. [Select private documents](docs/LOCAL-DESK.md#select-private-documents)
-for a session or [review server guidance](docs/CATALOG.md#server-guidance)
-for an account. A known ID leads to a fresh read before an edit. Recording a task still requires a separate
-human start before execution.
+Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
+limits. The [implementation order](docs/IDEAS.md#implementation-order)
+starts with recovering a private decision after restart and checking it
+against new evidence. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
+for earlier model results and costs.
 
-See the maintained [capability ledger](docs/IDEAS.md) for behavior,
-ownership, checked behavior, remaining gaps and implementation order.
-[Backend policy](docs/BACKENDS.md) describes the provider-neutral Rust layer and
-supported credential routes, setup errors and verification limits.
-[Catalog admission](docs/CATALOG.md) covers procedure discovery, exact account/tool
-context and reviewed configuration refresh.
-
-The operator, periodic reviewer and task worker support Claude, Codex, Antigravity and Pi through native Rust loops.
-Setup rejects unsupported backend capabilities and credential routes rather than dropping policy hooks.
-For OpenAI, [local Codex](docs/BACKENDS.md#local-setup) supports a ChatGPT subscription or API key.
-The [Cloudflare host](docs/CLOUDFLARE.md#host-worker) supports ChatGPT through the nanocode relay and Claude directly.
+- [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
+  The [local preview](docs/LOCAL-DESK.md#preview-the-chat-ui) runs separately.
+- [Choose a backend](docs/BACKENDS.md). Operator, reviewer and task loops support
+  Claude, Codex, Antigravity and Pi. Unsupported capabilities fail at setup.
+  [Local Codex](docs/BACKENDS.md#local-setup) accepts a ChatGPT subscription
+  or API key. The [example Worker](docs/CLOUDFLARE.md#host-worker) supports
+  ChatGPT via the nanocode relay and Claude directly.
+- [Review procedures and account context](docs/CATALOG.md), inspect
+  [server guidance](docs/CATALOG.md#server-guidance) and
+  [select private documents](docs/LOCAL-DESK.md#select-private-documents).
+  [Session continuity](docs/PROMPTS.md#session-continuity) restores references
+  after restart. Read the current revision before editing.
+- [Extend the foundation](docs/FOUNDATION.md) with a host or optional connector.
 
 ## Where to build
 
@@ -125,25 +123,28 @@ not automatically published. Retained private/provider history cannot be erased 
 forgetting a canonical memory note.
 
 Creation makes no model call. Foreground start/continuation uses the original Rust
-backend and model. IDs are host-issued UUIDv7; first start is claimed once and
+backend and model. Team `session_new` generates a UUIDv7. Explicit Team
+review accepts a canonical UUID, while the Workspace adapter requires UUIDv7.
+First start is claimed once and
 missing native state never permits silent replay. Old profile-bearing bindings
 require a compatible reader; keep a stopped-workspace backup before upgrading.
 
 ## Hosted backend
 
-The Cloudflare adapters expose authenticated JSON controls backed by nanocode's
-Rust loop: private foreground input/progress/stop, scheduled private memory review,
-explicit saved-copy approval, and reviewed session creation/replacement/open.
-The hosted Team API supports attributed messages between people. Cloudflare
-agent mentions remain unavailable. The [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space)
-can answer mentions with an explicitly enabled foreground model.
+The [example Worker](docs/CLOUDFLARE.md#worker-and-adapter-coverage) authenticates
+`POST /api` and routes Team commands to the Rust desk. Members can review
+a session binding, select retained documents, revise a draft and answer task
+questions. Copy endorsement never sends a message. Only the configured owner
+has automatic task execution. A recorded task needs an explicit start.
+Human delegation can record and start it in one command.
 
-Compose `Chat.create` in a private session Durable Object and mount `Desk.create`
-behind the host's authenticator. `Workspace.create` routes host-configured session
-choices and invokes an exact-binding private-object provisioner. No HTML, JS UI,
-CSS, browser credential store or login service is supplied. See
-[host integration](docs/CLOUDFLARE.md#hosted-conversation-api) and the
-[open backend gates](docs/IDEAS.md#current-open-foundation-gates).
+Private conversation and scheduled review run in the session object. The
+example Worker does not install the optional cross-session history or hand
+transports. Members can exchange attributed space messages. Only the
+[local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.
+
+For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)
+and [remaining acceptance gates](docs/IDEAS.md#current-open-foundation-gates).
 
 ## Foreground conversation API
 
@@ -178,8 +179,8 @@ Native history still owns the full conversation and tool record, including CLI t
 Chat does not capture prompts for learning review, publish transcripts, approve drafts,
 or attach hands. Explicitly enabled history review remains a separate workflow.
 The configured workspace byte budget bounds each conversation receipt log; overflow
-fails explicitly. Conversation pagination, file attachments and unified hosted
-task/action controls remain open; hosted text chat and workspace session controls are available.
+fails explicitly. Receipt pagination and one-turn binary attachments remain
+open. Selected private documents must already be approved for retention.
 
 ## Opt-in foreground operator
 
@@ -379,8 +380,8 @@ not rewind the checkpoint. A prompt removed before its first history scan can be
 by a later authorized import. Learning must be enabled, and member access is rechecked
 before the local write; this is not transactional hosted revocation.
 
-There is no hosted user authentication: the operator of this local machine can choose
-any active member. History sources, logs, accepted memories, exports, and backups are
+This local import command lets the machine operator choose any active member.
+It does not authenticate a hosted identity. History sources, logs, accepted memories, exports, and backups are
 separate retained copies. Removing a source does not delete the original runtime log or
 an accepted memory. Direct recovery handles supported inline prompts and plain chunk
 rows found in the same gate, within the configured limits. Older compressed chunks,

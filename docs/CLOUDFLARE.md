@@ -4,6 +4,32 @@
 Durable Object. `Session.connect` binds that behavior to nanocode's Rust
 inference loop through nanocode-ts. It also supplies authenticated hosted conversation APIs. Production identity, session provisioning and deployment remain host responsibilities.
 
+## Worker and adapter coverage
+
+The [example Worker](../apps/cloudflare/host/Worker.ts) authenticates Cloudflare
+Access requests to `POST /api`. The owner configures a Claude plan directly
+or a ChatGPT plan through the Codex relay. Rust makes the memory, revision,
+task and approval decisions. The host supplies identity and transport.
+
+| Entry point | Example Worker commands | Verification boundary |
+| --- | --- | --- |
+| [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
+| Team `tasks` | Record, start or explicitly delegate, answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. External event intake, aggregate quotas and deployed recovery remain open. |
+| [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `revise`, `endorse`, `dismiss_action`, private artifacts, `morning` planning and attributed space messages | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The full edit and endorsement flow and private planning still need Worker HTTP acceptance. No hosted agent turns in spaces. |
+| Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
+
+For a custom host, `Workspace.create` offers `new_session`, `review_session`,
+`create_session` and `open_session` with host-configured choices and space
+management. `Desk.create` can route read, send and stop to a private `Chat.create`
+instance. The example Worker does not mount these as additional HTTP endpoints.
+
+The [private history](#private-history) and [computation hand](#authenticated-computation-hand)
+transports are optional. The example Worker supplies neither. Scripted adapters
+exercise four backends for history. The hand also needs Code Mode cells.
+Pi rejects that configuration at setup. See [backend coverage](BACKENDS.md#verified-integration)
+before selecting a transport. Local workerd checks establish no deployed service
+or real plan entitlement.
+
 ## Ownership
 
 | Component | Implementation |
@@ -278,9 +304,9 @@ shared review/history and native-transcript deletion are **not installed**. The
 service's space-scope execution refusal stays in place. Management controls do not
 grant organization-memory publication or access to private transcripts.
 
-The adapter composes session control, not a frontend. Hosted canonical action/task
-review, exact human task answers, binary artifact transport and bounded session/
-transcript paging remain backend gaps. Presentation is a separate project.
+Use the [Team API](#worker-and-adapter-coverage) for action review and task
+answers. Workspace does not forward those commands. One-turn binary inputs,
+bounded session discovery and paged conversation receipts remain open.
 `checks/chat.ts` exercises authenticated workspace-to-native-chat/artifact readback
 and space management over local workerd on all four scripted backends. These checks
 do not establish real identity, deployment, model effectiveness or space execution.
@@ -722,7 +748,11 @@ does not resubmit a previous turn or retry its effects.
 fixture vault. Codex uses the SDK's sealed PlanVault and relay client with synthetic
 device authorization and provider responses. The native turn reads reviewed
 organization memory and carries it into a follow-up. The host rejects foreign
-session access and deduplicates redelivery.
+session access and deduplicates redelivery. The same Codex fixture delegates a
+task, answers a durable question, resumes that session for a timed follow-up,
+rejects a peer's acceptance and verifies the owner's acceptance. It also checks
+that draining a task acknowledgment preserves a private review deadline.
+
 The separate mocked
 `host-tasks.mjs` contract checks lost/denied settlement, exact handoff, sent restart,
 acknowledgments and withdrawal without replay. It does not run task inference.
@@ -730,7 +760,7 @@ No real Access, plan, provider-backed task turn or deployed service is establish
 
 ## Private history
 
-Install optional `Session.connect.history` transport to advertise `history_sessions`
+For a custom host, supply `history` to `Session.connect` to advertise `history_sessions`
 and `history_query`. Without it, neither tool nor its workflow instructions appear.
 The manifest and query schema come from Rust, including nanocode's `log_query` arguments.
 
@@ -1028,9 +1058,13 @@ The Pi fixture includes a long user turn to move prior work outside the SDK's
 Gemini profile's compaction threshold. Codex and Claude use the SDK window
 setting. No production threshold changes.
 
-This proves the connected deterministic paths, not live-model effectiveness or full
-end-to-end effectiveness. Mid-flight crash recovery for every hook boundary, broader compaction behavior,
-production identity acceptance, aggregate paid-execution limits and
-cloud autonomous task intake still require acceptance. Production task execution
-also needs the native task-event permit at hook and provider-egress boundaries.
-Reconstructing a new permit after an interrupted dispatch must not authorize replay.
+The [Rust bridge](../apps/cloudflare/bridge/src/chat.rs) carries the task
+event into authorization. Rust checks the binding, brain, current event, task
+state and reservation. [Chat](../apps/cloudflare/src/Chat.ts) checks authority
+at the guard and tool boundaries. The [session host](../apps/cloudflare/host/SessionObject.ts)
+and [plan transport](../apps/cloudflare/host/PlanTransport.ts) recheck before
+provider egress. An interrupted dispatch cannot acquire authority to replay.
+
+Remaining gates include cancellation and process loss across those boundaries,
+broader compaction, production identity, aggregate execution limits and
+external event intake. Scripted turns establish no live-model effectiveness.

@@ -7,7 +7,8 @@ A model served through Claude wire compatibility is not its own native backend.
 
 - Turn start loads fresh authorized organizational memory and attached-task context.
 - Resume and pre-tool checks validate the current member, session and root authority.
-- Stop requires a durable question, external wait or reviewable task outcome.
+- For an attached task, Stop requires a durable question, external wait or
+  reviewable outcome. Ordinary foreground chat has no such requirement.
 - Memory and reviewable outcomes never grant external-action or acceptance approval.
 
 Nanocode owns the inference loops, upstream prompts, tool schemas and recovery.
@@ -29,6 +30,9 @@ their separate receipt protocol. A fresh authorization check occurs before resum
 execution, tool dispatch and the next model round, including after tools return.
 
 ## Verified integration
+
+This table covers adapters. The [example Worker](CLOUDFLARE.md#worker-and-adapter-coverage)
+enables two providers and omits the optional history and hand transports.
 
 | Backend | Native Rust loop | Local WASM/workerd with scripted provider |
 | --- | --- | --- |

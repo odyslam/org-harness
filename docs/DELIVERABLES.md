@@ -73,7 +73,8 @@ A file exceeding its byte budget returns an error rather than silently truncatin
 Listing respects both item and byte budgets, returning metadata pages with an explicit `next` cursor.
 Read and write operations use complete UTF-8 documents, not streaming uploads.
 
-The local API accepts `artifact_list`, `artifact_read` and `artifact_write` operations.
+The local and [hosted Team APIs](CLOUDFLARE.md#worker-and-adapter-coverage)
+accept `artifact_list`, `artifact_read` and `artifact_write` operations.
 The existing authenticated member endpoint owns scope selection.
 Clients cannot supply an alternate member or account through these operations.
 
@@ -85,15 +86,15 @@ Clients cannot supply an alternate member or account through these operations.
 {"op":"artifact_read","id":"renewal-plan","revision":1}
 ```
 
-The Cloudflare session manifest exposes the same model tools.
-It does not expose a public download gateway or deploy hosted user authentication.
+The Cloudflare session manifest exposes the same model tools. The example
+Worker authenticates Team commands with Access. There is no public download
+gateway.
 Local workspace export includes current versions only.
 Stop the desk and back up its complete state directory to preserve every revision.
 Deletion and revision pruning are not implemented.
-Binary upload/download, native conversation attachment continuity and exact-revision
-hand staging are also not installed. Model artifact tools in a hosted session do
-not imply a hosted artifact browser or download gateway. See the
-[S2/S3 gates](IDEAS.md#implementation-order); text storage alone does not close them.
+[Selected imports](PROMPTS.md#selected-documents) and saved text artifacts
+survive restart as references. Binary upload and download, transient attachments
+and exact-revision hand staging remain [open](IDEAS.md#implementation-order).
 
 ## Verification
 

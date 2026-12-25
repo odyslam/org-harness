@@ -43,7 +43,7 @@ there is no clickable invitation or sign-in page.
 
 ## Select private documents
 
-Both the local and hosted Team APIs accept the same operations. Use the
+The local and hosted Team APIs share these document selection commands. Use the
 authenticated member's `snapshot` to inspect `desk.sources`. Only select
 imported UTF-8 documents. The existing `change` operation with an `import`
 command stores a document in this member's workspace. Use it only for
@@ -279,8 +279,9 @@ seeded individually, so interrupted initialization never overwrites an edited ro
 
 Role revisions store the role instructions, not the shared harness frame. Changing
 that frame requires a new pin format and a verifier for the old format; editing
-the compiled legacy packs would invalidate their old bindings. Hosted role
-management is not exposed by the Cloudflare desk.
+the compiled legacy packs would invalidate their old bindings. The
+[hosted Team API](CLOUDFLARE.md#worker-and-adapter-coverage) routes `roles`
+and `role_read` for members and `role_save` for the owner.
 
 ## Optional periodic reviewer
 
@@ -543,4 +544,6 @@ A caller must retain unresolved delegation IDs. After a lost response, read the
 same task ID; never silently create replacement work or replay uncertain tool
 execution. An explicit same-ID retry recovers the original intake receipt.
 Unavailable execution and unknown outcomes remain distinguishable in canonical
-state. Shared-space planning and hosted planning transport are not installed.
+state. The example Worker routes private `morning` commands through Team.
+Full hosted planning still needs HTTP verification. Shared-space planning
+is unavailable.
