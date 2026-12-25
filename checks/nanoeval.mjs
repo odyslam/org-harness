@@ -3,6 +3,10 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import * as Login from '../.deps/nanoeval/cli/Login.ts'
+import * as Atif from '../.deps/nanoeval/src/Atif.ts'
+import * as Price from '../.deps/nanoeval/src/Price.ts'
+import * as Sse from '../.deps/nanoeval/src/Sse.ts'
 import * as Import from '../.deps/nanoeval/cli/Import.ts'
 import * as Bytes from '../.deps/nanoeval/src/internal/Bytes.ts'
 import * as Ledger from '../.deps/nanoeval/src/Ledger.ts'
@@ -47,7 +51,7 @@ for (const directory of await Import.taskDirectories(resolve(root, 'evals'))) {
 assert.deepEqual([...cases.keys()].sort(), Object.keys(controls).sort())
 const live = process.argv[2] === '--codex'
 const subscription = live ? await import('../apps/cloudflare/checks/subscription.mjs') : null
-const compare = live ? await subscription.connect() : null
+const compare = live ? await subscription.connect({ Login, Atif, Price, Sse }) : null
 const agents = live ? ['vanilla', 'harness'].map(id => ({ id, provider: 'codex', model: subscription.model })) : [
   { id: 'scripted-codex', provider: 'codex', model: 'gpt-6.2-astra' },
   { id: 'scripted-claude', provider: 'claude', model: 'claude-haiku-5-5' },

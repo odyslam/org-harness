@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
 import { Egress } from 'nanocode-ts/plans'
-import * as Login from '../../../.deps/nanoeval/cli/Login.ts'
-import * as Atif from '../../../.deps/nanoeval/src/Atif.ts'
-import * as Price from '../../../.deps/nanoeval/src/Price.ts'
-import * as Sse from '../../../.deps/nanoeval/src/Sse.ts'
 
 export const model = 'gpt-6.3-astra'
 
-export async function connect() {
+export async function connect({ Login, Atif, Price, Sse }) {
   if (process.env.EVAL_AUTHORIZE !== 'synthetic-org-to-chatgpt') throw new Error('Live evaluation requires explicit authorization')
   const { headers, expiresAt } = await Login.login('codex', process.env.EVAL_AUTH_FILE)
   const account = {
