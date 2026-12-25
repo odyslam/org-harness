@@ -1,6 +1,6 @@
 import * as AgentRuntime from '../../../output/cloudflare-sdk/AgentRuntime.js'
 import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
-import * as Sql from '../../../output/cloudflare-sdk/cloudflare/Sql.js'
+import * as Alarm from './Alarm.ts'
 import * as Engine from './Engine.ts'
 import * as Turn from './Turn.ts'
 import type * as Chat from './Chat.ts'
@@ -19,15 +19,8 @@ export function create(options: create.Options) {
   options = { ...options, binding: structuredClone(options.binding), configuration: structuredClone(options.configuration), limits: { ...options.limits } }
   if (!Number.isSafeInteger(options.configuration.max_tokens) || options.configuration.max_tokens <= 0)
     throw new Error('Positive provider output-token policy required')
-  const sql = Sql.create(options.storage, { valueLimit: options.sqlValueBytes })
-  let engine: Engine.create.ReturnType | undefined
-  const execute = (command: unknown): unknown => {
-    try {
-      engine ??= Engine.create({ ...options, review: { provider: options.configuration.provider }, sql })
-      const current = engine
-      return options.storage.transactionSync(() => current.execute(command))
-    } catch (error) { engine = undefined; throw error }
-  }
+  const schedule = options.schedule ?? Alarm.create(options)
+  const { sql, execute } = Engine.bind(options, { review: options.configuration.provider })
   const organization = async (command: unknown): Promise<unknown> => {
     const result = await options.organization.execute(command)
     try { return structuredClone(result) }
@@ -43,8 +36,7 @@ export function create(options: create.Options) {
   const read = (): Reply => execute({ op: 'control', identity, command: { op: 'read' } }) as Reply
   const settle = async (command?: unknown): Promise<Reply> => options.storage.transaction(async transaction => {
     const reply = command ? execute(command) as Reply : read()
-    if (reply.state.alarm_ms === null) await transaction.deleteAlarm()
-    else await transaction.setAlarm(reply.state.alarm_ms)
+    await schedule(transaction, { op: 'review', due_ms: reply.state.alarm_ms })
     return reply
   })
   let active: Active | undefined
@@ -151,5 +143,7 @@ export function create(options: create.Options) {
 }
 
 export declare namespace create {
-  type Options = Pick<Chat.create.Options, 'module' | 'agentModule' | 'storage' | 'organization' | 'binding' | 'configuration' | 'limits' | 'sqlValueBytes' | 'dispatch'>
+  type Options = Engine.bind.Options & Pick<Chat.create.Options,
+    'agentModule' | 'organization' | 'binding' | 'configuration' | 'dispatch'
+  > & { schedule?: ReturnType<typeof Alarm.create> }
 }

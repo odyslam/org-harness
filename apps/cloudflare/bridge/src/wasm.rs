@@ -1,8 +1,8 @@
-use crate::{Command, Limits};
+use crate::Limits;
 use nanocode_durability_core::{Sql, SqlRow, SqlStatement, StoreError, StoreFuture};
 use nanocode_platform::{Host, LocalFuture};
 use org_harness::Error;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
     cell::RefCell,
@@ -34,7 +34,9 @@ impl Host for Platform {
         Duration::from_secs_f64(unsafe { clock(1) } / 1000.0)
     }
     fn system_time(&self) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs_f64(unsafe { clock(0) } / 1000.0)
+        let millis = unsafe { clock(0) };
+        assert!((0.0..u64::MAX as f64).contains(&millis) && millis.fract() == 0.0);
+        UNIX_EPOCH + Duration::from_millis(millis as u64)
     }
     fn fill_random(&self, bytes: &mut [u8]) -> std::io::Result<()> {
         unsafe { random(bytes.as_mut_ptr(), bytes.len()) };
@@ -83,9 +85,9 @@ thread_local! {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<C> {
     limits: Limits,
-    command: Command,
+    command: C,
 }
 
 #[unsafe(no_mangle)]
@@ -101,37 +103,50 @@ pub extern "C" fn input(length: usize) -> *mut u8 {
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn execute() {
-    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<Request>(bytes));
-    let result = request.map_err(Error::from).and_then(|request| {
-        poll(crate::execute(
-            Arc::new(HostSql),
-            request.limits,
-            request.command,
-        ))
-    });
-    respond(result);
+fn dispatch<C: DeserializeOwned, F: Future<Output = Result<serde_json::Value, Error>>>(
+    execute: impl FnOnce(Arc<dyn Sql + Send + Sync>, Limits, C) -> F,
+) {
+    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<Request<C>>(bytes));
+    respond(
+        request
+            .map_err(Error::from)
+            .and_then(|request| poll(execute(Arc::new(HostSql), request.limits, request.command))),
+    );
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HistoryRequest {
-    limits: Limits,
-    command: crate::history::Command,
+#[unsafe(no_mangle)]
+pub extern "C" fn execute() {
+    dispatch(crate::execute);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn history_execute() {
-    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<HistoryRequest>(bytes));
-    let result = request.map_err(Error::from).and_then(|request| {
-        poll(crate::history::execute(
-            Arc::new(HostSql),
-            request.limits,
-            request.command,
-        ))
+    dispatch(crate::history::execute);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn hand_execute() {
+    dispatch(crate::hand::execute);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn chat_execute() {
+    dispatch(crate::chat::execute);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn desk_execute() {
+    dispatch(|sql, _, command| crate::desk::execute(sql, command));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn alarm_execute() {
+    dispatch(|sql, _, command| async move {
+        let alarm =
+            org_harness_desk::alarm::execute(sql, nanocode_platform::unix_millis(), command)
+                .await?;
+        Ok(serde_json::to_value(alarm)?)
     });
-    respond(result);
 }
 
 fn poll(
@@ -166,63 +181,6 @@ pub extern "C" fn output() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn output_length() -> usize {
     OUTPUT.with_borrow(Vec::len)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HandRequest {
-    limits: Limits,
-    command: crate::hand::Command,
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn hand_execute() {
-    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<HandRequest>(bytes));
-    let result = request.map_err(Error::from).and_then(|request| {
-        poll(crate::hand::execute(
-            Arc::new(HostSql),
-            request.limits,
-            request.command,
-        ))
-    });
-    respond(result);
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeskRequest {
-    #[allow(dead_code)]
-    limits: Limits,
-    command: crate::desk::Command,
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn desk_execute() {
-    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<DeskRequest>(bytes));
-    let result = request
-        .map_err(Error::from)
-        .and_then(|request| poll(crate::desk::execute(Arc::new(HostSql), request.command)));
-    respond(result);
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ChatRequest {
-    limits: Limits,
-    command: crate::chat::Command,
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn chat_execute() {
-    let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<ChatRequest>(bytes));
-    let result = request.map_err(Error::from).and_then(|request| {
-        poll(crate::chat::execute(
-            Arc::new(HostSql),
-            request.limits,
-            request.command,
-        ))
-    });
-    respond(result);
 }
 
 #[derive(Deserialize)]

@@ -4,7 +4,7 @@
 use super::Policy;
 use crate::Result;
 use nanocode_durability_core::Sql;
-use org_harness::{
+use org_harness_runtime::{
     AccountId, Error, PrincipalId, RequestId, Scope, SpaceId,
     organization::{Organization, OrganizationStore, SpaceRole},
     spaces::SpaceMessages,

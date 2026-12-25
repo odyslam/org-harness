@@ -1,6 +1,6 @@
 use crate::Result;
 use nanocode_durability_core::Sql;
-use org_harness::{
+use org_harness_runtime::{
     actions::*,
     artifacts::*,
     desk::*,
@@ -83,7 +83,7 @@ pub enum Operation {
         revision: Option<u64>,
     },
     RoleSave {
-        role: org_harness::roles::RoleDraft,
+        role: org_harness_runtime::roles::RoleDraft,
     },
     SessionNew {
         role: RoleId,

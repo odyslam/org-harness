@@ -146,11 +146,19 @@ file. Only build a capability here when these foundations cannot express it.
   proposals. Semantic memory publication/correction and task acceptance are not
   supplied by a generic transcript store. Current upstream gate-log APIs include
   unreleased opt-in formats; do not silently migrate persisted sessions.
+- **Portable desk** imports `SessionLog` from `nanocode-agent` and wake types
+  from `nanocode-turnlog`. The dependency check runs on the desk crate in
+  isolation so a full application build cannot mask a provider dependency.
 - **Task scheduling** uses nanocode `WakeIndex` and `WakeRider` in the
   organization's SQL transaction. Rust owns task transitions and exact-event
   authority. Cloudflare delivers alarms. A retryable Board lease would allow a
   second dispatch after expiry, so the single-owner path uses the existing
   reservation and settlement receipts.
+- **Private alarms** use the same SDK primitives in each session's own SQL.
+  Rust projects task recovery and review deadlines into two fixed scopes and
+  selects the earliest due one. The Worker applies the next alarm in the same
+  storage transaction. The organization index never receives review deadlines,
+  transcript content or proposals.
 - **Session execution** shares one host binding for chat, tasks and review.
   `AgentRuntime.submit` and `drive` use nanocode's Rust inbox with the admitted
   request ID. The pinned `Session.ask` generates a new ID and drains pending
