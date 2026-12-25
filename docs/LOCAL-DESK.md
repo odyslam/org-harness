@@ -46,7 +46,10 @@ there is no clickable invitation or sign-in page.
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 The client uses `snapshot`, `sessions`, `conversation`, `session_new`,
 `session_create`, `conversation_send` and `conversation_stop`. The desk returns
-`spaces: null`, so the client hides its space controls.
+`spaces: null`, so the client hides its space controls. Turns carry only reply text,
+so when a completed reply ends with a question and a numbered list of two to six
+options, the client shows them as a dismissible card above the box. A pick is sent
+as an ordinary `conversation_send` reply in that chat; it never approves anything.
 
 ## Where the pieces live
 
