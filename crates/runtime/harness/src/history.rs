@@ -1,4 +1,6 @@
 pub mod export;
+mod operator;
+pub use operator::OperatorInputs;
 pub mod remote;
 
 use crate::{Error, SessionBinding, SessionRegistry, organization::OrganizationStore};

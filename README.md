@@ -344,15 +344,15 @@ Coverage is deliberately limited: local imports and opt-in single user messages,
 including retained messages from recognized foreground operator sessions when history
 import is enabled. It excludes assistant responses, other chat applications,
 connected apps, and other members' private sources. Compacted-away or unreadable
-history is not reconstructed. When projection is incomplete, the importer attempts
-bounded recovery of supported same-gate prompt data; a prompt it cannot recover blocks
-that session's next page rather than being silently skipped. Shared memory is the default search audience, but
+history is not reconstructed. The [input checks](docs/IDEAS.md#human-evidence)
+exclude generated events, pending corrections and superseded text.
+Shared memory is the default search audience, but
 personal messages and source identifiers never become shared automatically. The
 local collaboration preview is not production identity isolation. The periodic reviewer has not been live-validated; its checks use scripted provider transports.
 
 ## Import retained operator history without model calls
 
-The history importer is local and optional. It copies only plain user prompts from
+The history importer is local and optional. It copies only verified human text from
 recognized sessions created by this harness's foreground operator, under the selected
 active member's current scope. It does not read a single-user design’s historical data, assistant
 answers, other nanocode applications' sessions, or connected apps. The model reviewer
@@ -373,10 +373,10 @@ The first command lists recognized session IDs, not conversation text. Repeat th
 second while `more_available` is true. The returned checkpoint is a local read/copy
 receipt, **not** a model review or proof that every historical event survived. The
 Learning screen shows the retained-log checkpoint and any possible compaction gap.
-Each page checks projected prompt rows against committed gates, or verifies complete
-prompt data directly from one gate when projection is incomplete, and saves the messages
-and cursor together. An unavailable, unsupported, corrupt, or oversized prompt stops
-the page without silently advancing past it. Imported prompts that were
+Each page reads committed nanocode gates and checks exact text against a private
+chat receipt or a digest recorded by the foreground CLI. Imported messages and
+the cursor are saved together. A missing receipt, including for older CLI turns,
+or an unsupported, corrupt or oversized input stops the page. Imported prompts that were
 already captured are not duplicated; removing one after its checkpoint has passed does
 not rewind the checkpoint. A prompt removed before its first history scan can be copied
 by a later authorized import. Learning must be enabled, and member access is rechecked

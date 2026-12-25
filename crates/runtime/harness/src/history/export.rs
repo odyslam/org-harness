@@ -1,3 +1,4 @@
+mod input;
 use crate::{Error, SessionId};
 use nanocode_durability_core::StoreError;
 use nanocode_gatelog::{
@@ -44,15 +45,36 @@ pub struct Message {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MessageContent {
-    Human { request: String, text: String },
-    Assistant { text: String },
-    Omitted { kind: String },
+    Human {
+        request: String,
+        text: String,
+    },
+    Steer {
+        request: String,
+        parent: String,
+        text: String,
+    },
+    Edit {
+        request: String,
+        parent: String,
+        text: String,
+    },
+    Assistant {
+        text: String,
+    },
+    Omitted {
+        kind: String,
+    },
 }
 
 impl Page {
     pub fn reviewable(&self) -> bool {
-        self.ends_at_turn_boundary && self.compacted_before.is_none() && !self.entries.iter().any(|m| {
-            matches!(&m.content, MessageContent::Omitted { kind } if kind == "unsupported_human_input" || kind == "non_prompt_input")
+        self.ends_at_turn_boundary && self.compacted_before.is_none() && self.inputs_complete()
+    }
+
+    pub fn inputs_complete(&self) -> bool {
+        !self.entries.iter().any(|m| {
+            matches!(&m.content, MessageContent::Omitted { kind } if kind == "unsupported_human_input" || kind == "non_prompt_input" || kind == "unverified_input")
         })
     }
 }
@@ -107,12 +129,6 @@ impl LiveSink for Scan {
         self.gates.push(decoded);
         Ok(())
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Prompt {
-    instruction: String,
 }
 
 struct Chunks {
@@ -275,6 +291,35 @@ pub async fn read(
     byte_limit: NonZeroUsize,
     projection: &dyn TextProjection,
 ) -> Result<Page, Error> {
+    project(
+        gates,
+        session,
+        after,
+        gate_limit,
+        byte_limit,
+        Some(projection),
+    )
+    .await
+}
+
+pub async fn read_inputs(
+    gates: &(dyn GateStore + Send + Sync),
+    session: SessionId,
+    after: u64,
+    gate_limit: NonZeroU32,
+    byte_limit: NonZeroUsize,
+) -> Result<Page, Error> {
+    project(gates, session, after, gate_limit, byte_limit, None).await
+}
+
+async fn project(
+    gates: &(dyn GateStore + Send + Sync),
+    session: SessionId,
+    after: u64,
+    gate_limit: NonZeroU32,
+    byte_limit: NonZeroUsize,
+    projection: Option<&dyn TextProjection>,
+) -> Result<Page, Error> {
     let key = Session::new(session.as_str());
     let tip = gates.tip(&key).await?.ok_or(Error::NotFound)?;
     if after > tip.head.last {
@@ -345,31 +390,25 @@ pub async fn read(
             };
             match item {
                 Entry::Input {
-                    class: InputClass::Prompt,
+                    class: class @ (InputClass::Prompt | InputClass::Edit | InputClass::Steer),
                     id,
                     content,
                 } => {
                     let bytes = prompt_bytes(gates, &key, &gate, content, byte_limit.get()).await?;
-                    let result = bytes.and_then(|bytes| {
-                        nanocode_gates::unframed(InputClass::Prompt, &bytes)
-                            .ok()
-                            .filter(|(input, _)| nanocode_gates::prompt_id(&input.turn) == *id)
-                            .and_then(|(input, _)| {
-                                serde_json::from_str::<Prompt>(input.value.get())
-                                    .ok()
-                                    .map(|prompt| (input.turn, prompt.instruction))
-                            })
-                    });
-                    match result {
-                        Some((request, text)) if !text.trim().is_empty() => {
-                            push(MessageContent::Human { request, text })
-                        }
-                        _ => push(MessageContent::Omitted {
+                    push(match bytes {
+                        Some(bytes) => MessageContent::input(*class, *id, &bytes),
+                        None => MessageContent::Omitted {
                             kind: "unsupported_human_input".into(),
-                        }),
-                    }
+                        },
+                    })
                 }
                 Entry::Output { blocks, .. } => {
+                    let Some(projection) = projection else {
+                        push(MessageContent::Omitted {
+                            kind: "assistant_output".into(),
+                        })?;
+                        continue;
+                    };
                     for block in blocks {
                         match block {
                             Block::Text(text) => {
@@ -398,10 +437,9 @@ pub async fn read(
                 }
                 Entry::Input { class, .. } => push(MessageContent::Omitted {
                     kind: match class {
-                        InputClass::Steer | InputClass::Edit => "unsupported_human_input",
                         InputClass::Harness => "harness_context",
                         InputClass::AgentMessage => "agent_message",
-                        InputClass::Prompt => unreachable!(),
+                        InputClass::Prompt | InputClass::Edit | InputClass::Steer => unreachable!(),
                     }
                     .into(),
                 }),
@@ -415,6 +453,7 @@ pub async fn read(
             }?
         }
     }
+    page.resolve();
     if gates.tip(&key).await? != Some(tip) {
         return Err(Error::RevisionConflict);
     }
@@ -426,4 +465,69 @@ pub async fn read(
         });
     }
     Ok(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn legacy_compressed_input_remains_an_explicit_gap() -> Result<(), Error> {
+        let store = log::MemoryGates::new();
+        let session = Session::new("legacy");
+        let content = Content::Chunks {
+            total: 1,
+            chunks: vec![log::ChunkRef {
+                hash: log::hash(b"x"),
+                len: 1,
+            }],
+        };
+        let gate = log::Decoded {
+            header: log::Header {
+                kind: log::Kind::Effect,
+                epoch: 1,
+                seq: 1,
+                turn: 1,
+            },
+            entries: vec![Entry::Input {
+                class: InputClass::Prompt,
+                id: nanocode_gates::prompt_id("legacy"),
+                content: content.clone(),
+            }],
+            compressed: Some(1),
+            chunked: true,
+        };
+        assert!(
+            nanocode_platform::block_on(prompt_bytes(&store, &session, &gate, &content, 1))?
+                .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn history_chunk_collector_rejects_unexpected_duplicate_and_oversized_rows() -> Result<(), Error>
+    {
+        let allowed = ChunkKey {
+            seq: 2,
+            ord: 0,
+            hash: [7; 32],
+        };
+        let unexpected = ChunkKey {
+            seq: 2,
+            ord: 1,
+            hash: [8; 32],
+        };
+        let mut sink = Chunks {
+            wanted: vec![allowed],
+            rows: BTreeMap::new(),
+            bytes: 0,
+            limit: 3,
+        };
+        assert!(sink.chunk(unexpected, b"a").is_err());
+        assert!(sink.chunk(allowed, b"four").is_err());
+        sink.chunk(allowed, b"abc")?;
+        assert!(sink.chunk(allowed, b"a").is_err());
+        assert_eq!(sink.rows[&allowed], b"abc");
+        Ok(())
+    }
 }

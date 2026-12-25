@@ -157,6 +157,9 @@ Native/WASM contracts and four-backend fixtures do not prove model learning qual
 The hosted schedule currently reviews one bound source session, not an authorized
 cross-session catalog. Local proposals can target an existing memory revision;
 hosted model drafts have no typed kind/target fields, so the human editor selects
-the correction target. Supported human prompts retain their identity; native
-steers/edits currently produce explicit omissions and prevent a complete review.
+the correction target. Rust `history::export` decodes committed nanocode input
+frames and distinguishes generated events, prompts, keyed steers and edits.
+Before learning, both hosts verify private foreground receipts. The CLI also
+uses `history::OperatorInputs` for digest-only admission records. Raw history
+queries supply context only. See [the evidence contract](IDEAS.md#human-evidence).
 Neither a successful turn nor a retained provenance field proves correct learning.

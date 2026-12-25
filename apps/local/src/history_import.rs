@@ -2,25 +2,19 @@ use crate::{
     Result,
     desk::{self, Policy},
 };
-use nanocode::{
-    gates::{
-        self,
-        log::{
-            self, ChunkKey, ChunkSink, Content, Entry, GateStore, Head, InputClass, LiveSink,
-            Session, ValueKind,
-        },
-    },
-    log_query::{GateLogIndex, QueryBounds, QueryResult, ReadOnlySql, SessionSetup},
+use nanocode::gates::{
+    self,
+    log::{Head, Session},
 };
-use nanocode_durability_core::StoreError;
 use nanocode_store_sqlite::{Sqlite, Synchronous};
 use org_harness::{
     AccountId, Error, PrincipalId, RequestId, SessionId, SessionRegistry,
     desk::{Command, DeskStore, HistoryMessage},
+    history::{OperatorInputs, export},
     organization::OrganizationStore,
 };
-use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use serde::Serialize;
+use std::{num::NonZeroU32, path::Path, sync::Arc, time::Duration};
 
 #[derive(Serialize)]
 pub(crate) struct ScanResult {
@@ -70,12 +64,6 @@ pub(crate) async fn scan_next(
     result.map(|_| ())
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PlainPrompt {
-    instruction: String,
-}
-
 fn coverage(after: u64, head: Head) -> Result<Option<(u64, Option<u64>)>> {
     if head.root > head.last || after > head.last {
         return Err("history is older than its saved checkpoint or has an invalid root; restore the correct state directory before importing".into());
@@ -87,56 +75,6 @@ fn coverage(after: u64, head: Head) -> Result<Option<(u64, Option<u64>)>> {
         .map_err(|_| "history sequence exceeds the query engine's supported range")?;
     let compacted = (head.root > after && head.root > 0).then_some(head.root);
     Ok(Some((after.max(head.first().saturating_sub(1)), compacted)))
-}
-
-struct GateCount {
-    key: u64,
-    expected: u64,
-    counts: BTreeMap<u64, usize>,
-    single: bool,
-    decoded: Option<log::Decoded>,
-}
-impl LiveSink for GateCount {
-    fn head(&mut self, _: Head) -> std::result::Result<(), StoreError> {
-        Ok(())
-    }
-    fn gate(&mut self, seq: u64, record: &[u8]) -> std::result::Result<(), StoreError> {
-        if seq != self.expected {
-            return Err(StoreError::Backend(
-                "history has a missing or reordered gate".into(),
-            ));
-        }
-        let decoded =
-            log::decode(self.key, record).map_err(|e| StoreError::Backend(e.to_string()))?;
-        if decoded.header.seq != seq {
-            return Err(StoreError::Backend(
-                "history gate identity does not match its position".into(),
-            ));
-        }
-        let count = decoded
-            .entries
-            .iter()
-            .filter(|entry| {
-                matches!(
-                    entry,
-                    Entry::Input {
-                        class: InputClass::Prompt,
-                        ..
-                    }
-                )
-            })
-            .count();
-        if count != 0 {
-            self.counts.insert(seq, count);
-        }
-        if self.single {
-            self.decoded = Some(decoded);
-        }
-        self.expected = seq
-            .checked_add(1)
-            .ok_or_else(|| StoreError::Backend("history gate sequence overflow".into()))?;
-        Ok(())
-    }
 }
 
 async fn access(
@@ -206,7 +144,7 @@ pub(crate) async fn scan(
         .map_or(0, |checkpoint| checkpoint.through_seq);
     let page = nanocode_platform::timeout(
         Duration::from_millis(policy.request_timeout_ms.get()),
-        read_page(root, policy, session, after),
+        read_page(root, policy, sql.clone(), binding, after),
     )
     .await
     .map_err(|_| "history read timed out; no checkpoint was advanced")??;
@@ -264,9 +202,11 @@ pub(crate) async fn scan(
 async fn read_page(
     root: &Path,
     policy: &Policy,
-    session: &SessionId,
+    sql: Arc<Sqlite>,
+    binding: org_harness::SessionBinding,
     after: u64,
 ) -> Result<Option<(u64, Option<u64>, u64, Vec<HistoryMessage>)>> {
+    let session = binding.session();
     let gates = gates::home_gates(&root.join("operator-runtime")).await?;
     let gate_session = Session::new(session.as_str());
     let tip = gates
@@ -276,309 +216,71 @@ async fn read_page(
     let Some((start_after, compacted)) = coverage(after, tip.head)? else {
         return Ok(None);
     };
-    let mut window = u64::from(policy.memory_page_items.get());
-    let index = GateLogIndex::new(gates.clone(), Arc::new(vec![session.as_str().to_owned()]));
-    let bounds = QueryBounds {
-        max_rows: policy.memory_page_items.get(),
-        max_bytes: u32::try_from(policy.request_bytes.get())?,
-        statement_timeout: Duration::from_millis(policy.request_timeout_ms.get()),
-        ..QueryBounds::default()
-    };
-    let (through, messages) = loop {
-        let through = start_after
-            .checked_add(window)
-            .ok_or("history window overflow")?
-            .min(tip.head.last);
-        let mut count = GateCount {
-            key: gate_session.key(),
-            expected: start_after + 1,
-            counts: BTreeMap::new(),
-            single: through == start_after + 1,
-            decoded: None,
-        };
-        let read_head = gates
-            .live_range(&gate_session, start_after, through, &mut count)
-            .await?;
-        if read_head != tip.head
-            || count.expected != through.checked_add(1).ok_or("history sequence overflow")?
-        {
-            return Err(
-                "history changed or a gate was unavailable; no checkpoint was advanced".into(),
-            );
+    let mut window = policy.memory_page_items;
+    let mut page = loop {
+        let result = export::read_inputs(
+            &*gates,
+            session.clone(),
+            start_after,
+            window,
+            policy.request_bytes,
+        )
+        .await;
+        match result {
+            Ok(page)
+                if page
+                    .entries
+                    .iter()
+                    .filter(|m| m.content.human().is_some())
+                    .count()
+                    <= policy.memory_page_items.get() as usize =>
+            {
+                break page;
+            }
+            _ if window.get() > 1 => {
+                window = NonZeroU32::new(window.get() / 2).ok_or(Error::InvalidRecord)?
+            }
+            Err(error) => {
+                return Err(
+                    format!("history read failed ({error}); no checkpoint was advanced").into(),
+                );
+            }
+            Ok(_) => {
+                return Err("history gate exceeds item policy; no checkpoint was advanced".into());
+            }
         }
-        let after_text = start_after.to_string();
-        let through_text = through.to_string();
-        let output = index.query(&SessionSetup::default(), bounds,
-            "SELECT seq, turn_id, payload, at_ms FROM nanocode_log_events WHERE scope = $1 AND kind = $2 AND status = $3 AND seq > $4 AND seq <= $5 ORDER BY seq ASC",
-            &[session.as_str(), "fact_input", "prompt", &after_text, &through_text],
-        ).await;
-        let projected = match output {
-            Ok(output) => projected(output, count.counts, policy.request_bytes.get()),
-            Err(error) => Err(error.into()),
-        };
-        let messages = match projected {
-            Ok(messages) => messages,
-            Err(_) if !count.single => {
-                window = (window / 2).max(1);
-                continue;
-            }
-            Err(projection_error) => {
-                let decoded = count.decoded.ok_or("history gate was unavailable")?;
-                single_gate(&*gates, &gate_session, decoded, policy).await.map_err(|error| {
-                    format!("history projection was incomplete ({projection_error}); direct gate recovery failed ({error}); no checkpoint was advanced")
-                })?
-            }
-        };
-        break (through, messages);
     };
+    if !page.inputs_complete() || page.available != tip.head.last {
+        return Err(
+            "history has unsupported or incomplete inputs; no checkpoint was advanced".into(),
+        );
+    }
+    let through = page.through;
+    OperatorInputs::open(sql, binding.clone(), policy.workspace_bytes)
+        .await?
+        .verify(&mut page)
+        .await?;
+    if !page.inputs_complete() {
+        return Err(
+            "history input lacks a matching foreground receipt; no checkpoint was advanced".into(),
+        );
+    }
+    let mut messages = Vec::new();
+    for message in page.entries {
+        let Some((request, text)) = message.content.human() else {
+            continue;
+        };
+        messages.push(HistoryMessage {
+            request: RequestId::new(request)?,
+            seq: message.seq,
+            at_ms: message.at_ms.map(i64::try_from).transpose()?,
+            content: text.to_owned(),
+        });
+    }
     if gates.tip(&gate_session).await? != Some(tip) {
         return Err("history changed while being read; no checkpoint was advanced".into());
     }
     Ok(Some((tip.head.last, compacted, through, messages)))
-}
-
-fn projected(
-    output: QueryResult,
-    mut counts: BTreeMap<u64, usize>,
-    max_bytes: usize,
-) -> Result<Vec<HistoryMessage>> {
-    if output.truncated || serde_json::to_vec(&output)?.len() > max_bytes {
-        return Err("history projection exceeds the configured page or byte limit".into());
-    }
-    let mut messages = Vec::with_capacity(output.rows.len());
-    for row in output.rows {
-        let [Some(seq), Some(request), Some(payload), Some(at)] = row.as_slice() else {
-            return Err("history projection omitted a required field".into());
-        };
-        let seq: u64 = seq.parse()?;
-        let remaining = counts
-            .get_mut(&seq)
-            .ok_or("history projection did not match the committed gates")?;
-        *remaining = remaining
-            .checked_sub(1)
-            .ok_or("history projection duplicated a prompt")?;
-        let prompt: PlainPrompt = serde_json::from_str(payload).map_err(|_| {
-            format!(
-                "history prompt at sequence {seq} is incomplete or is not a plain operator message"
-            )
-        })?;
-        if prompt.instruction.trim().is_empty() {
-            return Err("history contained an empty prompt".into());
-        }
-        let at: i64 = at.parse()?;
-        if at < 0 {
-            return Err("history contained an invalid timestamp".into());
-        }
-        messages.push(HistoryMessage {
-            request: RequestId::new(request)?,
-            seq,
-            at_ms: (at > 0).then_some(at),
-            content: prompt.instruction,
-        });
-    }
-    if counts.values().any(|remaining| *remaining != 0) {
-        return Err("history projection omitted a committed prompt".into());
-    }
-    Ok(messages)
-}
-
-struct BoundedChunks {
-    allowed: BTreeMap<ChunkKey, ()>,
-    rows: BTreeMap<ChunkKey, Vec<u8>>,
-    bytes: usize,
-    max_bytes: usize,
-}
-impl ChunkSink for BoundedChunks {
-    fn chunk(&mut self, key: ChunkKey, body: &[u8]) -> std::result::Result<(), StoreError> {
-        if !self.allowed.contains_key(&key) || self.rows.contains_key(&key) {
-            return Err(StoreError::Backend(
-                "unexpected or duplicate history chunk".into(),
-            ));
-        }
-        self.bytes = self
-            .bytes
-            .checked_add(body.len())
-            .filter(|n| *n <= self.max_bytes)
-            .ok_or_else(|| {
-                StoreError::Backend("history chunks exceed the configured byte limit".into())
-            })?;
-        self.rows.insert(key, body.to_vec());
-        Ok(())
-    }
-}
-
-async fn single_gate(
-    gates: &(dyn GateStore + Send + Sync),
-    session: &Session,
-    decoded: log::Decoded,
-    policy: &Policy,
-) -> Result<Vec<HistoryMessage>> {
-    let seq = decoded.header.seq;
-    let mut keys = BTreeMap::new();
-    let mut ordinal = 0u32;
-    for entry in &decoded.entries {
-        if let Some(Content::Chunks { chunks, .. }) = entry.content() {
-            for chunk in chunks {
-                if let std::collections::btree_map::Entry::Vacant(slot) = keys.entry(chunk.hash) {
-                    slot.insert(ChunkKey {
-                        seq,
-                        ord: ordinal,
-                        hash: chunk.hash,
-                    });
-                    ordinal = ordinal
-                        .checked_add(1)
-                        .ok_or("history chunk ordinal overflow")?;
-                }
-            }
-        }
-    }
-    let mut wanted = BTreeMap::new();
-    let mut total_bytes = 0u64;
-    let mut prompts = 0u32;
-    for entry in &decoded.entries {
-        if let Entry::Input {
-            class: InputClass::Prompt,
-            content,
-            ..
-        } = entry
-        {
-            prompts = prompts
-                .checked_add(1)
-                .ok_or("history prompt count overflow")?;
-            if prompts > policy.memory_page_items.get() {
-                return Err("history page exceeds the configured item limit".into());
-            }
-            let size = content
-                .bytes_len()
-                .ok_or("history prompt references content outside this gate")?;
-            total_bytes = total_bytes
-                .checked_add(size)
-                .ok_or("history page length overflow")?;
-            if total_bytes > u64::try_from(policy.request_bytes.get())? {
-                return Err("history prompts exceed the configured byte limit".into());
-            }
-        }
-        if let Entry::Input {
-            class: InputClass::Prompt,
-            content: Content::Chunks { total, chunks },
-            ..
-        } = entry
-        {
-            if decoded.compressed.is_some() {
-                return Err("historical compressed chunk gates are not supported".into());
-            }
-            if *total > u64::try_from(policy.request_bytes.get())? {
-                return Err("one prompt exceeds the configured byte limit".into());
-            }
-            for chunk in chunks {
-                wanted.insert(
-                    *keys
-                        .get(&chunk.hash)
-                        .ok_or("history chunk location unavailable")?,
-                    (),
-                );
-            }
-        }
-    }
-    let mut fetched = BoundedChunks {
-        allowed: wanted.clone(),
-        rows: BTreeMap::new(),
-        bytes: 0,
-        max_bytes: policy.request_bytes.get(),
-    };
-    if !wanted.is_empty() {
-        let keys: Vec<_> = wanted.keys().copied().collect();
-        gates.chunks(session, &keys, &mut fetched).await?;
-    }
-    if fetched.rows.len() != wanted.len() {
-        return Err("one or more history chunks are unavailable in this gate".into());
-    }
-    let mut timestamp = None;
-    for entry in &decoded.entries {
-        if let Entry::Value {
-            what: ValueKind::Time,
-            bytes,
-        } = entry
-        {
-            let raw: [u8; 8] = bytes
-                .as_slice()
-                .try_into()
-                .map_err(|_| "invalid history timestamp")?;
-            let at = i64::try_from(u64::from_le_bytes(raw))?;
-            if at > 0 {
-                timestamp = Some(timestamp.map_or(at, |prior: i64| prior.max(at)));
-            }
-        }
-    }
-    let mut messages = Vec::new();
-    for entry in decoded.entries {
-        let Entry::Input {
-            class: InputClass::Prompt,
-            id,
-            content,
-        } = entry
-        else {
-            continue;
-        };
-        let bytes = match content {
-            Content::Inline(bytes) => bytes,
-            Content::Chunks { total, chunks } => {
-                let mut bytes = Vec::new();
-                for chunk in chunks {
-                    let key = keys
-                        .get(&chunk.hash)
-                        .ok_or("history chunk location unavailable")?;
-                    let body = fetched.rows.get(key).ok_or("history chunk unavailable")?;
-                    let row = log::ChunkRow {
-                        hash: chunk.hash,
-                        body: body.clone(),
-                    };
-                    let plain = log::chunk_body(&row, None)?;
-                    if u64::try_from(plain.len())? != chunk.len {
-                        return Err("history chunk length mismatch".into());
-                    }
-                    let new_len = bytes
-                        .len()
-                        .checked_add(plain.len())
-                        .ok_or("history prompt length overflow")?;
-                    if new_len > policy.request_bytes.get() {
-                        return Err("one prompt exceeds the configured byte limit".into());
-                    }
-                    bytes.extend_from_slice(&plain);
-                }
-                if u64::try_from(bytes.len())? != total {
-                    return Err("history prompt length mismatch".into());
-                }
-                bytes
-            }
-            Content::Same { .. } | Content::Workspace { .. } => {
-                return Err("history prompt references content outside this gate".into());
-            }
-        };
-        if bytes.len() > policy.request_bytes.get() {
-            return Err("one prompt exceeds the configured byte limit".into());
-        }
-        let (input, _) = gates::unframed(InputClass::Prompt, &bytes)?;
-        if gates::prompt_id(&input.turn) != id {
-            return Err("history prompt identity mismatch".into());
-        }
-        let prompt: PlainPrompt = serde_json::from_str(input.value.get())?;
-        if prompt.instruction.trim().is_empty() {
-            return Err("history contained an empty prompt".into());
-        }
-        messages.push(HistoryMessage {
-            request: RequestId::new(input.turn)?,
-            seq,
-            at_ms: timestamp,
-            content: prompt.instruction,
-        });
-    }
-    if messages.len() > usize::try_from(policy.memory_page_items.get())?
-        || serde_json::to_vec(&messages)?.len() > policy.request_bytes.get()
-    {
-        return Err("history page exceeds the configured item or byte limit".into());
-    }
-    Ok(messages)
 }
 
 pub fn run(root: &Path, member: &str, session: Option<&str>) -> Result<()> {
@@ -628,32 +330,7 @@ pub fn run(root: &Path, member: &str, session: Option<&str>) -> Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn history_chunk_collector_rejects_unexpected_duplicate_and_oversized_rows() -> Result<()> {
-        let allowed = ChunkKey {
-            seq: 2,
-            ord: 0,
-            hash: [7; 32],
-        };
-        let unexpected = ChunkKey {
-            seq: 2,
-            ord: 1,
-            hash: [8; 32],
-        };
-        let mut sink = BoundedChunks {
-            allowed: BTreeMap::from([(allowed, ())]),
-            rows: BTreeMap::new(),
-            bytes: 0,
-            max_bytes: 3,
-        };
-        assert!(sink.chunk(unexpected, b"a").is_err());
-        assert!(sink.chunk(allowed, b"four").is_err());
-        sink.chunk(allowed, b"abc")?;
-        assert!(sink.chunk(allowed, b"a").is_err());
-        assert_eq!(sink.rows[&allowed], b"abc");
-        Ok(())
-    }
-
+    use nanocode::gates::log::{self, Content, Entry, GateStore, InputClass, ValueKind};
     #[test]
     fn single_gate_recovers_complete_chunked_input_and_rejects_corrupt_rows() -> Result<()> {
         nanocode_executor::Builder::new_current_thread()
@@ -678,10 +355,17 @@ mod tests {
                     }],
                 };
                 let policy = Policy::local()?;
-                for corrupt in [false, true] {
+                for case in [
+                    "valid",
+                    "corrupt",
+                    "wrong_id",
+                    "unknown_time",
+                    "external",
+                    "wrong_length",
+                ] {
                     let store = log::MemoryGates::new();
                     let head = store.claim(&session).await?;
-                    let entries = vec![
+                    let mut entries = vec![
                         Entry::Value {
                             what: ValueKind::Time,
                             bytes: 123_u64.to_le_bytes().to_vec(),
@@ -692,9 +376,34 @@ mod tests {
                             content: content.clone(),
                         },
                     ];
+                    match case {
+                        "wrong_id" => {
+                            if let Entry::Input { id, .. } = &mut entries[1] {
+                                *id = [0; log::ID_BYTES]
+                            }
+                        }
+                        "unknown_time" => {
+                            entries.remove(0);
+                        }
+                        "external" => {
+                            if let Entry::Input { content, .. } = &mut entries[1] {
+                                *content = Content::Same { seq: 0, entry: 0 }
+                            }
+                        }
+                        "wrong_length" => {
+                            if let Entry::Input {
+                                content: Content::Chunks { total, .. },
+                                ..
+                            } = &mut entries[1]
+                            {
+                                *total += 1
+                            }
+                        }
+                        _ => (),
+                    }
                     let row = log::ChunkRow {
                         hash,
-                        body: if corrupt {
+                        body: if case == "corrupt" {
                             b"wrong".to_vec()
                         } else {
                             frame.clone()
@@ -716,60 +425,26 @@ mod tests {
                         .append(&session, head, &gate)
                         .await
                         .map_err(|error| format!("append failed: {error:?}"))?;
-                    let decoded = log::decode(session.key(), &gate.bytes)?;
-                    let result = single_gate(&store, &session, decoded.clone(), &policy).await;
-                    if corrupt {
-                        assert!(result.is_err());
-                    } else {
-                        let messages = result?;
-                        assert_eq!(messages.len(), 1);
-                        assert_eq!(messages[0].content, "a complete message");
-                        assert_eq!(messages[0].request, RequestId::new("request")?);
-                        assert_eq!(messages[0].at_ms, Some(123));
-                        let mut wrong_id = decoded.clone();
-                        if let Entry::Input { id, .. } = &mut wrong_id.entries[1] {
-                            *id = [0; log::ID_BYTES];
+                    let result = export::read_inputs(
+                        &store,
+                        SessionId::new("history-test")?,
+                        0,
+                        policy.memory_page_items,
+                        policy.request_bytes,
+                    )
+                    .await;
+                    match case {
+                        "valid" | "unknown_time" => {
+                            let page = result?;
+                            assert_eq!(page.entries.len(), 1);
+                            assert_eq!(
+                                page.entries[0].content.human(),
+                                Some(("request", "a complete message"))
+                            );
+                            assert_eq!(page.entries[0].at_ms, (case == "valid").then_some(123));
                         }
-                        assert!(
-                            single_gate(&store, &session, wrong_id, &policy)
-                                .await
-                                .is_err()
-                        );
-                        let mut unknown_time = decoded.clone();
-                        unknown_time.entries.remove(0);
-                        assert_eq!(
-                            single_gate(&store, &session, unknown_time, &policy).await?[0].at_ms,
-                            None
-                        );
-                        let mut compressed = decoded.clone();
-                        compressed.compressed = Some(1);
-                        assert!(
-                            single_gate(&store, &session, compressed, &policy)
-                                .await
-                                .is_err()
-                        );
-                        let mut external = decoded.clone();
-                        if let Entry::Input { content, .. } = &mut external.entries[1] {
-                            *content = Content::Same { seq: 0, entry: 0 };
-                        }
-                        assert!(
-                            single_gate(&store, &session, external, &policy)
-                                .await
-                                .is_err()
-                        );
-                        let mut wrong_length = decoded;
-                        if let Entry::Input {
-                            content: Content::Chunks { total, .. },
-                            ..
-                        } = &mut wrong_length.entries[1]
-                        {
-                            *total += 1;
-                        }
-                        assert!(
-                            single_gate(&store, &session, wrong_length, &policy)
-                                .await
-                                .is_err()
-                        );
+                        "wrong_id" | "external" => assert!(!result?.inputs_complete()),
+                        _ => assert!(result.is_err()),
                     }
                 }
                 Ok(())

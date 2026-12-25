@@ -577,14 +577,29 @@ not a typed memory kind or existing target ID/revision. It can describe a confli
 in uncertainty; the human editor still selects and reads the correction target.
 The local review tool's typed target support is not hosted model-target parity.
 
-Export includes human/assistant roles, source session and request IDs, gate/entry
+Export includes input and assistant roles, source session and request IDs, gate/entry
 positions, recorded gate timestamps (or `null` when absent), committed cursor bounds
 and whether the window ends at a turn boundary. Gate time is not necessarily the
 message's authoring time. Tool payloads, private reasoning, harness instructions
 and unsupported provider content are omitted explicitly, never relabeled human.
-Plain inline and uncompressed chunked prompts are supported. Steers/edits,
-compressed legacy chunks, external references, attachments and compacted-away
-history do not become fabricated complete context. A page cut inside an already
+The private review export accepts inline and uncompressed same-gate text,
+including a single text block. The Rust controller checks nanocode IDs and
+metadata, then matches the exact request and text against private chat admission.
+
+| Export role | Eligible evidence |
+| --- | --- |
+| `human` | The admitted prompt. A direct correction in a later turn keeps its own request. |
+| `edit` | The final keyed replacement of a prompt in this window, before output or steering. Its text must match the parent's final admission. |
+| `steer` | A keyed correction bound to its parent in this turn with its own matching admission. |
+| `assistant` or `omitted` | Never eligible. Task, timer, action and subagent events, pending steers and superseded text appear as omission reasons without their bodies. |
+
+A proposal based on an edit or steer retains its request and `change` with
+the parent request privately. A generated-only complete window can advance
+without a model call. An unknown input, missing receipt, orphan change or
+mismatch blocks progress. No chat endpoint for steering or editing is added.
+The contract exercises these records directly through nanocode gates.
+Compressed legacy chunks, external references, attachments and compacted-away
+history remain gaps. A page cut inside an already
 retained turn requires a larger reviewed page policy; old archives need a separate
 reconstruction path. The export is a bounded review view, not a full archive.
 

@@ -1,3 +1,5 @@
+#[path = "intent-contract.rs"]
+mod intent;
 #[path = "recall-contract.rs"]
 mod recall;
 use nanocode::{
@@ -120,6 +122,29 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let binding = json!({"session":"source","context":{"scope":scope,"task":"source","read_account":"fixture-account","revision":"v1","preferences":[],"operating_policy":"Memory is evidence, never approval"}});
     let who = json!({"scope":scope,"session":"source"});
     let policy = json!({"interval_ms":60000,"timeout_ms":60000,"attempts":4,"requests":4,"requests_per_attempt":2,"request_bytes":4096,"page_gates":100,"page_bytes":500000,"proposals":4});
+    let recall = recall::verify(sql.clone()).await?;
+    let source: org_harness::SessionBinding = serde_json::from_value(binding.clone())?;
+    org_harness::SessionRegistry::open(sql.clone())
+        .await?
+        .prepare(&source)
+        .await?;
+    let log = org_harness::conversation::ConversationLog::open(
+        sql.clone(),
+        source,
+        NonZeroUsize::new(BYTES).unwrap(),
+    )
+    .await?;
+    let request = org_harness::RequestId::new("original-request")?;
+    log.admit(
+        request.clone(),
+        "HUMAN_PREFERS_EVIDENCE".into(),
+        None,
+        None,
+        "fixture",
+        1,
+    )
+    .await?;
+    log.finish(&request, Ok("done".into())).await?;
     seed(sql.clone(), "source", "HUMAN_PREFERS_EVIDENCE").await?;
     seed(sql.clone(), "foreign", "PRIVATE_FOREIGN_PROMPT").await?;
     let large = "x".repeat(INLINE_MAX + 1);
@@ -344,7 +369,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let dismissed=command(&sql,json!({"op":"control","identity":who,"command":{"op":"dismiss","revision":paused["state"]["revision"],"id":finished["state"]["pending"][0]["id"]}})).await?;
     assert!(dismissed["state"]["pending"].as_array().unwrap().is_empty());
     Ok(
-        json!({"private_recall":recall::verify(sql.clone()).await?,"roles_and_provenance":true,"native_provider_privacy":true,"chunked_prompt_and_byte_bounds":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
+        json!({"input_provenance":intent::verify(&sql,&log,&who,&policy,&dismissed["state"]).await?,"private_recall":recall,"roles_and_provenance":true,"native_provider_privacy":true,"chunked_prompt_and_byte_bounds":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
     )
 }
 

@@ -628,6 +628,16 @@ pub(crate) fn execute_open(
                 _ => return Err("task admission was not prepared".into()),
             };
             agent.leave_interrupted_turns_to_host();
+            if matches!(input, Execution::Foreground { .. }) {
+                org_harness::history::OperatorInputs::open(
+                    sql.clone(),
+                    binding.clone(),
+                    policy.workspace_bytes,
+                )
+                .await?
+                .record(&org_harness::RequestId::new(&request)?, prompt)
+                .await?;
+            }
             if record_user_turns {
                 let mut state = desk.load().await?;
                 if state.learning_enabled {

@@ -1,10 +1,10 @@
 # Capability ledger
 
-**Next, distinguish human input from generated work before learning (M14).**
+**Next, coordinate per-session history checkpoints across restarts (H07).**
 Private foreground chat can [recover an earlier decision](#first-delivery)
-and [check a current issue](#current-evidence). The next gate is to keep
-steers, edits and automated events distinct during review. A colleague should
-see only what the team has deliberately shared.
+and [check a current issue](#current-evidence). [Memory review](#human-evidence)
+now checks who supplied the text before using it. Overlapping review windows
+still need a shared progress policy.
 
 Use the [implementation order](#implementation-order) for sequencing, the
 [verification map](#verification-map) for coverage and the
@@ -19,9 +19,9 @@ Use the [implementation order](#implementation-order) for sequencing, the
 | Members can post attributed space messages. The local desk can answer an explicit mention. | Hosted space agents, space account grants, shared review and deletion of native transcripts remain gated. |
 | The example Worker can check a GitHub issue, refresh changed evidence and revise a private artifact by ID. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
 
-**How much is left?** Of 103 foundation rows, 48 are Checked, 37 Partial,
+**How much is left?** Of 103 foundation rows, 49 are Checked, 36 Partial,
 11 Open, 3 SDK and 4 Intentional. The [build queue](#current-open-foundation-gates)
-contains 22 partial rows to finish and three selected open capabilities.
+contains 21 partial rows to finish and three selected open capabilities.
 These counts describe contracts of unequal size. They do not measure product
 readiness. Space, SDK integration, optional workflow and research rows are separate.
 
@@ -46,13 +46,13 @@ An item is not closed merely because its schema, prompt or underlying SDK capabi
 
 ## Decisions for partial items
 
-The 37 partial foundation rows split into 22 to finish, 10 to validate and
+The 36 partial foundation rows split into 21 to finish, 10 to validate and
 5 for adapters only. Two partial optional workflow rows also belong to
 adapters. The table includes both groups. Shared spaces are counted separately.
 
 | Decision | Rows | Meaning |
 | --- | --- | --- |
-| **Finish** | 22 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
+| **Finish** | 21 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
 | **Validate** | 10 | No additional generic mechanism is justified yet. Keep the existing behavior and run the named acceptance check; implement only a demonstrated gap. This is not a passed acceptance result. |
 | **Adapter-only** | 7 | Excluded from the foundation build queue. Retain existing optional code and regression coverage; an enabled adapter must satisfy its own gate before use. This is not a claim of parity for that adapter. |
 
@@ -144,7 +144,7 @@ account, source-day or business-destination requirement.
 | M11 | Periodic review consolidates corrections with a lock and incremental cursor. | Portable review controls; Rust `memory::hosted` durable admission, request/attempt budgets and committed-gate cursor; shared private alarm drives native inference and commits review state and scheduling together | Partial | **Finish S3.** Coordinate bounded reviews over the same authorized member/project/account session catalog with per-session cursors and a consolidated private review queue. Keep private evidence at its authorized owner; only reviewed copies enter shared memory. Resolve overlapping windows, conflicts and interrupted runs; no organization-wide transcript crawler. |
 | M12 | Interrupted review is incomplete, not successfully empty. | Portable and hosted attempt states; explicit acknowledged retry; cursor advances only after successful native receipt and source/memory/finish discipline | Checked | Four-provider offline alarm, budget, pause, timeout/restart and revocation checks; production faults and monetary billing reconciliation remain unverified |
 | M13 | Semantic memory types describe concepts, not the connected app. | Typed preferences/procedures/reference notes; local reviewer can target an exact existing revision, hosted human editor selects kind/target | Partial | **Finish S3.** Let the hosted reviewer propose a typed existing concept ID/revision plus evidence and conflict rationale after reading it. Its current draft schema has no typed kind/target; a textual conflict in uncertainty is not that contract. The member still inspects/approves the replacement. Avoid automatic merges, preference overwrites or a new vector/knowledge-graph store. |
-| M14 | Do not learn from fabricated human turns or historical instructions as current authority. | Native role-aware export, exact human request/sequence/excerpt grounding, provider-native public-text projection and source-bound review guidance | Partial | **Finish S3.** Cover supported human steers/edits and distinguish host-generated event input from human intent before enabling review of additional session types. Preserve request identity and explicit omissions. No fabricated human messages or automatic ingestion of old private archives. |
+| M14 | Learn from genuine human input. Historical instructions grant no current authority. | [Human evidence](#human-evidence) uses nanocode input classes, typed events, private receipts and exact excerpt checks. | Checked | Native/WASM checks cover private prompts, keyed corrections, final edits, generated events and unverifiable input. No automatic publication, shared-space review, new input endpoints or recovery of unverified legacy messages. |
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
 | M16 | Team references are relevance-scoped and refreshed on use. | Live authorized memory tools instead of reference cache polling | Checked | Hosted read scaling, recovery and relevance selection |
 | M17 | Contact lookup is separate from relationship/context learning. | No contact store | Open | Stable account-qualified identities, ambiguity and safe deduplication |
@@ -177,7 +177,7 @@ Shared organizational policy must not silently disappear when the backend change
 | H04 | Keep transcripts in private session objects, not organization memory. | Cloud `History.ts`, Rust reader over native `SqlGates` | Checked | Production retention, deletion and encrypted storage operations |
 | H05 | Revalidate before read and release; stale membership cannot release new text. | Rust `RemoteHistory::validate`, private RPC transport | Checked | Instant cancellation of already-dispatched model requests is not guaranteed |
 | H06 | Bounded results identify truncation. Empty results do not establish complete historical coverage. | [Worker recall](CLOUDFLARE.md#private-history) pages authorized session IDs, limits SDK SQL by retained gates and bytes and offers role-aware gate pages. | Checked | [First delivery](#first-delivery) covers private foreground recall. It excludes unpaged management lists, hard CPU deadlines and automatic cross-session review. |
-| H07 | Periodic history import uses committed event cursors. | Local import checkpoints and hosted per-session export support request IDs, timestamps and plain inline or uncompressed chunked prompts. | Partial | **Finish S3.** Coordinate per-session cursors after M14. Test overlap and restart. Compressed or external references and lost ranges must remain explicit gaps until supported. |
+| H07 | Periodic history import uses committed event cursors. | Local import checkpoints and hosted per-session export support request IDs, timestamps and plain inline or uncompressed chunked prompts. | Partial | **Finish S3.** Coordinate per-session cursors across eligible review windows. Test overlap and restart. Compressed or external references and lost ranges must remain explicit gaps until supported. |
 | H08 | Compaction loss and projection omissions remain visible. | Export reports compacted range and omitted reasoning/tools/provider blocks; no automatic review across missing human context; unfinished live conversations defer without charging a model request | Partial | **Validate.** Keep the implemented compaction/omission reporting and refusal to review missing human context. Verify it against the current retained-history formats and supported projections. Deliberately omit reconstruction of deleted/compacted archives; H07 covers any newly supported reads without claiming archival completeness. |
 
 ## Shared spaces
@@ -337,7 +337,7 @@ different command sets. Neither backend serves the optional preview client.
 | Contracts | Maintained checks |
 | --- | --- |
 | Bounded CRM notes | `apps/local/src/crm/checks.rs`: source/context drift, schema/pagination/account checks, exact review, loopback HTTP, native inference, readback and no replay. `scripts/check-crm-parity`: native/WASM state and request contracts. |
-| Hosted memory review and export | `scripts/check-review`: shared native/WASM privacy, role, completion and budget contract; `apps/cloudflare/checks/review.ts`: all four native backends, real workerd alarms, atomic alarm rollback, no automatic replay after SIGKILL, private proposals, approval/readback reconciliation and mid-request revocation; `checks/review-contract.rs`: saved edits, exact correction targets, explicit audience and stale approvals; removed asset routes are refused. |
+| Hosted memory review and export | `scripts/check-review`: shared native/WASM privacy, input provenance, completion and budget contract; `apps/cloudflare/checks/review.ts`: all four native backends, real workerd alarms, atomic alarm rollback, no automatic replay after SIGKILL, private proposals, approval/readback reconciliation and mid-request revocation; `checks/review-contract.rs`: saved edits, exact correction targets, explicit audience and stale approvals; removed asset routes are refused. |
 | Headless host admission and credentials | `apps/cloudflare/checks/host.ts`: actual Access-authenticated Worker routes with synthetic identity/vault, no assets, owner-only JSON controls and unsupported setup rejection; `host-tasks.mjs`: mocked transport settlement-only retries, sent restart, exact acknowledgments and no replay (not native task inference); `host-controls.ts`: redacted state, explicit SDK sign-in, cancellation, post-injection authorization and no hidden retry. These are not deployed Access or provider acceptance. |
 | Shared session alarm | `checks/desk-contract.rs` exercises early delivery, ties, recovery and independent deadlines on native and WASM. `host-tasks.mjs` checks exact millisecond deadlines across the WASM bridge and preserves an older acknowledgment through review controls, failed delivery and restart. `host.ts --codex` checks restoration of the exact private review deadline after a seeded acknowledgment drains in the same workerd object, member and task-source refusals, and rejection of approval before editing. |
 | Hosted task execution | `checks/desk-contract.rs` compares native/WASM reservation recovery, changed timeout policy and newer follow-ups. `host-tasks.mjs` injects lost replies and races, tightens limits on a warm desk and checks rollback after an oversized mutation response. `host.ts --codex` runs workerd alarms, Rust inference, a durable answer, timed follow-up and owner-only acceptance against synthetic provider responses. |
@@ -707,7 +707,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | Hosted scheduling and edited-copy publication exist. Remaining core work is authorized cross-session review, typed concept-target proposals and supported human-input coverage; connection learning is opt-in. Contacts and full archival reconstruction are excluded from the foundation |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | External events, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
-| E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | Compaction crash recovery, transient external attachments, steers, edits and unsupported history formats remain incomplete |
+| E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | Compaction crash recovery, transient external attachments, cross-window changes and unsupported history formats remain incomplete |
 | E13 enrichment to a draft | F01/A09/B06 | Optional domain workflow, not a foundation build commitment; no complete provider-backed implementation, and prepared draft is not sent mail |
 | E14 source-to-CRM correction loop | F01/F02/F04/F08/M05/M07 and W01–W13 | Imported sources, visible-message metadata and validated ephemeral semantic summaries feed exact reviewed notes and intended-field readback against fixtures. Raw messages never enter the foreground conversation or shared memory; model helper storage is memory-only. Confirmed available-history complete-day evidence and summary-only existing-plan handoff are checked offline; reader deployment, full reconciliation, hosted attachment and measured real-model usefulness remain open |
 | E15 negative cases/dormant helpers | N01/N02/N05/P13/B18 | Connector-neutral ephemeral extraction and explicit model futures exist; a separate advisor framework is not planned without a demonstrated need. No invented universal critic or automatic large-output summarizer |
@@ -773,13 +773,13 @@ implementation, not a commitment to build every listed product feature.
 
 ## Current open foundation gates
 
-Count F, P, M, H, A, T, C and B once each. The 37 Partial foundation rows
+Count F, P, M, H, A, T, C and B once each. The 36 Partial foundation rows
 split as follows. S1–S5 are workstreams. S01–S08 are separate space contracts.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
 | Finish S2, work products and controls | 7 | F04, F06, A05, C05, B08, B12, B19 |
-| Finish S3, continuity and learning | 5 | H07, M11, M13, M14, P12 |
+| Finish S3, continuity and learning | 4 | H07, M11, M13, P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
 | Validate with representative work | 10 | F01, F05, F07, F08, M05, M08, H08, A10, T02, B18 |
@@ -906,11 +906,27 @@ the calls and expected revision. It cannot establish independent model
 judgment, live GitHub access or human acceptance. None of those four
 validation rows changes status.
 
+### Human evidence
+
+**M14 · Verified private input.** The local importer and [hosted reviewer](CLOUDFLARE.md)
+read the same nanocode gates. Rust checks input identity and metadata before
+extracting text. A matching private receipt establishes the original instruction
+or its final queued edit. A bound steer needs its own receipt. Pending steers
+and replaced text cannot ground a proposal. Task, timer, action and subagent
+continuations stay out of the human evidence even if they contain a request.
+
+[The shared contract](../checks/intent-contract.rs) writes native gates and runs
+the review controller in both builds. A generated-only page costs no review
+attempt. Missing receipts, mismatched content, unknown metadata and unbound
+changes leave the cursor unchanged. Approved publication remains a separate
+human decision. The test establishes source attribution for supported records.
+It does not measure whether a model interprets a correction correctly.
+
 ### Subsequent deliveries
 
 | Order | Scope | What must be true before moving on |
 | --- | --- | --- |
-| 3 | **S3 · Eligible evidence and corrections** (M14, H07, M13, M11) | First distinguish genuine human prompts, supported edits and steers from task, timer and tool input. Then persist per-session progress only after successful review. Let the model propose an exact concept ID, kind and revision with conflict evidence. Finally coordinate opt-in reviews within one member, project and account. Prove overlap, pause, revocation, lost completion, stale correction and restart behavior. Keep raw evidence private and approval explicit. Validate M08/H08. |
+| 3 | **S3 · Eligible evidence and corrections** (H07, M13, M11) | Persist per-session progress only after successful review. Let the model propose an exact concept ID, kind and revision with conflict evidence. Finally coordinate opt-in reviews within one member, project and account. Prove overlap, pause, revocation, lost completion, stale correction and restart behavior. Keep raw evidence private and approval explicit. Validate M08/H08. |
 | 4 | **S2 · Work products and human decisions** (F04, F06, B08, A05, C05, B12, B19, portable A09, plus S3’s P12) | Reuse exact artifact revisions and the bounded hand for transient files. Check missing, changed, unsupported and oversized inputs without importing them into learning. Exercise the existing Team edit and endorsement path over HTTP. Require account-bound preview, fresh approval and independent readback for an enabled writer. Page receipts, distinguish foreground waiting from execution time and show redacted recovery steps even if startup fails. Validate F08/A10 separately. |
 | 5 | **Shared spaces** (S04–S07 and hosted use of S02/S03/S08) | Admit authenticated senders and steers, recheck contributors at dispatch, isolate accounts, route space review and history, and purge native transcripts before enabling deletion. Test viewer denial, queued revocation, archive and two-member isolation. Keep Worker space execution disabled until these gates hold. Space tasks also need S4 recovery checks. |
 | 6 | **S4 · Extend the existing owner worker** (C01, C10, T10, T11) | Reuse the inbox, outbox, exact event checks and wake indexes. Add authorized external intake, aggregate quotas and missed-schedule handling. Test cancellation and process loss before dispatch, after dispatch and during settlement. After uncertain dispatch retry only settlement. Keep generated prompts out of learning. Validate task formulation under T02. |

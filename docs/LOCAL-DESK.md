@@ -301,6 +301,16 @@ foreground turn fails. Neither path includes assistant replies. Normal source/ta
 extraction skips captured turns. Removing a captured source is separate from deleting
 retained runtime history.
 
+The CLI records a private `org_operator_inputs` receipt before submitting a
+foreground prompt, even when capture is off. Its digest binds the exact text
+to the session binding and request. It contains no second prompt body and
+does not enable learning. Desk chat uses its private conversation log.
+The importer reads nanocode gates directly and checks those receipts.
+For supported queued edits it checks the final text against the parent.
+A bound steer requires its own chat receipt. Generated events contribute no
+source. Unverified older CLI turns, unknown inputs and changes separated
+from their parent stop that page without moving the local checkpoint.
+
 The reviewer can read one bound source revision and authorized memory, and can
 propose inferred additions or revision-bound full replacements. It cannot commit a
 memory, act externally, or see another member's private desk. Source text is
