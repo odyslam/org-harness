@@ -191,7 +191,61 @@ divided by **all** attempts. Keep the tasks, control set, adapter, model
 scripts and evaluator pin frozen across candidate comparisons. Raw evidence
 stays local. These tests provide no quality ranking or token cost estimate.
 
-### Engineering and evidence contract
+## Live Codex comparison
+
+The opt-in command spends quota on the current Codex ChatGPT subscription.
+Use it only with permission for a full synthetic comparison. Start from the
+[offline setup](#offline-nanoeval), run `scripts/check-eval` first and check
+`codex login status`. The script reads `auth.json` under `CODEX_HOME` or
+`~/.codex`. Never paste credentials into a command.
+
+```sh
+EVAL_AUTHORIZE=synthetic-org-to-chatgpt SHIPPY_REMOTE_BUILD=0 scripts/eval-codex
+```
+
+The [driver](../checks/nanoeval.mjs) verifies the original seven task directories
+at [5935b0a](https://github.com/odyslam/org-harness/tree/5935b0a60b77ac4673e88cdf9dbb45fc90e8a164/evals)
+and the Nanoeval pin. It schedules one attempt per task per arm, alternating
+which arm goes first. Each attempt starts with its own local workerd storage.
+The model is `gpt-6.3-astra`. Each turn has the fixture's five-request limit,
+30-second deadline and 200,000-byte request budget. Some scenarios include
+setup and follow-up turns. The task timeout applies across the scenario.
+
+| Input | Vanilla context | Organizational harness |
+| --- | --- | --- |
+| Nanocode Rust loop, model, scope, tools, source state and approval rules | Same | Same |
+| Project instructions and context on successful guards | Omitted by the test adapter | Supplied by the Rust harness |
+| Blocking decisions, membership checks, private logs and human control commands | Enforced | Enforced |
+
+This is a controlled comparison on the **same pinned SDK forks**. A bare
+CLI would lack the scoped tools and could not read the same records. The
+control has no production switch. It measures the combined effect of
+supplemental instructions and guard context, with no attempt to isolate
+individual hooks. The [live test transport](CLOUDFLARE.md#local-evaluation-transport)
+leaves the production deployment and the user's desk untouched.
+
+Only the Node driver has the subscription login. It uses Nanoeval's read-only
+login loader and Nanocode's `Egress.send` with a fixed ChatGPT destination.
+Missing credentials, redirects and rejected requests cannot select another
+account or route. The worker receives the model stream. The verifier runs
+separately with the synthetic observations. Neither receives the login.
+Do not attach a hand, real connector, customer evidence or a live desk.
+
+Inspect `attempts.json`, the SQLite ledger and each row's `usage.json` under
+the printed private directory. Each completed provider call contributes
+input, cached input, output and reasoning counts. Cached tokens are already
+included in input. Reasoning is included in output. Nanoeval's pinned
+[price table](https://github.com/nanocodexyz/nanoeval/blob/e6180b8ab86b78a77760545524cea34925d9c53a/src/Price.ts)
+provides a list-price estimate. It cannot determine subscription charges.
+An unmetered request makes the cost incomplete.
+
+The command exits nonzero for failed and errored cases. Read the
+[comparison evidence](IDEAS.md#live-codex-comparison) before interpreting
+a score. The checks require exact synthetic outputs in several places.
+Retain every row, including verifier errors. A fresh run is a separate
+matrix. Never merge successful rows across runs.
+
+## Engineering and evidence contract
 
 Keep core contracts, backend-generic runtime orchestration, provider wire/driver
 code and host adapters separate. Preserve public APIs, native provider prompts

@@ -10,7 +10,8 @@ installed compatibility.
 - Memory, reviewed learning, context, task outcomes and explicit approvals stay
   in the Rust harness. Keep native/WASM behavior aligned. TypeScript owns host
   authentication, routing and marshaling, not another policy or inference loop.
-- No bundled UI. Future clients consume canonical typed commands and receipts.
+- Keep the desk and Worker headless. The optional `apps/ui` preview is a separate
+  client. It consumes authenticated commands and canonical receipts.
 - Preserve public APIs, native provider prompts/tool shapes and existing work.
   Use explicit lifecycle states, caller policy bounds and SDK ownership/actor
   primitives. Surface unsupported, incomplete and uncertain results; never silently
@@ -26,6 +27,18 @@ installed compatibility.
 - Count every attempted measurement row and failure. Freeze evaluators separately
   from candidates; reruns replace whole cells. Mechanical, semantic, live and
   production acceptance are different claims.
+- Use [Nanoeval](docs/SDK.md#offline-nanoeval) for behavioral checks. The
+  default `scripts/check-eval` uses scripted transports. Only explicit user
+  authorization for live synthetic evaluation permits `scripts/eval-codex`.
+  Never point an evaluation at a real workspace or put credentials in a Worker,
+  grader, report or commit. Read the [comparison protocol](docs/SDK.md#live-codex-comparison)
+  before changing an adapter. Preserve tasks, graders and the attempted-row
+  denominator. Keep raw observations in ignored output. Publish aggregates only.
+- When a capability changes, update the owning guide, README entry point and
+  [ledger](docs/IDEAS.md). Distinguish the local desk, hosted Team API, private
+  session Worker and optional clients. Prompt packs and evaluation prompts are
+  executable inputs and must stay separate from documentation edits.
+
 - Commit only your work on master, rebase before pushing, never force-push and
   leave a clean tree with nothing ahead of origin. Record why and verification in
   conventional commit messages. Do not publish private research or history.

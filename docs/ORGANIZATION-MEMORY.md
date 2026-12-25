@@ -124,10 +124,11 @@ tool guard. The guard also matches the exact host request ID. A finished request
 cannot borrow the next turn's sender. Catalog and additional host checks compose.
 Already-dispatched work and already-disclosed text cannot be recalled.
 
-A brain without explicit space request binding fails closed. The local desk cannot
-admit space identities; the Cloudflare command adapter explicitly refuses space
-scopes before accessing data. Neither offers space-session creation or steering yet.
-The hosted history catalog still lists only same-scope sessions.
+A brain without explicit space request binding fails closed. The local desk
+binds a sender and the space's own session for each admitted
+[mention](LOCAL-DESK.md#the-agent-in-a-space). A second mention cannot steer
+an active turn. Cloudflare allows attributed Team messages but refuses model
+execution under a space identity. Its private history catalog stays scope-bound.
 
 ## Review and retention
 
@@ -181,9 +182,10 @@ learning or cross-session consolidation. Connected-app onboarding, contact
 reconciliation and writing-style learning remain separate acceptance gaps.
 Shared spaces are core organizational composition. The
 [hosted workspace](CLOUDFLARE.md#hosted-workspace-api) supports creation, member changes
-and archive/reopen through the existing Rust rules. It has no shared conversation
-or learning-review surface yet. Cloudflare explicitly refuses space scopes pending
-authenticated admission, space-owned grants and history routing. Member-private
-desks with shared knowledge are not shared conversations. Hosted identity and live
-provider acceptance are not implemented. These are distinct from the shared memory core;
-no successful storage/API check establishes autonomous executive quality.
+and archive/reopen through Rust rules. Shared agent turns and space learning
+review require separate hosted admission, grants and history routing.
+
+The [recall checks](IDEAS.md#offline-evaluation-coverage) inspect a second
+member's actual request stream after an authorized correction. They check
+body visibility and revision use. An explicit edit in the fixture gives no
+evidence that autonomous review would infer the same correction.

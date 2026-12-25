@@ -5,6 +5,14 @@ The periodic memory reviewer does not receive it.
 No additional credential or live connection is required for computation.
 Model requests still require the operator's existing authorization and budgets.
 
+## Relationship to evaluation
+
+The [Nanoeval adapter](SDK.md#live-codex-comparison) runs a trusted verifier in
+a separate local process. The model has no access to that process, the login
+file or the verifier workspace. Neither comparison arm attaches a computation
+hand. Use the [hand checks](CLOUDFLARE.md#verification-boundary) to validate
+grant revocation, filesystem isolation and computation recovery.
+
 ## Execution model
 
 `org-harness-workbench` composes nanocode's `Workspace`, `WorkspaceFs`, `MemStore` and shell limits.

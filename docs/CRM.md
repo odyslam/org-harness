@@ -1,5 +1,10 @@
 # Source-to-CRM notes
 
+This workflow is optional. [Organizational evaluations](SDK.md#live-codex-comparison)
+exercise local draft records only. No CRM credentials, connected chat sources,
+media, designated writers or remote readbacks enter that comparison.
+A pending message draft provides no evidence of a successful CRM write.
+
 The first workflow appends source-grounded relationship notes to one existing company list entry.
 It preserves existing notes and requires exact human review before dispatch.
 It never changes stages, priorities, tasks, identities or membership.

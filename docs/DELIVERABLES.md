@@ -4,6 +4,14 @@ The operator and task worker can produce saved text, Markdown, CSV and JSON file
 The authenticated artifact API reads and edits their exact stored bytes.
 Saving a task summary alone does not create a file.
 
+## Evidence boundary
+
+Session artifacts are scoped work products. [Nanoeval](SDK.md#offline-nanoeval)
+stores observations and check receipts under the host's ignored output directory.
+They do not enter the artifact store, shared memory or publication queue.
+A generated answer or an evaluation pass cannot replace artifact revision
+and readback checks.
+
 ## Workflow
 
 1. Ask an authorized operator or task worker to prepare a concrete report, plan or data file.

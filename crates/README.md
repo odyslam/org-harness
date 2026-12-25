@@ -29,6 +29,15 @@ session for task recovery and review. The host owns alarm delivery and selects
 the provider. `scripts/check-foundation` checks both the native and WASM
 dependency graphs for accidental provider dependencies.
 
+## Test and host boundary
+
+`apps/cloudflare/bridge` exposes the portable contracts to WASM. The host
+authenticates callers, binds SQL and drives the pinned SDK session API.
+The [comparison adapter](../apps/cloudflare/checks/eval.ts) lives outside
+the crate graph. Neither a provider-specific evaluator nor a plan login
+belongs in a domain crate. Use [the SDK dependency map](../docs/SDK.md)
+before adding a new runtime dependency.
+
 The public facade retains the integration checks for the assembled layers.
 `scripts/check` validates every layer and the local application.
 

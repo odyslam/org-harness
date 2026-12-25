@@ -4,6 +4,23 @@ The organizational harness adapts nanocode's prompts and hooks. It does not
 replace the SDK's model loop, upstream prompt, Code Mode guidance, tool schemas,
 session history, checkpoints or compaction.
 
+## Measuring the contribution of context
+
+The [Codex comparison](SDK.md#live-codex-comparison) varies the two application
+inputs together. The control has empty project instructions and no added
+context on successful guard calls. The harness supplies both. Native prompts,
+tools, identities and blocking decisions stay in place. Only the isolated test
+adapter supports this control. Production sessions always use the required
+guards. The comparison cannot attribute a difference to a single hook.
+
+[Workflow guidance](../crates/core/harness/src/prompt/workflow.rs) selects
+sections by installed tool name. An installed catalog tool can appear
+without a configured catalog. A reference note can also appear in the
+current index before a search. When a turn exhausts its budget, compare
+the first request with later tool outputs and check whether the model
+repeated discovery or lacked evidence. Keep permission checks independent
+of any change to discovery guidance.
+
 ## Lifetimes
 
 | Layer | Lifetime | Contents |

@@ -93,7 +93,8 @@ Retrying an unacknowledged event retains its deterministic request ID.
 Repeated or early wakeups do not start extra turns. The host must schedule wakeups
 and apply its authenticated task-admission and spending policy before inference.
 
-Attach `TaskTools` and `ClaudePrompt::task` for task-bound execution.
+Bind `TaskTools` and the task-aware Rust policy for task execution. Claude
+callers can also use the compatibility entry point `ClaudePrompt::task`.
 Drive the returned log through nanocode's `TurnInbox`, not a second agent loop.
 A queued event superseded by canonical task state can be cancelled before dispatch.
 A running event has an uncertain outcome after interruption and requires explicit recovery.
@@ -183,5 +184,9 @@ space status, membership and catalog pins are checked again before each request.
 Close the turn only after native execution settles. Never reuse a prior request's
 brain for a replacement turn. Private-session behavior is unchanged.
 
-Desk and hosted adapters currently refuse shared-space execution. The Rust API and
-portable checks are not a claim that a multiplayer desk is deployed.
+The local desk admits one agent turn for an authorized contributor's mention
+through [space conversation handling](../apps/local/src/desk/conversation.rs).
+It rechecks the sender before provider dispatch. Ordinary messages run no model.
+The hosted Team API stores attributed messages, but the hosted private-session
+adapter still refuses space execution. The [comparison](SDK.md#live-codex-comparison)
+uses two private sessions with shared memory and does not exercise space turns.

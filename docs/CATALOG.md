@@ -130,6 +130,15 @@ Legacy imported-source tools keep their existing document response shape. A real
 installed source adapter consuming this compact contract remains an integration
 gate; the portable fixture is not that acceptance.
 
+## Checking what the model sees
+
+The [procedure-context task](../evals/procedure-context) installs two procedure
+records and selects one through the reviewed workspace flow. Its verifier
+checks the first provider request for the selected body and account identity,
+and for absence of the unrelated body. The synthetic recall cases store a
+reference note instead. A missing catalog and an empty memory search are
+different results. Keep both visible when diagnosing repeated discovery calls.
+
 ## Verification
 
 - `scripts/check-catalog`: identical native/WASM SQL contract results, including

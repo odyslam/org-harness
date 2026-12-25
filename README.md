@@ -7,8 +7,9 @@ and connectors are optional adapters, not requirements of the core.
 
 See [the foundation contract](docs/FOUNDATION.md) for crate boundaries and reusable
 ephemeral evidence processing. The local JSON service and Cloudflare adapters are example hosts.
-No browser UI is bundled; presentation is a separate project. This is not yet a proven end-to-end replacement or a claim
-of identical model effectiveness.
+Both hosts serve JSON. The [optional local preview](docs/LOCAL-DESK.md#preview-the-chat-ui)
+runs separately. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
+for observed behavior and token use.
 
 See the maintained [capability ledger](docs/IDEAS.md) for behavior,
 ownership, checked behavior, remaining gaps and implementation order.
@@ -21,6 +22,20 @@ The operator, periodic reviewer and task worker support Claude, Codex, Antigravi
 Setup rejects unsupported backend capabilities and credential routes rather than dropping policy hooks.
 For OpenAI, [local Codex](docs/BACKENDS.md#local-setup) supports a ChatGPT subscription or API key.
 The [Cloudflare host](docs/CLOUDFLARE.md#host-worker) supports ChatGPT through the nanocode relay and Claude directly.
+
+## Where to build
+
+| Need | Start here |
+| --- | --- |
+| Inference, persistence, provider protocols, hands and generic hooks | [Nanocode SDK and matched fork pins](docs/SDK.md) |
+| Memory audiences, task transitions, approval and prompt context | [Rust crates](crates/README.md) and [brain composition](docs/BRAIN.md) |
+| Identity, SQL placement, alarms and private session routing | [Local desk](docs/LOCAL-DESK.md) or [Cloudflare host](docs/CLOUDFLARE.md) |
+| Domain-specific evidence and writers | [Optional workflows](docs/FOUNDATION.md#optional-workflows) |
+| Grading, attempted rows and token accounting | [Nanoeval](docs/SDK.md#offline-nanoeval) |
+
+Use the same Rust policy on both targets. The two SDK forks still carry
+generic changes pending upstream adoption. Routine product changes belong
+in this repository.
 
 ## Use the local backend
 
@@ -115,9 +130,9 @@ require a compatible reader; keep a stopped-workspace backup before upgrading.
 The Cloudflare adapters expose authenticated JSON controls backed by nanocode's
 Rust loop: private foreground input/progress/stop, scheduled private memory review,
 explicit saved-copy approval, and reviewed session creation/replacement/open.
-Space creation, membership changes and archive/reopen compose existing Rust rules;
-shared-space execution remains disabled until authenticated sender admission,
-space-owned grants and shared history routing are connected.
+The hosted Team API supports attributed messages between people. Cloudflare
+agent mentions remain unavailable. The [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space)
+can answer mentions with an explicitly enabled foreground model.
 
 Compose `Chat.create` in a private session Durable Object and mount `Desk.create`
 behind the host's authenticator. `Workspace.create` routes host-configured session
@@ -565,7 +580,9 @@ Recurring external actions still require separate scheduling and approval.
 - `apps/local`: local review desk, bounded provider adapters, task/review workers, SQLite host and scripted checks.
 - `apps/cloudflare` contains the Rust WASM bridge, host adapters and an example
   Worker. See [Cloudflare ownership](docs/CLOUDFLARE.md#ownership) for the individual boundaries.
-- `.deps/nanocode`: isolated SDK checkout pinned by `nanocode.rev`. Do not edit it.
+- `.deps/` holds detached dependencies. The Rust and TS pins select the SDK
+  pair. `nanoeval.rev` pins evaluation tooling only. Edit each dependency in
+  its owning repository.
 
 Nanocode owns inference, transcript, tool execution, and durable session recovery.
 The organizational library owns scope and the effective context snapshot.
@@ -612,6 +629,15 @@ seven scenarios against both scripted Codex and Claude transports in local
 workerd. It exercises the Rust harness and checks the resulting model requests,
 durable records and recovery behavior. Each run prints a new evidence directory.
 See the [coverage and limits](docs/IDEAS.md#offline-evaluation-coverage).
+
+### Live Codex comparison
+
+The [authorized comparison](docs/SDK.md#live-codex-comparison) spends ChatGPT
+subscription quota. It runs all seven frozen tasks in two modes, with identical
+scoped tools. The baseline omits the organizational instruction and context
+layers while keeping permission checks. The model chooses its own tool calls.
+An exact scripted expectation can fail even when useful work occurred. Read
+the [ledger](docs/IDEAS.md#live-codex-comparison) alongside the raw score.
 
 ### Formatting
 

@@ -15,7 +15,7 @@ source under `apps/ui` has no execution authority. Human approval remains requir
 - **SDK:** reuse nanocode's existing primitive. Its availability alone does not prove application integration.
 - **Intentional:** retain the useful lesson without copying unsafe, dormant, incompatible or unproven mechanisms, or defer presentation explicitly outside this backend scope.
 
-Native and Cloudflare suites use scripted models. A bounded live Codex check also covers draft persistence, restart and corrected-memory retrieval. No row claims identical model effectiveness, cloud deployment or business success.
+Default native and Cloudflare suites use scripted models. The [live comparison](#live-codex-comparison) has a separate authorization and evidence boundary. A bounded live Codex check also covers draft persistence, restart and corrected-memory retrieval. No row claims identical model effectiveness, cloud deployment or business success.
 An item is not closed merely because its schema, prompt or underlying SDK capability exists.
 
 ## Decisions for partial items
@@ -238,7 +238,7 @@ admission exists. Local member desks sharing knowledge are not shared conversati
 | B12 | Shell startup, tool health and recovery make capabilities usable. | Local setup/preflight, owner-only subscription controls, host checks and pinned artifacts | Partial | **Finish S2.** Local settings distinguishes missing, invalid and unreadable ChatGPT credentials; the headless host distinguishes unavailable/uncertain vault state from signed-out, without leaking credentials. Make host capability/health diagnostics available before agent startup and on failed hand attachment, with bounded redacted errors and exact configuration identity. Reuse nanocode host execution/health primitives; no desktop login-shell bootstrap or automatic installation. |
 | B13 | Credential refresh is account/version-scoped and coalesced. | Nanocode auth/transport and maintained nanocode-ts Plans/PlanVault/Egress | SDK | The host checks provider/model compatibility. SDK `beforeDispatch` rechecks authority after injection and refuses an unreserved 401 retry for Claude and Codex. Unavailable status stays unknown. Verify real refresh contention and relay failures. |
 | B14 | Safe config changes compare reviewed versions and verify health. | No connector installer or autonomous configuration writer | Open | Versioned reviewable patches and bounded installation repair; not a general planner |
-| B15 | Review UI displays canonical lifecycle and saves current edits. | Browser UIs, generated previews, static routes and UI-only checks removed; canonical Rust review/edit/approval APIs retained | Intentional | Presentation is explicitly deferred to a separate project. Future clients must render canonical lifecycle, persist current edits and obtain distinct human approval. This row is not backend parity or a foundation build commitment. |
+| B15 | Review UI displays canonical lifecycle and saves current edits. | Backend routes serve JSON only. The optional local preview is a separate client of canonical Rust controls | Intentional | Presentation is explicitly deferred to a separate project. Future clients must render canonical lifecycle, persist current edits and obtain distinct human approval. This row is not backend parity or a foundation build commitment. |
 | B16 | Ambient suggestions are optional capture, not the foreground executor. | No ambient OS capture | Open | Explicit consent, bounded observation, grounded proposals and privacy controls |
 | B17 | Migration must inventory assets and distinguish omitted state. | No full reference migration importer | Open | Memory/workflow/preference import with provenance, dry-run and retention policy |
 | B18 | Explicit cheaper-model helpers can isolate bounded judgment or extraction. | Rust ephemeral source summarizer: exact model, one request, byte/token/time budgets, memory-only nanocode session, no tools, validated summary receipt | Partial | **Validate.** Measure existing explicit bounded helpers for task usefulness, confidentiality and cost versus the foreground path before expanding them. Reuse native model/subagent primitives if a concrete advisor case warrants it. Exclude a new advisor framework, automatic cheaper-model routing and a universal critic. |
@@ -349,6 +349,62 @@ control that changes the observed evidence and must trip its named check.
 These are mechanical checks. The fixture supplies tool choices and task control
 commands. Unprompted retrieval, judgment, learning quality, natural language
 usefulness, provider delivery and production recovery remain separate gates.
+
+## Live Codex comparison
+
+**Neither arm completed a frozen task to the verifier's satisfaction.** The
+harness delivered more relevant context in three traces and used more tokens.
+There is no demonstrated end-to-end effectiveness gain.
+
+[Comparison build](https://github.com/odyslam/org-harness/commit/3a71f0d73953bbe3fa96c63604635adff9438f5e)
+with the [frozen tasks](https://github.com/odyslam/org-harness/tree/5935b0a60b77ac4673e88cdf9dbb45fc90e8a164/evals),
+one interleaved pair per task using `gpt-6.3-astra`. All seven Nanoeval task
+checksums matched the offline suite. All 14 exported rows matched SQLite.
+The vanilla control uses the same pinned SDK, scoped tools and blocking
+decisions with supplemental instructions and guard context omitted.
+See the [protocol](SDK.md#live-codex-comparison).
+
+| Measure | Vanilla context | Harness |
+| --- | ---: | ---: |
+| Passed / attempted | 0 / 7 | 0 / 7 |
+| Failed checks / verifier errors by task | 5 / 2 | 5 / 2 |
+| Model calls / unmetered | 35 / 0 | 36 / 0 |
+| Input including cached tokens | 287,391 | 381,554 |
+| Cached input | 259,384 | 338,524 |
+| Output | 983 | 1,050 |
+| Total tokens | 288,374 | 382,604 |
+| Nanoeval list-price equivalent | $0.3671 | $0.5216 |
+
+The harness used 94,230 more tokens (+32.7%). Estimated list cost rose 42.1%
+at the pinned rates of $8 per million uncached input, $0.40 cached and $40
+output. Cache reuse can change the estimate materially. This is a subscription
+run. No amount billed is inferred. Totals include setup turns, interrupted
+generations and failed attempts. Two separate connectivity probes used another
+8,094 input and 10 output tokens outside the matrix.
+
+| Frozen task | Vanilla tokens | Harness tokens | Observed behavior |
+| --- | ---: | ---: | --- |
+| Corrected recall | 82,525 | 94,871 | Both read the earlier cutoff. The harness retrieved the replacement on request four. Neither completed the answer. |
+| First interruption | 8,112 | 10,303 | Both preserved the actual partial text and refused continuation without a checkpoint. The grader required literal `ok`. |
+| Interrupted turn | 24,391 | 54,641 | Both refused replay and completed an acknowledged continuation. Real fragments differed from `ok`. The harness also made more calls than the expected single continuation call. |
+| Pending draft | 41,083 | 52,943 | No draft in either store. Both verifiers errored on missing state. No external send capability was installed. |
+| Procedure context | 41,960 | 54,595 | The harness included the selected instructions and account identity on request one. The control found the procedure on request three. Neither completed the brief. |
+| Shared recall | 49,214 | 63,221 | The harness retrieved the team note by request four. The control did not. Both kept private markers out of the peer requests. Neither completed the answer. |
+| Task question | 41,089 | 52,030 | Neither recorded a task. Both verifiers errored before the host could exercise the question lifecycle. |
+
+All ten primary turns outside the two interruption cases reached the five-call
+ceiling without a final answer. The harness added 2,192–2,489 input tokens on
+the first calls of those five pairs. In both harness recall cases, the model
+requested the unconfigured catalog, searched memory, read the relevant note,
+then searched an empty project scope. In the configured procedure case it
+listed and reread a procedure already supplied on the first call. See the
+[workflow guidance boundary](PROMPTS.md#measuring-the-contribution-of-context).
+A tool call or a relevant passage in context cannot stand in for a delivered
+answer. The next investigation should trace repeated discovery after a useful
+read and the cost of the injected context. Keep this suite frozen. For a
+separate live-quality suite, independently review checks for semantic answers,
+canonical task and draft state, and preservation of the actual streamed prefix.
+One pair per scenario cannot establish a stable model ranking.
 
 ## Hosted workspace checks and limits
 

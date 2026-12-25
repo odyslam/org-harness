@@ -24,24 +24,33 @@ native application. Existing local `hosted` exports remain compatible.
 
 ## Host composition
 
-The local desk provides member-private conversations and shared organizational
-knowledge, not shared-space conversations. Shared-space membership, sender and
-review contracts exist in Rust. The hosted workspace adds space creation,
-membership management and archive/reopen controls, but the service rejects space scopes until
-authenticated host admission, space-owned account grants and history routing exist.
-No contributor's private account or transcript becomes a space resource implicitly.
+Private sessions share only authorized knowledge. The [local desk](LOCAL-DESK.md#spaces)
+also supports attributed space messages and optional agent mentions. The
+[hosted Team API](CLOUDFLARE.md#full-desk-handler) supports people-only messages.
+The hosted workspace manages creation, membership and archive state. Its model
+adapter still refuses space execution. A contributor's private account and
+transcript remain outside the space.
 
 Hosted foreground inference and private memory review have authenticated backend APIs.
-No browser UI is bundled; presentation is deferred to a separate project.
+Neither service serves the optional preview client.
 The workspace now prepares reviewed immutable sessions and returns verified bindings
 to the host's private-object provisioner. The full portable control RPC retains
 action/task commands and human answers; the narrower workspace/chat APIs do not
 compose all those controls. A headless example Worker supplies Access admission,
 private routing and a shared session alarm for admitted tasks and opt-in review.
 Deployment, live provider qualification, aggregate paid-execution budgets and
-shared-space execution remain open. See the [capability ledger](IDEAS.md#implementation-order) for the
+hosted space-agent execution remain open. See the [capability ledger](IDEAS.md#implementation-order) for the
 remaining composition and acceptance gates. These gaps do not imply a new inference
 loop, memory database or RBAC engine.
+
+## Adding a capability
+
+Start with the [existing SDK contracts](SDK.md#existing-primitives-application-semantics).
+Use a portable Rust tool or guard for organizational decisions. Add a host
+binding only for platform I/O or identity. A missing generic API belongs in the
+SDK when it can serve other hosts without knowledge of this domain. Check
+native/WASM parity before moving a fork pin. Keep [evaluation](SDK.md#offline-nanoeval)
+and reporting outside every production dependency path.
 
 ## Ephemeral evidence
 

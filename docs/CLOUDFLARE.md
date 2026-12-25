@@ -89,6 +89,21 @@ The local installed check uses this route: its inherited compiler
 cache currently fails the nested SDK source build on proc-macro probing and a macOS
 dylib. No wrapper or source pin is silently disabled to avoid that failure.
 
+## Local evaluation transport
+
+Both evaluation modes start the actual private session and organization
+objects in local workerd. Neither mode deploys the Worker. The default mode
+uses scripted responses. In [live Codex mode](SDK.md#live-codex-comparison)
+the local test driver claims a pending model request once, after the host
+rechecks authority, and returns the response to the same request ID. Login
+material stays in Node. This test transport is absent from production routes.
+It does not qualify Access, the production relay, PlanVault or deployment.
+
+The interruption cases buffer a metered provider response, expose its first
+text fragment, then kill workerd and reopen the same private storage. The
+model has already generated the rest of that response. This measures local
+receipt recovery and replay prevention, with the full generation counted.
+
 ## Compose a private object
 
 Import the generated `org_harness_cloudflare.wasm` as a Worker WASM module. Pass it

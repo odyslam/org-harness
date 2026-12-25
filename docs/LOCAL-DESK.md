@@ -11,7 +11,9 @@ No mode offers a host shell, an arbitrary host filesystem reader, or a send endp
 Operator and task execution offer an offline virtual [workbench](WORKBENCH.md).
 The periodic memory reviewer does not receive that tool.
 Source imports are explicit UTF-8 command payloads. No data is preloaded.
-No browser UI or static assets are shipped; `desk` remains the CLI/API name for compatibility.
+The desk serves JSON only. The optional preview has its own loopback process.
+The [live evaluation](SDK.md#live-codex-comparison) uses isolated temporary
+objects. It never needs a desk bearer or an existing state directory.
 
 ## Connect without a UI
 

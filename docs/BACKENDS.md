@@ -129,6 +129,14 @@ New sessions use UUIDv7 IDs. Reopening requires the stored backend and model to 
 A change requires a new session, not migration or fallback. Existing legacy sessions retain their identity.
 The same authorized history tools can recall earlier sessions without sharing private transcripts.
 
+## Subscription evaluation
+
+The [live Codex comparison](SDK.md#live-codex-comparison) is separate from
+desk setup. Nanoeval reads the current Codex ChatGPT login in a local process.
+Nanocode plan egress validates the destination. Expired or rejected credentials
+stop that request. There is no API-key fallback or automatic sign-in.
+`scripts/check-eval` needs neither this login nor a provider endpoint.
+
 ## Acceptance limits
 
 Synthetic native checks cover foreground memory refresh/reopen, task questions/answers and periodic review on all additional backends.

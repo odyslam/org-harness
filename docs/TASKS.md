@@ -9,6 +9,15 @@ latest revision for new children; existing `task-v1` and catalog-bound `desk-v3`
 tasks keep their original compiled policy. They use the same authorized memory and imported-source tools
 as the foreground operator. Task execution runs through nanocode's native inbox.
 
+## What the question scenario measures
+
+In the [task-question case](../evals/task-question) the foreground model can
+record a task. The host then starts it explicitly and supplies a controlled
+question and answer around a restart. The verifier checks the request identity
+and revision across that transition. The live model chooses whether to create
+the task and how to describe it. The exercise does not measure autonomous
+question selection, task acceptance or an external effect.
+
 ## Local task API
 
 Use the `tasks` API or `scripts/task` to record a title, rationale, execution context
