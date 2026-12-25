@@ -139,8 +139,11 @@ questions. Copy endorsement never sends a message. Only the configured owner
 has automatic task execution. A recorded task needs an explicit start.
 Human delegation can record and start it in one command.
 
-Private conversation and scheduled review run in the session object. The
-example Worker enables bounded recall in foreground chat within the same
+Private conversation and [scheduled review](docs/CLOUDFLARE.md#hosted-proposal-review-api)
+run in the session object. Each enabled session tracks complete turns
+independently. The reviewer can suggest a correction to an exact note
+revision. A member must edit and approve a separate copy before publication.
+The example Worker enables bounded recall in foreground chat within the same
 organization, member, project and read account. It leaves the optional hand
 disconnected. Members can exchange attributed space messages. Only the
 [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.

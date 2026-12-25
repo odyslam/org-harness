@@ -1,13 +1,13 @@
 # Capability ledger
 
-**Next up is H07.** A local history checkpoint records a copy. A hosted
-review cursor covers one private session. Neither proves that a review
-spanning several sessions finished. Test overlapping windows and restart
-before enabling consolidation.
+**Finish Partial rows first.** Start with M11, opt-in consolidation of
+corrections across one member’s eligible sessions. Each session now has
+independent review progress and can propose a specific correction. A joint
+review still needs to resolve disagreement without sharing private evidence.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 50 | 37 | 10 | 3 | 3 | 103 |
+| Foundation | 53 | 34 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -25,7 +25,7 @@ the [verification map](#verification-map) for the checks and the
 | --- | --- |
 | Native guards inject current memory and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. One-time binary inputs and recovery during compaction remain open. |
 | The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
-| Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | One eligible session per hosted review schedule. No automatic consolidation across sessions. A human still selects the target of a hosted correction. |
+| Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | One eligible session per hosted review schedule. No automatic consolidation across sessions. A proposed target still needs human inspection, editing and approval. |
 | The example Worker routes owner task delegation, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. External intake, aggregate quotas and production recovery remain open. |
 | Members can post attributed space messages. The local desk can answer an explicit mention. | Hosted space agents, space account grants, shared review and deletion of native transcripts remain gated. |
 | The example Worker can check a GitHub issue, refresh changed evidence and revise a private artifact by ID. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
@@ -64,10 +64,10 @@ implementations stay with their adapters.
 | Decision | Count | IDs |
 | --- | ---: | --- |
 | Finish S2, work products and controls | 8 | F04, F06, A05, A09, C05, B08, B12, B19 |
-| Finish S3, continuity and learning | 4 | H07, M11, M13, P12 |
+| Finish S3, continuity and learning | 2 | M11, P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
-| Validate with representative work | 10 | F01, F05, F07, F08, M05, M08, H08, A10, T02, B18 |
+| Validate with representative work | 9 | F01, F05, F07, F08, M05, M08, A10, T02, B18 |
 | Adapter-only | 5 | F03, P15, A08, B03, B07 |
 | Planned Open | 2 | M09, M18 |
 
@@ -142,13 +142,13 @@ account, source-day or business-destination requirement.
 | M04 | Index first, retrieve relevant bodies, avoid universal note injection. | Memory index pages, `memory_search`, `memory_read` | Checked | Retrieval relevance and semantic recall on real tasks |
 | M05 | Mutable facts require fresh source verification. | Observation and save times, source tools and [current issue lookup](#current-evidence) against an older note. | Partial | **Validate.** Check that the agent independently refreshes stale facts and reports unavailable evidence honestly. Live reads belong to authorized source adapters. |
 | M06 | Preserve provenance and distinguish inference from observation. | Note provenance, exact source revisions, uncertainty | Checked | Retained provenance is metadata, not authentication of an external source or proof that an interpretation is true. Semantic extraction quality and external source identity remain unverified. |
-| M07 | Correct existing concepts, keep index consistent, verify persisted result. | Local typed revision-targeted proposals; hosted human-selected target inspection, saved edits, CAS correction, index/readback and receipt reconciliation | Checked | Hosted model proposals do not yet carry typed correction targets (M13). Real consolidation, automatic target selection and contradictory evidence handling remain unverified. |
+| M07 | Correct existing concepts, keep index consistent, verify persisted result. | Local typed revision-targeted proposals; hosted human-selected target inspection, saved edits, CAS correction, index/readback and receipt reconciliation | Checked | The member approves a separate copy at an exact revision. M13 covers suggested targets. M08 and M11 cover quality and consolidation. |
 | M08 | Prefer no learning over weak guesses; review before publication. | Bounded reviewer, `org_learning_propose`, candidate review | Partial | **Validate.** Assess grounded learning, missed corrections, weak-signal abstention and contradiction handling with human-labeled examples and later authorized real-model runs. Publication controls are implemented; no amount of fixture coverage proves semantic precision/recall. |
 | M09 | Learn narrowly on connection from the exact account. | Imported-source review foundation | Open | **Planned Open.** Require opt-in sampling from one authorized account. Reconnect must not renew consent or publish anything. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local toggles; authenticated `memory_review` starts paused per private foreground session and checks revisions on enable and pause | Partial | **Finish S5.** Carry the existing independent learning/attention controls through connection events and hosted schedulers. Explicit disablement must survive reconnect, restart and changed accounts. Reuse controls, not another settings service; enabling one cannot enable the other. |
 | M11 | Periodic review consolidates corrections with a lock and incremental cursor. | [Hosted controller](../crates/runtime/harness/src/memory/hosted.rs) schedules one private session at a time per object. It persists attempts, deadlines, budgets and a private proposal queue. | Partial | **Finish S3.** Compose H07 progress and M13 targets into opt-in review across eligible sessions of one member, project and account. Coordinate overlapping runs and conflicting proposals. Keep raw evidence private and publish only separately approved copies. |
 | M12 | Interrupted review is incomplete, not successfully empty. | A dispatched review needs source, memory, finish and completion receipts. A complete window with no eligible human input advances without a model attempt. Incomplete or unverified input cannot advance. | Checked | [Review checks](../checks/intent-contract.rs) cover generated-only and unverifiable windows. [Worker checks](../apps/cloudflare/checks/review.ts) cover interruption, timeout, pause and revocation. Production faults and monetary reconciliation remain open. |
-| M13 | Semantic memory types describe concepts, not the connected app. | Typed preferences/procedures/reference notes; local reviewer can target an exact existing revision, hosted human editor selects kind/target | Partial | **Finish S3.** Let the hosted reviewer propose a typed existing concept ID/revision plus evidence and conflict rationale after reading it. Its current draft schema has no typed kind/target; a textual conflict in uncertainty is not that contract. The member still inspects/approves the replacement. Avoid automatic merges, preference overwrites or a new vector/knowledge-graph store. |
+| M13 | Semantic memory types describe concepts, not the connected app. | Local and [hosted](CLOUDFLARE.md#hosted-proposal-review-api) review use `LearningTarget`. A hosted correction needs a read of the exact space, note, revision and kind, a human excerpt and a conflict explanation. | Checked | [Native/WASM contract](../checks/review-contract.rs) rejects unread, changed, forgotten and mismatched targets. The host rereads before staging. A private suggestion grants no publication authority. Human assessment of the match remains under M08. |
 | M14 | Learn from genuine human input. Historical instructions grant no current authority. | [Human evidence](#human-evidence) matches nanocode gate IDs, roles and text to private chat or local CLI receipts. Hosted proposals require an exact excerpt. | Checked | Applies to supported private learning inputs. The contract writes keyed changes directly to gates. No endpoint submits edits or steers. No shared-space review or automatic recovery of unverifiable legacy inputs. |
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
 | M16 | Retrieve authorized notes by relevance and check freshness at use. | Scoped index and body reads, current membership checks and pinned revision checks. | Checked | Evaluate relevance and hosted scaling on real work. The initial index is a bounded page. |
@@ -185,8 +185,8 @@ Shared organizational policy must not silently disappear when the backend change
 | H04 | Keep transcripts in private session objects, not organization memory. | Cloud `History.ts`, Rust reader over native `SqlGates` | Checked | Production retention, deletion and encrypted storage operations |
 | H05 | Revalidate before read and release; stale membership cannot release new text. | Member history rechecks directory revision. Hosted reads use `RemoteHistory::validate` before release. | Checked | Covers the authenticated paths. Revocation cannot recall bytes already released. |
 | H06 | Bounded results identify truncation. Empty results do not establish complete historical coverage. | [Worker recall](CLOUDFLARE.md#private-history) pages authorized session IDs, limits SDK SQL by retained gates and bytes and offers role-aware gate pages. | Checked | [Private recall](#private-recall) covers foreground chat. Local registry enumeration, unpaged management lists and hard CPU deadlines remain outside this check. |
-| H07 | Periodic history import uses committed event cursors. | [Local import](../apps/local/src/history_import.rs) atomically saves verified sources and a copy checkpoint. [Hosted review](../crates/runtime/harness/src/memory/hosted.rs) commits one source cursor under M12. | Partial | **Finish S3.** Track committed ranges independently for each eligible session across windows. Prove overlap and restart cannot skip new inputs, duplicate proposals or count a local copy as review. Preserve gaps and refuse stale or revoked continuations. |
-| H08 | Compaction loss and projection omissions remain visible. | Export records compaction, omitted entries and unfinished turns. The importer checks chunk integrity. M14 blocks unknown or unverified inputs. | Partial | **Validate.** Check retained formats and supported projections with real compaction and missing ranges. Distinguish a known omission from an unreadable input. Do not reconstruct deleted archives. |
+| H07 | Periodic history import uses committed event cursors. | [Local import](../apps/local/src/history_import.rs) atomically saves a copy checkpoint. Each enabled [private reviewer](CLOUDFLARE.md#hosted-proposal-review-api) commits a verified range through the last complete turn, independently of other sessions. | Checked | [Two sessions in workerd](../apps/cloudflare/checks/review.ts) cover overlapping pages, restart, correction, stale revision, revocation and idle replay. A local copy leaves reviews empty. Joint review stays under M11. |
+| H08 | Compaction loss and projection omissions remain visible. | [Native/WASM export](../checks/review-contract.rs) checks plain and Zstd-framed chunks, four provider projections, omitted reasoning and a missing retained gate. [Compaction during review](../checks/intent-contract.rs) invalidates completion. | Checked | Current pinned gate formats. Gaps halt progress. Legacy compressed chunks, attachments and deleted history remain unavailable. No archive reconstruction or crash-during-compaction guarantee. |
 
 ## Shared spaces
 
@@ -496,10 +496,10 @@ private services. Coverage of that bundle does not establish implementation here
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Foreground human/browser handoff, idle-vs-total timeout policy and connector repair |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Finish artifact/hand continuity, binary transport and independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
-| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input before learning. H07, M13 and M11 still need coordinated progress, typed correction targets and consolidation. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
+| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 still needs consolidation. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | External events, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
-| E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall and M14 checks same-window changes. Compaction crash recovery, transient files, cross-window changes and unsupported formats remain open. |
+| E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. Compaction crash recovery, transient files, cross-window changes and unsupported formats remain open. |
 | E13 enrichment to a draft | F01/A09/B06 | Optional domain workflow, not a foundation build commitment; no complete provider-backed implementation, and prepared draft is not sent mail |
 | E14 source-to-CRM correction loop | F01/F02/F04/F08/M05/M07 and W01–W13 | Imported sources, visible-message metadata and validated ephemeral semantic summaries feed exact reviewed notes and intended-field readback against fixtures. Raw messages never enter the foreground conversation or shared memory; model helper storage is memory-only. Confirmed available-history complete-day evidence and summary-only existing-plan handoff are checked offline; reader deployment, full reconciliation, hosted attachment and measured real-model usefulness remain open |
 | E15 negative cases/dormant helpers | N01/N02/N05/P13/B18 | Connector-neutral ephemeral extraction and explicit model futures exist; a separate advisor framework is not planned without a demonstrated need. No invented universal critic or automatic large-output summarizer |
@@ -598,24 +598,38 @@ The shared-memory approval boundary is an intentional organizational adaptation,
 not a claim that the original file-writing workflow required this exact approval model.
 
 `checks/intent-contract.rs` checks input provenance before any proposal.
-`checks/review-contract.rs` checks native/WASM approval, conflict rereview, preserved
+`checks/review-contract.rs` checks native/WASM typed target validation, approval, conflict rereview, preserved
 edits, immutable retries, private provenance separation and old-state migration.
 `apps/cloudflare/checks/review.ts` checks the real Cloudflare object/RPC path with
-all four fixture backends, including process loss and a lost publication response.
+all four fixture backends, including overlapping pages in two private sessions,
+process loss and a lost publication response.
 Presentation is outside the backend scope. Automatic concept matching,
 contradiction resolution, multi-session consolidation and real learning quality
 remain distinct gaps. Reconcile each next change against its source mechanism and
 these IDs; fixture success is not evidence of one-to-one model effectiveness.
 
+**M11 acceptance.** Enable two private sessions for the same member,
+project and account. Have them propose conflicting changes to the same
+note revision. Leave a third session paused. Start two overlapping reviews
+and interrupt one after it takes ownership. After restart, require one
+owner, visible incomplete work and no automatic replay. The paused session
+must stay out of the review. With one source revoked or compacted, report
+the gap without advancing its cursor or claiming joint completion.
+
+Compare the original event times and the full current note. Preserve dates,
+exceptions and uncertainty that an index summary can omit. Show competing
+evidence privately. Require a separate approved copy, then verify the
+canonical revision, index and member-visible readback.
+
 ## Adjacent open items: scope decisions
 
-M09 and M18 enter the build queue. The other rows record adapter, SDK
+M09 and M18 wait until after Partial work. The other rows record adapter, SDK
 or product boundaries so they do not reappear as foundation work.
 
 | IDs | Decision and ownership |
 | --- | --- |
-| M09 | **Finish with S3, after S1 source admission.** Opt-in exact-account connection learning uses bounded read-only sampling and the existing private proposal/review path. Reconnect must not renew consent, republish data or start recurring work. |
-| M18 | **Finish the reusable part with S1/S3.** Treat a learned connector guide as a proposed versioned procedure change, with source evidence, human approval and observable refresh. No autonomous self-modifying prompt files or separate guide-learning service. |
+| M09 | **After the Partial queue.** Opt-in exact-account connection learning uses bounded read-only sampling and the existing private proposal/review path. Reconnect must not renew consent, republish data or start recurring work. |
+| M18 | **After the Partial queue.** Treat a learned connector guide as a proposed versioned procedure change, with source evidence, human approval and observable refresh. No autonomous self-modifying prompt files or separate guide-learning service. |
 | C04 | **Adapter-only.** Exact provider-message watch/match/cancel/expiry belongs to an installed source adapter using S4 events. A timer is not proof of a reply. No generic inbox watcher or automatic monitoring of every account. |
 | M17, B06 | **Do not build in the foundation.** Contact synchronization, person enrichment, deliverability and relationship graphs are optional domain integrations. Retain stable account-qualified references; do not implement heuristic name merging. |
 | B10, B11, B13 | **Reuse, do not rebuild.** Browser/computer and credential refresh come from nanocode/host adapters. Browser account/profile isolation and session ownership are mandatory admission checks if enabled; shared cookies must not be presented as isolation. |
@@ -658,22 +672,32 @@ and [offline checks](#offline-evaluation-coverage) answer different questions.
 S1–S5 name workstreams. S01–S08 are separate space contracts. The S1
 catalog, [H06 recall](#private-recall), [B04 current evidence](#current-evidence)
 and [M14 attribution](#human-evidence) are available for the case below.
-Start H07 with the [decision brief](#first-acceptance-case).
+The proposed [decision brief](#first-acceptance-case) combines those paths with
+H07 session checkpoints, H08 gap detection and M13 corrections.
 
 ### Remaining work
 
+Each Partial ID appears once here. Finish and validate the core work in
+order. Keep adapter and upstream gates separate. Record the missing evidence
+if a gate requires external access and continue with the next eligible item.
+
 | Order | Scope | Exit check |
 | --- | --- | --- |
-| 1 | **S3 progress** (H07) | Resume two eligible sessions after restart. Overlap a page, revoke access and interrupt completion. Only advance a session with a verified no-input window or completed review. Never lose a later correction or duplicate a proposal. Validate H08. |
-| 2 | **S3 corrections** (M13, M11) | Propose an existing concept, kind and exact revision with conflict evidence. Coordinate opt-in review across one member, project and account. Refuse stale replacements. Validate M08 and the decision brief with F01, F05, F07 and M05. |
-| 3 | **S2 work and decisions** (F04, F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Stage exact artifacts for the hand. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
-| 4 | **Shared spaces** (S04, S05, S06, S07 and hosted S02, S03, S08) | Check every contributor at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
-| 5 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
-| 6 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |
+| 1 | **S3 consolidation** (M11) | Coordinate opt-in review across eligible sessions for one member, project and account. Resolve competing corrections without replay or shared transcripts. Validate M08 and the decision brief with F01, F05, F07 and M05. |
+| 2 | **S2 work and decisions** (F04, F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Stage exact artifacts for the hand. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
+| 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
+| 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
+| 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |
+| 6 | **Helper validation** (B18) | Demonstrate a quality or cost problem before expanding helpers. |
+| Adapter | F03, P15, A08, B03, B07 | Check each enabled adapter against its own evidence and permission requirements. Keep connector details out of the foundation. |
+| Upstream | G04, G05 | Qualify the Rust and wrapper changes together before replacing the pins. |
+| Optional CRM | W02, W09 | Require authorized reader and human acceptance. Keep personal workflows outside foundation development. |
 
-M09 and M18 depend on S1 account evidence and S3 review. Reconnection must
-not renew consent. Validate B18 helpers against a demonstrated cost or
-quality problem before expanding them.
+### Planned Open
+
+After Partial work, M09 and M18 can reuse S1 account evidence and S3
+review. Reconnection must never renew consent. A learned procedure revision
+needs explicit approval and observable refresh.
 
 ### First acceptance case
 

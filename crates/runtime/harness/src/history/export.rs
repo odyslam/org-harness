@@ -20,7 +20,7 @@ impl<T: nanocode_gates::Extract> TextProjection for T {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
     pub session: SessionId,
@@ -32,7 +32,7 @@ pub struct Page {
     pub entries: Vec<Message>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Message {
     pub seq: u64,
@@ -42,7 +42,7 @@ pub struct Message {
     pub content: MessageContent,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MessageContent {
     Human {
@@ -295,7 +295,7 @@ pub async fn read(
         gates,
         session,
         after,
-        gate_limit,
+        Window::Exact(gate_limit),
         byte_limit,
         Some(projection),
     )
@@ -309,14 +309,27 @@ pub async fn read_inputs(
     gate_limit: NonZeroU32,
     byte_limit: NonZeroUsize,
 ) -> Result<Page, Error> {
-    project(gates, session, after, gate_limit, byte_limit, None).await
+    project(
+        gates,
+        session,
+        after,
+        Window::Exact(gate_limit),
+        byte_limit,
+        None,
+    )
+    .await
 }
 
-async fn project(
+pub(crate) enum Window {
+    Exact(NonZeroU32),
+    Review(NonZeroU32),
+}
+
+pub(crate) async fn project(
     gates: &(dyn GateStore + Send + Sync),
     session: SessionId,
     after: u64,
-    gate_limit: NonZeroU32,
+    range: Window,
     byte_limit: NonZeroUsize,
     projection: Option<&dyn TextProjection>,
 ) -> Result<Page, Error> {
@@ -328,17 +341,24 @@ async fn project(
         ));
     }
     let start = after.max(tip.head.first() - 1);
-    let through = start
+    let (Window::Exact(gate_limit) | Window::Review(gate_limit)) = range;
+    let mut through = start
         .checked_add(u64::from(gate_limit.get()))
         .ok_or(Error::InvalidRecord)?
         .min(tip.head.last);
-    let scan = window(gates, &key, tip.head, start, through, byte_limit).await?;
-    let ends_at_turn_boundary = through == start
-        || scan.gates.last().is_some_and(|gate| {
-            gate.entries
-                .iter()
-                .any(|entry| matches!(entry, Entry::Close(_)))
-        });
+    let mut scan = window(gates, &key, tip.head, start, through, byte_limit).await?;
+    let last_close = scan.gates.iter().rposition(|gate| {
+        gate.entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Close(_)))
+    });
+    if let (Window::Review(_), Some(index)) = (range, last_close) {
+        through = scan.gates[index].header.seq;
+        scan.gates.truncate(index + 1);
+    }
+    let ends_at_turn_boundary =
+        through == start || last_close.is_some_and(|i| i + 1 == scan.gates.len());
+
     let mut page = Page {
         session,
         after,

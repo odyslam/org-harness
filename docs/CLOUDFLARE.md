@@ -534,11 +534,12 @@ arrives late. No alarm or refresh retries publication. Revocation cannot undo an
 already-committed note. A recovered receipt remains valid if the note was later
 changed; the response distinguishes that current revision from the approval revision.
 
-The hosted review state is now provider-qualified `review-v2`. Existing unversioned
-review records are read without losing pending drafts and upgraded on the next
-write using their exact stored CAS bytes. Earlier readers reject the new marker;
-do not roll back to a build that cannot read approval intents. Nanocode gate and
-organization memory formats are unchanged.
+The private controller reads unversioned, `review-v2` and `review-v3`
+records for the bound provider. The next write upgrades older records to
+`review-v3` using their exact stored bytes for the revision check. Existing
+drafts, publication intents and receipts survive. Older readers reject
+the new marker. Upgrade readers before enabling writes and keep them in
+place for recovery. Nanocode gates and organization memory are unchanged.
 
 Review starts paused. `enable` requires the current revision and an explicit policy:
 `interval_ms`, `timeout_ms`, lifetime `attempts` and provider `requests`,
@@ -551,8 +552,8 @@ retry never reset accumulated counts.
 
 Rust decides when work is due. The adapter commits SQL state and alarm scheduling
 in the same storage transaction. Duplicate alarms do not dispatch duplicate work.
-A still-running conversation defers without charging a model request. Missed
-intervals coalesce instead of issuing a catch-up burst. Budget exhaustion, missing
+A window with no completed turn yet defers without a model request while
+the turn is running. Missed intervals coalesce. Budget exhaustion, missing
 history, unsupported human input and interrupted native execution remain visible;
 none means "successfully reviewed nothing." A restart or deadline fences the old
 attempt. `retry` requires the current revision, exact incomplete attempt ID in
@@ -562,8 +563,13 @@ uncertain provider call. The shared alarm never retries publication.
 The reviewer must read its source, check current authorized memory, ground each
 proposal in an exact human excerpt, and finish consistently with its proposal
 count. Once a model review starts, advancing the cursor also requires a native
-completion receipt. A complete window containing no eligible human input
-can advance without dispatch. Unverified input blocks that shortcut.
+completion receipt and a final authorization check. Rust rereads the exact
+range and its human receipts before committing the cursor and private
+proposals together. Newer appended turns wait for the next review. A
+missing, changed or compacted range leaves the attempt incomplete. A
+verified window without eligible human input can advance without dispatch.
+A local history copy never advances hosted review.
+
 Every model request is charged durably **before** transport. Authorization is
 checked around model/tool egress and export release. Pause/revocation cannot recall
 bytes already delivered to a provider, but prevent subsequent authorized work.
@@ -574,18 +580,42 @@ publication, send, approval, hand or subagent tool. Unapproved proposals do not 
 notes. Publishing a sanitized copy or applying a revision-targeted correction still
 requires a separate explicit human approval path.
 
-The hosted model's draft schema contains excerpt/title/summary/document/uncertainty,
-not a typed memory kind or existing target ID/revision. It can describe a conflict
-in uncertainty; the human editor still selects and reads the correction target.
-The local review tool's typed target support is not hosted model-target parity.
+For an existing note the reviewer supplies `correction` in
+`org_learning_propose` alongside the source coordinates, exact excerpt,
+title, summary, complete replacement document and uncertainty.
+
+```json
+{
+  "correction": {
+    "target": {
+      "space": { "visibility": "organization", "organization": "example" },
+      "id": "brief-format",
+      "revision": 3,
+      "kind": "preference"
+    },
+    "conflict": "The member now wants an evidence link in every brief."
+  }
+}
+```
+
+A search hit alone is insufficient. The attempt must have read the exact
+note with `memory_read`. Rust keeps its typed identity in private attempt
+state and requests another authorized read before staging. A changed or
+forgotten note fails that check. Only the space and ID go to the memory
+reader. The excerpt and explanation stay private. For a new concept,
+omit `correction` or use `null`.
+
+The suggested target never fills the publication copy. Inspect the current
+revision and choose the audience, target, kind and safe text explicitly in
+`edit`. A later change still triggers the approval conflict path.
 
 Export includes input and assistant roles, source session and request IDs, gate/entry
 positions, recorded gate timestamps (or `null` when absent), committed cursor bounds
 and whether the window ends at a turn boundary. Gate time is not necessarily the
 message's authoring time. Tool payloads, private reasoning, harness instructions
 and unsupported provider content are omitted explicitly, never relabeled human.
-The private review export accepts inline and uncompressed same-gate text,
-including a single text block. The Rust controller checks nanocode IDs and
+The private review export accepts inline text and same-gate chunks decoded
+by nanocode, including plain and Zstd-framed records. The Rust controller checks nanocode IDs and
 metadata, then matches the exact request and text against private chat admission.
 
 | Export role | Eligible evidence |
@@ -600,16 +630,22 @@ the parent request privately. A generated-only complete window can advance
 without a model call. An unknown input, missing receipt, orphan change or
 mismatch blocks progress. No chat endpoint for steering or editing is added.
 The contract exercises these records directly through nanocode gates.
-Compressed legacy chunks, external references, attachments and compacted-away
-history remain gaps. A page cut inside an already
-retained turn requires a larger reviewed page policy; old archives need a separate
-reconstruction path. The export is a bounded review view, not a full archive.
+
+Export returns the exact requested gate range within the retained log.
+Scheduled review uses the same gate and byte limits but stops at the last
+complete turn in the window. A trailing partial turn stays beyond the cursor
+and is read again next time. If the first retained turn alone exceeds the
+policy, review needs explicit recovery with a sufficient budget. A missing
+gate, unreadable legacy compressed chunk, attachment, external reference or
+compacted prefix remains a gap. Each session has its own cursor and opt-in.
+This does not consolidate proposals across sessions.
 
 `scripts/check-review` compares a shared contract natively and in WASM. The
 `check:review` workerd fixture exercises real alarms and native loops for Claude,
 Codex, Antigravity and Pi, atomic alarm-write rollback, private storage inspection,
-live-conversation deferral, pause, persistent budgets, revocation and SIGKILL/no
-replay. It uses synthetic provider responses and no credentials or cloud deployment.
+overlapping windows, independent restart, typed corrections, live-conversation
+deferral, pause, persistent budgets, revocation and SIGKILL recovery.
+It uses synthetic provider responses and no credentials or cloud deployment.
 
 ### API admission and recovery
 

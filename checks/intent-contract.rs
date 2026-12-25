@@ -85,6 +85,7 @@ pub async fn verify(
     for (request, prompt) in [
         ("parent", "Prefer concise drafts"),
         ("correction", "Actually, keep citations"),
+        ("later", "Keep links too"),
         ("mismatch", "original"),
     ] {
         let id = RequestId::new(request)?;
@@ -146,12 +147,7 @@ pub async fn verify(
             "action_event"
         ]
     );
-    command(sql, enable(initial)).await?;
-    let skipped = command(sql, alarm.clone()).await?;
-    assert!(skipped["dispatch"].is_null());
-    assert_eq!(skipped["state"]["cursor"], generated["through"]);
-    assert_eq!(skipped["state"]["attempts"], initial["attempts"]);
-    let state = &skipped["state"];
+
     input(
         &mut writer,
         Prompt,
@@ -193,6 +189,23 @@ pub async fn verify(
         json!([{"type":"text","text":"Actually, keep citations"}]),
     )?;
     close(&mut writer).await?;
+    let mut bounded = enable(initial);
+    let last = generated["through"].as_u64().unwrap();
+    let cut = last - initial["cursor"].as_u64().unwrap() + 1;
+    bounded["command"]["policy"]["page_gates"] = json!(cut);
+    let partial = command(
+        sql,
+        json!({"op":"export","identity":who,"after":initial["cursor"],"gates":cut}),
+    )
+    .await?;
+    assert_eq!(partial["through"], last + 1);
+    assert_eq!(partial["ends_at_turn_boundary"], false);
+    command(sql, bounded).await?;
+    let skipped = command(sql, alarm.clone()).await?;
+    assert!(skipped["dispatch"].is_null());
+    assert_eq!(skipped["state"]["cursor"], last);
+    assert_eq!(skipped["state"]["attempts"], initial["attempts"]);
+    let state = &skipped["state"];
     let page = command(sql, export(state)).await?;
     assert!(!page.to_string().contains("PRIVATE_"), "{page}");
     let entries = page["entries"].as_array().unwrap();
@@ -228,13 +241,27 @@ pub async fn verify(
         tool("org_review_finish", json!({"result":"proposals"})),
     )
     .await?;
-    let finished=command(sql,json!({"op":"finish","process":"host-two","attempt":attempt,"report":{"request_id":attempt,"status":"completed"}})).await?;
+    input(
+        &mut writer,
+        Prompt,
+        "later",
+        "later",
+        Value::Null,
+        json!("Keep links too"),
+    )?;
+    close(&mut writer).await?;
+    let finish = |attempt: &Value| json!({"op":"finish","process":"host-two","attempt":attempt,"report":{"request_id":attempt,"status":"completed"}});
+    let finished = command(sql, finish(attempt)).await?;
+    assert!(command(sql, finish(attempt)).await.is_err());
     let state = &finished["state"];
     let pending = &state["pending"];
     assert_eq!(pending.as_array().unwrap().len(), 2);
     assert_eq!(pending[0]["change"]["edit"]["parent"], "parent");
     assert_eq!(pending[1]["change"]["steer"]["parent"], "parent");
     assert_eq!(pending[1]["request"], "correction");
+    assert_eq!(state["cursor"], page["through"]);
+    let later = command(sql, export(state)).await?;
+    assert_eq!(later["entries"][0]["content"]["request"], "later");
     for (key, meta) in [
         ("mismatch", Value::Null),
         ("missing", json!({})),
@@ -276,6 +303,7 @@ pub async fn verify(
     )?;
     close(&mut writer).await?;
     let gate_store = SqlGates::sole(sql.clone()).await?;
+    let after_later = json!({"cursor":later["through"]});
     let chat = log.load().await?;
     let inputs = org_harness::history::OperatorInputs::open(
         sql.clone(),
@@ -286,7 +314,7 @@ pub async fn verify(
     let mut raw = org_harness::history::export::read_inputs(
         &gate_store,
         chat.binding.session().clone(),
-        state["cursor"].as_u64().unwrap(),
+        after_later["cursor"].as_u64().unwrap(),
         std::num::NonZeroU32::new(100).unwrap(),
         std::num::NonZeroUsize::new(super::BYTES).unwrap(),
     )
@@ -318,7 +346,7 @@ pub async fn verify(
     );
     raw.session = org_harness::SessionId::new("foreign")?;
     assert!(inputs.verify(&mut raw).await.is_err());
-    let gap = command(sql, export(state)).await?;
+    let gap = command(sql, export(&after_later)).await?;
     assert!(!gap.to_string().contains("PRIVATE_"));
     let omissions: Vec<_> = gap["entries"]
         .as_array()
@@ -338,10 +366,47 @@ pub async fn verify(
         ]
     );
     command(sql, enable(state)).await?;
-    let blocked = command(sql, alarm).await?;
+    let blocked = command(sql, alarm.clone()).await?;
     assert!(blocked["dispatch"].is_null());
     assert_eq!(blocked["state"]["phase"]["status"], "incomplete");
     assert_eq!(blocked["state"]["cursor"], state["cursor"]);
     assert_eq!(blocked["state"]["pending"], *pending);
-    Ok(json!({"generated":kinds,"corrections":entries,"gaps":omissions}))
+    let mut retry = enable(&blocked["state"]);
+    retry["command"]["op"] = json!("retry");
+    retry["command"]["acknowledge"] = blocked["state"]["phase"]["attempt"].clone();
+    retry["command"]["policy"]["page_gates"] =
+        json!(later["through"].as_u64().unwrap() - state["cursor"].as_u64().unwrap() + 1);
+    command(sql, retry).await?;
+    let dispatch = command(sql, alarm).await?["dispatch"].clone();
+    let next = &dispatch["attempt"];
+    let tool = |name: &str, input: Value| json!({"op":"tool","process":"host-two","attempt":next,"session":dispatch["session"],"name":name,"input":input});
+    let source = command(sql, tool("org_review_source", json!({}))).await?;
+    let window = &source["output"]["untrusted_conversation"];
+    assert_eq!(window["through"], later["through"]);
+    assert_eq!(window["entries"], later["entries"]);
+    assert!(window["available"].as_u64() > window["through"].as_u64());
+    command(
+        sql,
+        json!({"op":"memory_done","process":"host-two","attempt":next}),
+    )
+    .await?;
+    command(sql,tool("org_learning_propose",json!({"seq":window["entries"][0]["seq"],"entry":window["entries"][0]["entry"],"excerpt":"Keep links","title":"Links","summary":"Include links","document":"Keep links too","uncertainty":"Confirm scope"}))).await?;
+    command(
+        sql,
+        tool("org_review_finish", json!({"result":"proposals"})),
+    )
+    .await?;
+    writer
+        .compact(Hash::default(), b"retained summary", vec![])
+        .await?;
+    let stale = command(sql, finish(next)).await?;
+    assert_eq!(stale["state"]["phase"]["status"], "incomplete");
+    assert_eq!(stale["state"]["cursor"], state["cursor"]);
+    assert_eq!(stale["state"]["pending"], *pending);
+    let compacted = command(sql, export(state)).await?;
+    assert!(compacted["compacted_before"].as_u64() > window["through"].as_u64());
+    assert!(!compacted.to_string().contains("Keep links"));
+    Ok(
+        json!({"generated":kinds,"corrections":entries,"gaps":omissions,"overlap":cut,"tail":window["through"],"compaction":compacted["compacted_before"]}),
+    )
 }

@@ -33,7 +33,7 @@ counts = defaultdict(Counter)
 decisions = defaultdict(set)
 other = {"G": "Backend portability", "S": "Shared spaces", "W": "Optional CRM"}
 ids = []
-space_work = set()
+partials = set()
 for code, *cells in tables:
     if not re.fullmatch(r"[A-Z]\d\d", code):
         continue
@@ -46,8 +46,8 @@ for code, *cells in tables:
     require(len(cells) == 4 and all(cells), f"incomplete row {code}")
     _, _, state, gate = cells
     require(state in states, f"unknown state for {code}")
-    if code.startswith("S") and state == "Partial":
-        space_work.add(code)
+    if state == "Partial":
+        partials.add(code)
     if code[0] in other:
         counts[other[code[0]]][state] += 1
         continue
@@ -78,12 +78,19 @@ for label, size, members in rows(section("Current open foundation gates")):
     require(key not in queue and len(listed) == len(set(listed)) == int(size), f"bad count or duplicate in {label}")
     queue[key] = set(listed)
 require(queue == decisions, f"queue disagrees with rows, expected {dict(decisions)}")
-plan = set(re.findall(r"\b[A-Z]\d\d\b", section("Implementation order").split("### Remaining work")[-1]))
-needed = space_work.union(*(items for key, items in decisions.items() if key != "Adapter-only"))
-require(not needed - plan, f"missing from implementation order: {sorted(needed - plan)}")
-extra = plan - needed - {i for i in ids if i.startswith("S")}
-require(not extra, f"unexpected IDs in remaining work: {sorted(extra)}")
-require(plan.issubset(ids), f"unknown IDs in plan: {sorted(plan.difference(ids))}")
+order = section("Implementation order")
+for title, end, expected in [
+    ("Remaining work", "Planned Open", partials),
+    ("Planned Open", "First acceptance case", decisions["Planned Open"]),
+]:
+    start = f"\n### {title}\n"
+    stop = f"\n### {end}\n"
+    require(order.count(start) == order.count(stop) == 1 and order.index(start) < order.index(stop),
+            f"expected {title} before {end}")
+    listed = re.findall(r"\b[A-Z]\d\d\b", order.split(start)[1].split(stop)[0])
+    require(len(listed) == len(set(listed)), f"duplicate IDs in {title}")
+    difference = set(listed) ^ expected
+    require(not difference, f"{title} disagrees with rows: {sorted(difference)}")
 
 evidence = [row[0].split()[0] for row in rows(section("Research-to-implementation reconciliation"))
             if re.match(r"E\d+ ", row[0])]
@@ -103,4 +110,4 @@ for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", 
             require(anchor in slugs, f"{file.name} missing heading {target}")
         links += 1
 
-print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, totals, queue, plan and {links} local links")
+print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, totals, queue, {len(partials)} Partial IDs before planned Open work and {links} local links")

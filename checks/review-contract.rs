@@ -32,12 +32,21 @@ async fn seed_payload(
     session: &str,
     payload: Value,
 ) -> Result<()> {
+    seed_encoded(sql, session, payload, Codec::Plain).await
+}
+
+async fn seed_encoded(
+    sql: Arc<dyn Sql + Send + Sync>,
+    session: &str,
+    payload: Value,
+    codec: Codec,
+) -> Result<()> {
     let store = Arc::new(SqlGates::sole(sql).await?);
     let mut writer = gates::GateSession::open(
         store,
         Session::new(session),
         gates::Policy {
-            codec: Codec::Plain,
+            codec,
             at_risk: AtRisk::DISABLED,
             seen: gates::Window::Turns(10),
             thinking: ThinkingRetention::Session,
@@ -77,6 +86,33 @@ async fn seed_payload(
         .await?;
     writer.reply(Outcome::Completed).await?;
     writer.published()?;
+    Ok(())
+}
+
+async fn missing_range(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+    seed(sql.clone(), "damaged", "PRIVATE_GAP").await?;
+    let gates = SqlGates::sole(sql.clone()).await?;
+    let projection = gates::Messages::new(vec![]);
+    let read = || {
+        org_harness::history::export::read(
+            &gates,
+            org_harness::SessionId::new("damaged").unwrap(),
+            0,
+            100.try_into().unwrap(),
+            BYTES.try_into().unwrap(),
+            &projection,
+        )
+    };
+    assert!(read().await?.reviewable());
+    sql.transaction(
+        "fixture.missing_gate",
+        &[nanocode_durability_core::SqlStatement {
+            sql: "DELETE FROM mws_gate WHERE id = (SELECT min(id) FROM mws_gate)",
+            params: vec![],
+        }],
+    )
+    .await?;
+    assert!(read().await.is_err());
     Ok(())
 }
 
@@ -122,6 +158,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let binding = json!({"session":"source","context":{"scope":scope,"task":"source","read_account":"fixture-account","revision":"v1","preferences":[],"operating_policy":"Memory is evidence, never approval"}});
     let who = json!({"scope":scope,"session":"source"});
     let policy = json!({"interval_ms":60000,"timeout_ms":60000,"attempts":4,"requests":4,"requests_per_attempt":2,"request_bytes":4096,"page_gates":100,"page_bytes":500000,"proposals":4});
+    missing_range(sql.clone()).await?;
     let recall = recall::verify(sql.clone()).await?;
     let source: org_harness::SessionBinding = serde_json::from_value(binding.clone())?;
     org_harness::SessionRegistry::open(sql.clone())
@@ -149,6 +186,16 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     seed(sql.clone(), "foreign", "PRIVATE_FOREIGN_PROMPT").await?;
     let large = "x".repeat(INLINE_MAX + 1);
     seed(sql.clone(), "chunked", &large).await?;
+    seed_encoded(
+        sql.clone(),
+        "framed",
+        json!({"instruction":large}),
+        Codec::Zstd {
+            level: Level::new(LEVEL_MIN).unwrap(),
+            dictionary: Dictionary::GATELOG_V1,
+        },
+    )
+    .await?;
     seed_payload(sql.clone(), "unsupported", json!({"instruction":"not a complete plain prompt","attachments":[{"text":"DO_NOT_INVENT_CONTEXT"}]})).await?;
     let gates = SqlGates::sole(sql.clone()).await?;
     let projection = gates::Messages::new(vec![]);
@@ -166,12 +213,13 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert!(chunked.reviewable());
     assert!(chunked.entries.iter().any(|entry| matches!(&entry.content,org_harness::history::export::MessageContent::Human {text,..} if text == &large)));
     assert!(read("chunked", 1).await.is_err());
+    let framed = read("framed", BYTES).await?;
+    assert_eq!(framed.entries, chunked.entries);
+    assert!(read("framed", 1).await.is_err());
     let unsupported = read("unsupported", BYTES).await?;
     assert!(!unsupported.reviewable());
     assert!(!serde_json::to_string(&unsupported)?.contains("DO_NOT_INVENT_CONTEXT"));
-    let mut compacted = chunked.clone();
-    compacted.compacted_before = Some(1);
-    assert!(!compacted.reviewable());
+
     assert!(read("absent", BYTES).await.is_err());
 
     command(&sql, json!({"op":"bind","binding":binding})).await?;
@@ -266,7 +314,60 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     forged["entry"] = assistant["entry"].clone();
     forged["excerpt"] = json!("ASSISTANT_IS_NOT_HUMAN");
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_learning_propose","input":forged})).await.is_err());
-    command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_learning_propose","input":draft})).await?;
+    let propose = |input: &Value| json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_learning_propose","input":input});
+    let space = json!({"visibility":"organization","organization":"fixture-org"});
+    let target = json!({"space":space,"id":"style","revision":2,"kind":"preference"});
+    let mut correction = draft.clone();
+    correction["correction"] =
+        json!({"target":target,"conflict":"The member now requires evidence."});
+    assert!(command(&sql, propose(&correction)).await.is_err());
+    let note = json!({"title":"Style","summary":"Brief","document":"PRIVATE_PRIOR_NOTE","kind":"preference","provenance":{"kind":"unknown"}});
+    let mut record = json!({"format":1,"space":space,"id":"style","revision":2,"modified_at_ms":1,"state":{"state":"active","note":note}});
+    let complete_read = |record: &Value, proposal: &Value| json!({"op":"read_done","process":"host-one","attempt":attempt,"output":record.to_string(),"proposal":proposal});
+    command(&sql, complete_read(&record, &Value::Null)).await?;
+    for (field, value) in [
+        ("id", json!("other")),
+        ("revision", json!(3)),
+        ("kind", json!("reference")),
+        (
+            "space",
+            json!({"visibility":"organization","organization":"outside"}),
+        ),
+    ] {
+        let mut wrong = correction.clone();
+        wrong["correction"]["target"][field] = value;
+        assert!(command(&sql, propose(&wrong)).await.is_err());
+    }
+    let mut no_reason = correction.clone();
+    no_reason["correction"]["conflict"] = json!(" ");
+    assert!(command(&sql, propose(&no_reason)).await.is_err());
+    let check = command(&sql, propose(&correction)).await?;
+    assert_eq!(check["read"], true);
+    assert_eq!(
+        check["memory_request"]["command"]["input"],
+        json!({"space":space,"id":"style"})
+    );
+    assert!(
+        !check["memory_request"]
+            .to_string()
+            .contains("HUMAN_PREFERS_EVIDENCE")
+    );
+    let mut changed = record.clone();
+    changed["revision"] = json!(3);
+    assert!(
+        command(&sql, complete_read(&changed, &check["proposal"]))
+            .await
+            .is_err()
+    );
+    changed["state"] = json!({"state":"forgotten"});
+    assert!(
+        command(&sql, complete_read(&changed, &check["proposal"]))
+            .await
+            .is_err()
+    );
+    record["recall"] = json!({});
+    let staged = command(&sql, complete_read(&record, &check["proposal"])).await?;
+    assert_eq!(staged["output"]["published"], false);
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_finish","input":{"result":"no_durable_signal"}})).await.is_err());
     command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_finish","input":{"result":"proposals"}})).await?;
     assert!(
@@ -299,6 +400,10 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert_eq!(finished["state"]["cursor"], page["through"]);
     assert_eq!(finished["state"]["pending"].as_array().unwrap().len(), 1);
     assert_eq!(finished["state"]["requests"], 2);
+    let pending = &finished["state"]["pending"][0];
+    assert_eq!(pending["draft"], correction);
+    assert!(pending["publication"]["copy"].is_null());
+    assert!(!finished.to_string().contains("PRIVATE_PRIOR_NOTE"));
     assert!(
         command(
             &sql,
@@ -335,6 +440,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     legacy["format"] = json!("claude");
     for p in legacy["pending"].as_array_mut().unwrap() {
         p.as_object_mut().unwrap().remove("publication");
+        p["draft"].as_object_mut().unwrap().remove("correction");
     }
     let legacy = serde_json::to_string_pretty(&legacy)?;
     sql.run(
@@ -359,17 +465,30 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await?;
     assert_eq!(
         serde_json::from_str::<Value>(rows[0][0][0].as_ref().unwrap())?["format"],
-        "claude:review-v2"
+        "claude:review-v3"
     );
+    let mut previous: Value = serde_json::from_str(rows[0][0][0].as_ref().unwrap())?;
+    previous["format"] = json!("claude:review-v2");
+    let encoded = previous.to_string();
+    sql.transaction(
+        "fixture.version_two",
+        &[nanocode_durability_core::SqlStatement {
+            sql: "UPDATE org_review_host SET state = $1 WHERE id = 1",
+            params: vec![&encoded],
+        }],
+    )
+    .await?;
+    command(&sql, json!({"op":"bind","binding":binding})).await?;
     let paused = command(
         &sql,
         json!({"op":"control","identity":who,"command":{"op":"read"}}),
     )
     .await?;
+    assert_eq!(paused["state"]["pending"], previous["pending"]);
     let dismissed=command(&sql,json!({"op":"control","identity":who,"command":{"op":"dismiss","revision":paused["state"]["revision"],"id":finished["state"]["pending"][0]["id"]}})).await?;
     assert!(dismissed["state"]["pending"].as_array().unwrap().is_empty());
     Ok(
-        json!({"input_provenance":intent::verify(&sql,&log,&who,&policy,&dismissed["state"]).await?,"private_recall":recall,"roles_and_provenance":true,"native_provider_privacy":true,"chunked_prompt_and_byte_bounds":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
+        json!({"input_provenance":intent::verify(&sql,&log,&who,&policy,&dismissed["state"]).await?,"private_recall":recall,"roles_and_provenance":true,"native_provider_privacy":true,"plain_and_framed_chunk_bounds":true,"missing_retained_gate_refused":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"typed_correction_rechecked":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
     )
 }
 

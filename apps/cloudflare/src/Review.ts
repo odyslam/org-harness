@@ -63,12 +63,15 @@ export function create(options: create.Options) {
           loopGuard: async invocation => { await check(); return command('guard', { invocation }) as Contracts.GuardDecision },
           tools: { call: async (name, input, _signal, context) => {
             await check()
-            const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; memory_request?: unknown }
+            const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; memory_request?: unknown; read?: boolean; proposal?: unknown }
             if (result.memory_request) {
               const response = await organization(result.memory_request) as { success: boolean; output: unknown }
               await check()
               if (!response.success) throw new Error('Authorized memory read failed')
-              command('memory_done')
+              if (result.read) {
+                const receipt = command('read_done', { output: response.output, proposal: result.proposal }) as { output?: unknown }
+                if (result.proposal) return receipt.output
+              } else command('memory_done')
               return response.output
             }
             await check()
@@ -78,6 +81,7 @@ export function create(options: create.Options) {
             charge: bytes => command('dispatch', { bytes }) }),
         },
       })
+      await check()
     } catch {
       report = null
       job.abort.abort()

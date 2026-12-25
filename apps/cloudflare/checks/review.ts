@@ -187,6 +187,35 @@ try {
  Assert.equal(shared.state.note.document,copy.document);Assert.doesNotMatch(JSON.stringify(shared),/PRIVATE_REVIEW_PREFERENCE|original-request|private review required|Answer style/)
  Assert.equal((await review({op:'search',audience:'organization',query:'Concise evidence',after:null})).entries[0].revision,3)
  console.log('PASS hosted publication '+provider+': editable copies, correction CAS, durable intent, explicit idempotent retry, lost receipt recovery, scoped readback')
+ const other = '01a29970-b4fd-7569-bbcb-214eb1e7e5bd'
+ await admin({op:'register',scope:owner,binding:binding(other)})
+ await fixture(other,'setup',{binding:binding(other),provider})
+ const append = async (request:string, prompt:string, after:string|null) => {
+   await fixture(other,'script',{steps:after ? [{name:'memory_read',input:{space,id:'review-target'}},null] : [null]})
+   await api(send(request,prompt,after),other)
+   await until(v=>v.conversation.turns.at(-1)?.state.status==='completed',other)
+   return review({op:'export',after:0,gates:policy.page_gates},other)
+ }
+ const before = await append('original','PRIVATE_WINDOW_ORIGINAL',null)
+ const after = await append('revision','PRIVATE_WINDOW_CORRECTION','original')
+ const bounded = {...policy,page_gates:before.through+1}
+ const overlap = await review({op:'export',after:0,gates:bounded.page_gates},other)
+ Assert.equal(overlap.through,bounded.page_gates)
+ Assert.equal(overlap.ends_at_turn_boundary,false)
+ const correction = {target:{space,id:target.id,revision:3,kind:copy.kind},conflict:'PRIVATE_WINDOW_CONFLICT: update the existing answer style'}
+ const propose = async (request:string) => {
+   const entry = after.entries.find((e:any)=>e.content.request===request)
+   const draft = {...proposal.input,seq:entry.seq,entry:entry.entry,excerpt:entry.content.text,correction:request==='revision' ? correction : null}
+   const memory = draft.correction ? {name:'memory_read',input:{space,id:target.id}} : noSignal[1]
+   await reviewFixture(other,'script',{steps:[noSignal[0],memory,{...proposal,input:draft},{name:'org_review_finish',input:{result:'proposals'}},null]})
+ }
+ await propose('original')
+ await review({op:'enable',revision:0,policy:bounded},other)
+ const prefix = await reviewed(v=>v.cursor===before.through,other)
+ Assert.deepEqual(prefix.pending.map((p:any)=>p.request),['original'])
+ const prefixRequests = await reviewFixture(other,'requests')
+ Assert.match(JSON.stringify(prefixRequests),/PRIVATE_WINDOW_ORIGINAL/)
+ Assert.doesNotMatch(JSON.stringify(prefixRequests),/PRIVATE_WINDOW_CORRECTION|PRIVATE_REVIEW_PREFERENCE/)
  await fixture(id,'script',{steps:[null],slow:true});await api(send('second','A second private preference','first'))
  await until(v=>v.conversation.turns.at(-1)?.state.status==='running'&&v.conversation.turns.at(-1)?.state.partial==='ok')
  const beforeWait=await review({op:'read'})
@@ -204,6 +233,27 @@ try {
  await reviewFixture(id,'alarm')
  const interrupted=await reviewed(v=>v.phase.status==='incomplete')
  Assert.equal(interrupted.cursor,page.through);Assert.equal(interrupted.requests,6)
+ Assert.deepEqual(await review({op:'read'},other),prefix)
+ await review({op:'enable',revision:0,policy},other,'fixture-owner',409)
+ await propose('revision')
+ await review({op:'enable',revision:prefix.revision,policy},other)
+ const resumed = await reviewed(v=>v.cursor===after.through,other)
+ Assert.deepEqual(resumed.pending.map((p:any)=>[p.source_session,p.request]),[[other,'original'],[other,'revision']])
+ Assert.deepEqual(resumed.pending[1].draft.correction,correction)
+ Assert.equal(resumed.pending[1].publication.copy,null)
+ await review({op:'approve',revision:resumed.revision,id:resumed.pending[1].id},other,'fixture-owner',409)
+ Assert.deepEqual(await review({op:'inspect',audience:'organization',id:target.id},peer,'fixture-engineer'),shared)
+ const tailRequests = (await reviewFixture(other,'requests')).slice(prefixRequests.length)
+ Assert.match(JSON.stringify(tailRequests),/PRIVATE_WINDOW_CORRECTION/)
+ Assert.match(JSON.stringify(tailRequests),/Use concise evidence in answers/)
+ Assert.doesNotMatch(JSON.stringify(tailRequests),/PRIVATE_WINDOW_ORIGINAL|PRIVATE_REVIEW_PREFERENCE/)
+ await review({op:'enable',revision:resumed.revision,policy},other)
+ const idle = await reviewed(v=>v.phase.waiting==='no_new_human_messages',other)
+ Assert.deepEqual(idle.pending,resumed.pending)
+ Assert.equal(idle.requests,resumed.requests)
+ Assert.equal(idle.cursor,resumed.cursor)
+ Assert.deepEqual(await review({op:'read'}),interrupted)
+ console.log('PASS independent private windows '+provider+': overlap, restart, stale revision, correction and idle replay')
  await reviewFixture(id,'alarm');Assert.equal((await reviewFixture(id,'requests')).length,6)
  await review({op:'enable',revision:interrupted.revision,policy},id,'fixture-owner',409)
  await review({op:'retry',revision:interrupted.revision,acknowledge:'wrong',policy},id,'fixture-owner',409)
@@ -237,10 +287,40 @@ try {
  const p=await review({op:'read'},peer,'fixture-engineer')
  await reviewFixture(peer,'script',{steps:noSignal,revoke:{scope:owner,revision:1,principal:'engineer'}})
  await review({op:'enable',revision:p.revision,policy},peer,'fixture-engineer')
- await new Promise(r=>setTimeout(r,1000))
+ const settleDeadline = Date.now()+30000
+
+ const files=await Fs.readdir(Path.join(dir,'storage'),{recursive:true})
+ let checkedRevocation = false
+ for (const file of files.filter(p=>p.endsWith('.sqlite'))) {
+   const db = new DatabaseSync(Path.join(dir,'storage',file),{readOnly:true})
+   try {
+     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {name:string}[]
+     if (tables.some(t=>t.name==='org_cloud_host')) {
+       Assert.ok(!tables.some(t=>t.name==='org_review_host'))
+       for (const table of tables.filter(t=>t.name.startsWith('org_')))
+         Assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM '+table.name).all()),/PRIVATE_WINDOW_|PRIVATE_REVIEW_PREFERENCE|PEER_REVIEW_PRIVATE|Answer style/)
+     }
+     if (tables.some(t=>t.name==='org_review_host')) {
+       const query = db.prepare('SELECT state FROM org_review_host')
+       const saved = () => JSON.parse((query.get() as {state:string}).state)
+       let state = saved()
+       if (state.binding.session===peer) {
+         for (;;) {
+           Assert.equal(state.cursor,0)
+           Assert.deepEqual(state.pending,[])
+           if (state.phase.status==='incomplete') break
+           if (Date.now()>=settleDeadline) throw new Error('Revoked attempt failed to settle: '+state.phase.status)
+           await new Promise(r=>setTimeout(r,20))
+           state = saved()
+         }
+         checkedRevocation = true
+       }
+     }
+   } finally { db.close() }
+ }
+ Assert.ok(checkedRevocation)
  await review({op:'export',after:0,gates:1000},peer,'fixture-engineer',409)
  Assert.equal((await reviewFixture(peer,'requests')).length,1)
- const files=await Fs.readdir(Path.join(dir,'storage'),{recursive:true})
- for(const file of files.filter(p=>p.endsWith('.sqlite'))){ const db=new DatabaseSync(Path.join(dir,'storage',file),{readOnly:true});try{const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {name:string}[];if(tables.some(t=>t.name==='org_cloud_host')){Assert.ok(!tables.some(t=>t.name==='org_review_host'));for(const table of tables.filter(t=>t.name.startsWith('org_'))) Assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM '+table.name).all()),/PRIVATE_REVIEW_PREFERENCE|PEER_REVIEW_PRIVATE|Answer style/);}}finally{db.close()} }
+
  console.log('PASS hosted review '+provider+': real alarms, role-aware export, private proposals, duplicate/no replay, SIGKILL recovery, paid budget, revocation; '+dir)
 } finally { await running.stop() }

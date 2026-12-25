@@ -921,6 +921,7 @@ fn history_checkpoint_and_captures_are_atomic_deduplicated_and_private() -> Resu
     assert_eq!(desk.sources.len(), 2);
     assert_eq!(desk.history[&session].through_seq, 4);
     assert_eq!(desk.history[&session].available_through_seq, 8);
+    assert!(desk.reviews.is_empty());
     assert!(matches!(
         desk.sources["turn-later"].origin,
         Some(SourceOrigin::HistoricalUserTurn {
