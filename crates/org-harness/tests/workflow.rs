@@ -255,3 +255,55 @@ fn binding_guidance_keeps_discovery_scoped_without_changing_the_record() -> Resu
     assert_eq!(original, serde_json::to_value(binding)?);
     Ok(())
 }
+
+#[test]
+fn stable_workflow_precedes_scoped_data_and_fresh_observation_time() -> Result {
+    let first = binding()?;
+    let mut changed = serde_json::to_value(&first)?;
+    changed["context"]["task"] = "replacement".into();
+    changed["context"]["preferences"] = json!(["PRIVATE_STYLE"]);
+    let second: SessionBinding = serde_json::from_value(changed)?;
+    let names = ["memory_read", "memory_search", "org_context"];
+    let render = |binding: &SessionBinding| -> Result<String> {
+        Ok(org_harness::prompt::HarnessPolicy::new(binding)?
+            .tools(&names)
+            .project_instructions())
+    };
+    let left = render(&first)?;
+    let right = render(&second)?;
+    let (prefix, data) = left.rsplit_once('\n').unwrap();
+    assert!(prefix.contains("Installed organizational workflow"));
+    assert_eq!(prefix, right.rsplit_once('\n').unwrap().0);
+    assert!(!left.contains("PRIVATE_STYLE"));
+    assert!(right.contains("PRIVATE_STYLE"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(data)?["task"],
+        "current-task"
+    );
+    assert_ne!(first.context_digest()?, second.context_digest()?);
+    let at = |ms| -> Result<String> {
+        Ok(TurnContext::new(
+            &first,
+            ms,
+            1,
+            WorkspaceContext::LocalImports {
+                revision: 1,
+                source_count: 0,
+                learning_enabled: true,
+                attention_enabled: false,
+            },
+            vec![],
+        )?
+        .with_account_actions(&first, vec![action(&first, "private-draft")?])?
+        .render(NonZeroUsize::MAX)?)
+    };
+    let earlier = at(12)?;
+    let later = at(34)?;
+    assert_eq!(
+        earlier.strip_suffix("12}").unwrap(),
+        later.strip_suffix("34}").unwrap()
+    );
+    assert!(later.contains("private-draft"));
+    assert!(!later.contains("DRAFT_BODY_REQUIRES_EXPLICIT_READ"));
+    Ok(())
+}

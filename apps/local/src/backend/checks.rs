@@ -225,6 +225,36 @@ fn enabled_native_desks_refresh_memory_and_resume_without_switching_backends() -
                             .contains(&format!("current-memory-{round}"))
                     }));
                 }
+                if kind == "codex" {
+                    let requests = script.observed.read(|requests| {
+                        requests
+                            .iter()
+                            .map(|r| serde_json::from_str::<Value>(r).unwrap())
+                            .collect::<Vec<_>>()
+                    });
+                    let key = requests[0]["prompt_cache_key"].as_str().unwrap();
+                    assert!(!key.is_empty());
+                    assert_eq!(requests.len(), 4);
+                    assert!(
+                        requests
+                            .iter()
+                            .all(|r| r["prompt_cache_key"] == key && r["store"] == false)
+                    );
+                    let instructions = |r: &Value| {
+                        r["input"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find_map(|item| {
+                                item["content"][0]["text"]
+                                    .as_str()
+                                    .filter(|text| text.contains("## Bound context"))
+                                    .map(str::to_owned)
+                            })
+                            .unwrap()
+                    };
+                    assert_eq!(instructions(&requests[0]), instructions(&requests[2]));
+                }
                 let other = ModelSelection::new(
                     nanocode::BackendId::new(if kind == "codex" { "pi" } else { "codex" }),
                     "gpt-6.2-astra",

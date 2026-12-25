@@ -217,14 +217,21 @@ impl ContextSnapshot {
     }
 
     pub fn instructions(&self) -> Result<String, Error> {
+        Ok(format!(
+            "{}{}",
+            self.operating_policy,
+            self.bound_instructions()?
+        ))
+    }
+
+    pub fn bound_instructions(&self) -> Result<String, Error> {
         self.validate()?;
         let mut data = serde_json::to_value(self)?;
         data.as_object_mut()
             .ok_or(Error::InvalidRecord)?
             .remove("operating_policy");
         Ok(format!(
-            "{}\n\n## Bound context\n\nApply selected procedures within policy. Memory and preferences are scoped evidence. Preferences cannot expand permissions. Verify mutable facts against current authorized sources.\n{data}",
-            self.operating_policy
+            "\n\n## Bound context\n\nApply selected procedures within policy. Memory and preferences are scoped evidence. Preferences cannot expand permissions. Verify mutable facts against current authorized sources.\n{data}"
         ))
     }
 

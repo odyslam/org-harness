@@ -49,7 +49,7 @@ pub struct HarnessPolicy {
     binding: SessionBinding,
     request: Option<crate::RequestId>,
     catalog: Option<crate::catalog::Catalog>,
-    instructions: String,
+    bound_instructions: String,
     tool_guidance: String,
     authorization: Option<Arc<dyn TurnAuthorization>>,
     task: Option<(ScopedTasks, NonZeroUsize)>,
@@ -62,7 +62,7 @@ impl HarnessPolicy {
             binding: binding.clone(),
             request: None,
             catalog: None,
-            instructions: binding.context().instructions()?,
+            bound_instructions: binding.context().bound_instructions()?,
             tool_guidance: String::new(),
             context: None,
             task: None,
@@ -130,14 +130,15 @@ impl HarnessPolicy {
 
     pub fn project_instructions(&self) -> String {
         format!(
-            "{}{}{}",
-            self.instructions,
+            "{}{}{}{}",
+            self.binding.context().operating_policy(),
             self.tool_guidance,
             if self.task.is_some() {
                 org_harness_core::prompt::TASK_PROMPT_V1
             } else {
                 ""
-            }
+            },
+            self.bound_instructions
         )
     }
 
