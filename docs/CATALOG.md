@@ -137,7 +137,11 @@ records and selects one through the reviewed workspace flow. Its verifier
 checks the first provider request for the selected body and account identity,
 and for absence of the unrelated body. The synthetic recall cases store a
 reference note instead. A missing catalog and an empty memory search are
-different results. Keep both visible when diagnosing repeated discovery calls.
+different results. The Rust policy checks the immutable catalog pin when
+selecting guidance. Without a pin it advises skipping unavailable lookups.
+With a pin it directs the model to reuse selected bodies and account metadata.
+The model can still request missing records or check fresh evidence. A
+selected procedure never bypasses installation, drift or approval checks.
 
 ## Verification
 

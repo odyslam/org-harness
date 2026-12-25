@@ -245,6 +245,16 @@ a score. The checks require exact synthetic outputs in several places.
 Retain every row, including verifier errors. A fresh run is a separate
 matrix. Never merge successful rows across runs.
 
+The observation for an interrupted turn also records the partial text visible
+before the host restart. Compare this with the persisted prefix, duplicate
+request sequence and continuation status. The frozen grader still expects its
+literal scripted fragment. For a draft, inspect the canonical destination,
+review state and body separately. For a task, the model records work and
+the fixture drives attachment, start, durable question and answer. Keep these
+distinctions when reviewing failures. The independent
+[quality v1 proposal](https://github.com/odyslam/org-harness/pull/21)
+reads the same observations offline. Its phrase checks are diagnostic only.
+
 ## Engineering and evidence contract
 
 Keep core contracts, backend-generic runtime orchestration, provider wire/driver

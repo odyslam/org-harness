@@ -13,13 +13,30 @@ tools, identities and blocking decisions stay in place. Only the isolated test
 adapter supports this control. Production sessions always use the required
 guards. The comparison cannot attribute a difference to a single hook.
 
-[Workflow guidance](../crates/core/harness/src/prompt/workflow.rs) selects
-sections by installed tool name. An installed catalog tool can appear
-without a configured catalog. A reference note can also appear in the
-current index before a search. When a turn exhausts its budget, compare
-the first request with later tool outputs and check whether the model
-repeated discovery or lacked evidence. Keep permission checks independent
-of any change to discovery guidance.
+## Choosing the next operation
+
+[Workflow guidance](../crates/core/harness/src/prompt/workflow.rs) uses the
+registered names and the binding's catalog pin. It keeps review actions and
+task recording discoverable while directing the model to resolve specific
+gaps, deliver the result and verify any claimed change. The SDK tool manifest
+and call authorization remain independent of this advice.
+
+| Evidence already supplied | Next operation |
+| --- | --- |
+| Selected procedure and account identity | Use them directly. Discover other revisions or capabilities only when needed. Check the actual schema and current health before use. |
+| Catalog tools without a catalog pin | Skip catalog discovery. This gives no evidence about a live account. |
+| Relevant memory index entry | Read its body by ID and exact space. Search further pages for missing evidence or complete coverage. |
+| Complete empty memory page or zero local imports | Skip redundant searches of those sources at that snapshot. Absent fields and unlisted audiences establish no coverage. |
+| Changed, forgotten or missing pinned memory | Reread changed pins. Never rely on or recreate a forgotten or missing pin from old text. |
+| Reviewable change | Check current canonical state, preserve identity, verify the result and report what still needs approval. |
+
+The bound text renders operating policy once. The supplemental JSON projection
+omits its duplicate while the stored binding and digest retain it. The turn
+hook preserves all structured fields, including cursors and empty arrays.
+It adds prose about drift, account actions, shared spaces and pin review only
+when applicable. It never injects note bodies from the discovery index. Byte
+limits still apply to the complete rendered value. The host neither infers a
+task class from user wording nor forces a tool sequence or extra model call.
 
 ## Lifetimes
 
@@ -27,7 +44,7 @@ of any change to discovery guidance.
 | --- | --- | --- |
 | Native backend | SDK revision and native session rules | Authentic upstream instructions and actual tool-mode guidance |
 | Bound application context | Session binding | Department operating policy, explicit preferences, selected procedures and explicitly selected memory snapshots |
-| Installed workflow | Host composition | Organizational tool guidance selected from the actual registered tool names |
+| Installed workflow | Host composition | Guidance selected from registered tool names and the bound catalog pin |
 | Organizational turn context | Admitted user turn | Host observation time, exact binding, membership revision, workspace status, current memory-index pages, selected-memory revision review and optional bound-account action metadata |
 | Tool observations | Individual authorized call | Current source/note bodies, revisions, provenance and canonical action state |
 
@@ -85,8 +102,9 @@ scheduler or automatic continuation.
 
 For direct builder composition, `HarnessPolicy::tools(&names)` and the compatible
 `ClaudePrompt::tools(&names)` select the same
-guidance through `org_harness::prompt::tool_guidance`. Calling it again replaces
-the selected guidance instead of accumulating stale sections. The restricted
+guidance through `ContextSnapshot::tool_guidance`. The standalone
+`org_harness::prompt::tool_guidance` helper describes installed tools without
+a binding. Calling the builder again replaces earlier guidance. The restricted
 composer supplies its actual manifest automatically. Application workflow text
 stays separate from the SDK's authentic upstream prompt and tool schemas.
 

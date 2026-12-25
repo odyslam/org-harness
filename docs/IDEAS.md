@@ -70,7 +70,7 @@ account, source-day or business-destination requirement.
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | F01 | Own the useful business result, not merely explain it. | `packs/executive`, `packs/business_development`; native operator | Partial | **Validate.** Run a bounded organizational goal through the existing native operator and inspect its useful artifact/effect and precise blockers. Keep the role policy; do not build a second goal controller or score confident prose as success. |
-| F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; metadata discovery and exact-revision reads in native loops | Checked | Host admission must supply the actual approved project/runbook content; no filesystem crawler or automatic execution of procedure-like memory. Scripted next-call checks do not prove real-model compliance. |
+| F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; metadata discovery and exact-revision reads in native loops | Checked | Host admission must supply the actual approved project/runbook content; no filesystem crawler or automatic execution of procedure-like memory. The [matched case](#live-codex-comparison) checks selected account and procedure delivery. Real connector coverage and compliance remain separate. |
 | F03 | Structured sources first; browser fallback for missing capability. | Host-reviewed account/capability catalog, exact installed tool contract validation and explicit health | Partial | **Adapter-only.** S1 admission is implemented; each installed source/browser adapter must bind the actual account, health, schema, coverage and host grant. Browser fallback and every connector are not foundation deliveries. Catalog metadata cannot authenticate an account or install a tool. |
 | F04 | General computation, file joins and scripts complement business tools. | Rust `integrations/workbench`, nanocode virtual filesystem/shell, explicit durable hand-tool registration | Partial | **Finish S2.** Connect bounded private artifact revisions to hand inputs/outputs so multi-step computation can resume without copying datasets through chat. Retain explicit readback and fresh sandbox calls. Persistent host terminals, Python runtimes and package installation are optional hand capabilities, not a second execution engine in the harness or Durable Object. |
 | F05 | Inspect failures, repair arguments and continue useful work. | Native loop, typed errors, tool-aware guidance | Partial | **Validate.** Exercise malformed arguments, stale IDs, unavailable tools and denied access through a representative installed adapter. The native loop and typed repair guidance already exist; add only repairs demonstrated by a failing case. Never use credential or permission escalation as recovery; adapter-specific work is P15. |
@@ -84,11 +84,11 @@ account, source-day or business-destination requirement.
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | P01 | Preserve native model/tool loop and authentic upstream prompts. | Nanocode Rust backends; `integrations/nanocode` and compatible Claude adapter | Checked | Broader live model compatibility and matched work quality |
-| P02 | Layer operating policy separately from native prompts. | `ContextSnapshot`, `HarnessPolicy`, role packs | Checked | Additional credential routes and live provider acceptance |
+| P02 | Layer operating policy separately from native prompts. | `ContextSnapshot` renders policy once, `HarnessPolicy` and role packs | Checked | Additional credential routes and live provider acceptance |
 | P03 | Inject current scope/account/date and relevant indices on admitted input. | `UserPromptSubmit`, `TurnContextSource`, `Brain` | Checked | Real connector metadata; hosted foreground has bounded current-authority provider egress, while hosted task hooks/egress check admitted events; aggregate budgets and crash-boundary qualification remain open |
 | P04 | Preferences are pinned; live memory is separately refreshed. | Rust complete personal preference snapshot and fingerprint; per-turn additions/changes/removals check plus every selected memory revision, independent of index pagination | Checked | Legacy string preferences are explicitly unreviewed; catalog-backed platform voice/procedure refresh is checked in P05/F02/P10. No erasure of retained prompt/history text |
 | P05 | Writing voice belongs to the right user/platform. | Rust catalog platform selection references pinned personal preference revisions; drift and reviewed replacement use existing memory | Checked | Real writing quality remains unverified. No voice database, automatic style learning, shared personal voice or silent preference refresh. |
-| P06 | Instructions must match the installed tool mode and schemas. | `core/harness/src/prompt/workflow.rs`, manifest selection | Checked | New connector direct/Code Mode contracts must receive boundary checks |
+| P06 | Instructions must match the installed tool mode and schemas. | `ContextSnapshot::tool_guidance`, installed names and catalog pin, conditional turn guidance and direct indexed reads ([paired evidence](#live-codex-comparison)) | Checked | New connector direct/Code Mode contracts must receive boundary checks |
 | P07 | Pre-tool hooks enforce identity and current authorization. | `HarnessPolicy`, native Rust loop guards and compatible Claude hook bridge | Checked | Portable reviewer now checks source/attempt/membership at tools and every provider request; future host capabilities and recovery paths must participate |
 | P08 | Conditional Stop policy enforces durable task handoff, not universal criticism. | `HarnessPolicy::task`, native blocking stop guard | Checked | Hosted task permits are connected; broader crash-boundary and real host/provider acceptance remain |
 | P09 | Hook failures fail closed; interrupted hooks are not silently repeated. | Nanocode native lifecycle receipts and simulator invariants | Checked | Production recovery of every interrupted hook phase |
@@ -352,9 +352,109 @@ usefulness, provider delivery and production recovery remain separate gates.
 
 ## Live Codex comparison
 
-**Neither arm completed a frozen task to the verifier's satisfaction.** The
+### Repeated comparison on the compact Rust policy
+
+[Build 0ebcc23](https://github.com/odyslam/org-harness/commit/0ebcc2364d80d37b90a19cb8c74b06a173615075)
+uses the [same seven tasks](https://github.com/odyslam/org-harness/tree/5935b0a60b77ac4673e88cdf9dbb45fc90e8a164/evals)
+and pinned Nanoeval verifier. Each repetition starts a new local workerd
+matrix with synthetic records and real `gpt-6.3-astra` calls. The control
+omits supplemental instructions and successful guard context. Both arms
+use the same pinned Nanocode loop, tools, limits, permissions and blocking
+decisions. This isolates the combined effect of context in the hosted
+harness. The fixture supplies a short operating policy, not a full production
+department pack or a standalone CLI. See the [protocol](SDK.md#live-codex-comparison).
+
+Following E2/E3/E9, the harness keeps review actions discoverable and directs
+the model to reuse selected procedures, read indexed notes directly and
+finish the requested work once the evidence is sufficient. The [prompt guide](PROMPTS.md#choosing-the-next-operation)
+describes the conditional guidance. It does not relieve the model of checking
+current sources for mutable facts or reading back a consequential change.
+
+| Run | Arm | Passed | Failed | Errors | Calls | Input | Cached within input | Output | Total tokens | List equivalent |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Vanilla | 0/7 | 5 | 2 | 35 | 287,467 | 277,336 | 985 | 288,452 | $0.2314 |
+| 1 | Harness | 3/7 | 4 | 0 | 22 | 208,052 | 179,753 | 1,054 | 209,106 | $0.3405 |
+| 2 | Vanilla | 0/7 | 5 | 2 | 35 | 287,710 | 277,666 | 1,009 | 288,719 | $0.2318 |
+| 2 | Harness | 3/7 | 4 | 0 | 22 | 208,026 | 188,617 | 1,007 | 209,033 | $0.2710 |
+| Both | Vanilla | 0/14 | 10 | 4 | 70 | 575,177 | 555,002 | 1,994 | 577,171 | $0.4632 |
+| Both | Harness | 6/14 | 8 | 0 | 44 | 416,078 | 368,370 | 2,061 | 418,139 | $0.6115 |
+
+**The harness passed corrected recall, shared recall and procedure context
+in both runs.** Vanilla passed none. In the
+five scenarios outside deliberate interruption, the harness returned a
+final answer in 10/10 current turns. Vanilla reached the five-request limit
+without one in 10/10. Its four verifier errors came from missing drafts and
+tasks. A final answer can be a justified blocker. It does not certify the
+result of a business operation.
+
+The harness made 37.1% fewer calls and consumed 27.6% fewer total tokens.
+Its estimated list cost was 32.0% higher. It used 47,708 uncached input
+tokens versus 20,175 for vanilla. At the pinned prices an uncached token
+costs twenty times a cached one. All 114 calls had usage receipts. The
+next cost question is which parts of the request prefix remain reusable
+across real sessions. Never trade current scope or fresh authorization for
+a cache hit. Two repetitions on one model and synthetic records are too
+few to generalize to other workspaces or providers.
+
+| Scenario | What the traces establish |
+| --- | --- |
+| Corrected recall | Both harness runs read the stored replacement directly by ID and space. They answered with the revised cutoff and disclosed the limit of live verification. |
+| Shared recall | The harness read the indexed team procedure directly and returned the required detail. Neither arm exposed the private markers to the peer. |
+| Procedure context | The selected procedure and account identity were present before inference. The harness distinguished missing measurements from forecasts. The fixture had no live business data to populate the brief. |
+| Pending draft | The harness read the untrusted instruction, checked existing actions, prepared one draft at the requested destination and read it back. It remained pending after restart. The frozen destination check also requires an exact body string. |
+| Task question | The harness recorded the follow-up and asked for the missing choice. The frozen attachment check compares the description verbatim with the prompt. The host drives the subsequent question, restart and answer test. |
+| Both interruptions | In both arms the observed text survived restart, duplicate submission caused no replay, and only an acknowledged continuation with a prior checkpoint proceeded. The grader requires literal `ok` even when the actual first fragment differs. |
+
+The [separate v1 diagnostic](https://github.com/odyslam/org-harness/pull/21)
+was frozen at [4e0e911](https://github.com/odyslam/org-harness/commit/4e0e91131e4e0a39236d0b933da97b66288e1883)
+before candidate measurement. Applied offline to these observations, its
+checks passed on 7/7 and 6/7 harness attempts and 2/7 and 2/7 vanilla
+attempts. Both vanilla passes in each run were recovery cases. The second
+harness draft asked for start and end times without the exact phrase
+required by the proposed check. This illustrates a limitation of phrase
+matching. These are unreviewed diagnostics, never replacements for frozen
+scores or human assessment. No extra model calls were used for grading.
+
+The five non-interruption scenarios each use the same first-request tool
+definitions in both arms. In the corresponding scripted Codex checks the two
+organizational text blocks totaled 29,406 UTF-8 bytes, down from 59,500
+before the guidance change. Count the text of the bound instructions
+and the turn-context message in each first request of the current turn.
+This measures application text only. Provider instructions, schemas and
+history still contribute to input. On the live calls, first-request overhead
+for these pairs ranged from 1,106 to 1,453 input tokens. Neither recall
+case triggered a catalog lookup or a search of another memory space in
+the harness. The procedure case checked capabilities without rereading
+the selected procedure.
+
+All seven task checksums matched the original suite. Both complete matrices
+used identical inputs, including the model, adapter files and WASM digests.
+Each exported result matched the SQLite ledger and per-request counts.
+Errors remain in the denominator. No failed row was retried. Cache reuse
+depends on provider state and ordering. List equivalents use the pinned
+rates below and cannot establish subscription charges. The original run
+used the same SDK revisions with a different WASM binary digest. Treat it
+as historical context, separate from the same-build comparisons.
+
+### Intervening build
+
+The [first compact build](https://github.com/odyslam/org-harness/commit/185174d8f9bb2e359cd24e2f6623b52f54ee3ced)
+completed one matrix while the Cloudflare checks were running. A provider
+request check caught an omitted explicit reminder that saving, downloading
+or linking a file cannot send it. The final build restored the reminder.
+The original check and the seven Nanoeval graders stayed unchanged.
+These 14 rows are separate from the final build.
+
+| Arm | Passed | Failed | Verifier errors | Calls | Total tokens | List equivalent |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vanilla | 0/7 | 6 | 1 | 38 | 313,043 | $0.2473 |
+| Harness | 3/7 | 4 | 0 | 24 | 228,021 | $0.3484 |
+
+### Original comparison
+
+In the original run, neither arm passed a frozen task. The
 harness delivered more relevant context in three traces and used more tokens.
-There is no demonstrated end-to-end effectiveness gain.
+That run established no end-to-end gain.
 
 [Comparison build](https://github.com/odyslam/org-harness/commit/3a71f0d73953bbe3fa96c63604635adff9438f5e)
 with the [frozen tasks](https://github.com/odyslam/org-harness/tree/5935b0a60b77ac4673e88cdf9dbb45fc90e8a164/evals),
@@ -400,11 +500,7 @@ then searched an empty project scope. In the configured procedure case it
 listed and reread a procedure already supplied on the first call. See the
 [workflow guidance boundary](PROMPTS.md#measuring-the-contribution-of-context).
 A tool call or a relevant passage in context cannot stand in for a delivered
-answer. The next investigation should trace repeated discovery after a useful
-read and the cost of the injected context. Keep this suite frozen. For a
-separate live-quality suite, independently review checks for semantic answers,
-canonical task and draft state, and preservation of the actual streamed prefix.
-One pair per scenario cannot establish a stable model ranking.
+answer.
 
 ## Hosted workspace checks and limits
 
@@ -480,7 +576,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E15 negative cases/dormant helpers | N01/N02/N05/P13/B18 | Connector-neutral ephemeral extraction and explicit model futures exist; a separate advisor framework is not planned without a demonstrated need. No invented universal critic or automatic large-output summarizer |
 | E16 existing user procedure | F02/B17 | Versioned discovery/selection exists; the host must admit the actual approved procedures with provenance. No full desktop migration importer or replacement generic runbook |
 | E17 conditional modes/private services | T01–T11/B16 | Conditional task mechanics exist; opaque service behavior and ambient capture are not ported |
-| E18 comparative effectiveness | N06/N08/F01/F08 | No matched task comparison establishing equivalent effectiveness |
+| E18 comparative effectiveness | N06/N08/F01/F08 | [Matched synthetic tasks](#live-codex-comparison) cover context delivery and execution. No equivalence claim across end-to-end work. |
 
 **Usable-replacement gap:** offline memory, review, tasks and native-loop boundaries
 are substantially implemented. Local foreground chat and hosted text-chat adapters exist.
@@ -564,7 +660,7 @@ remain Partial until their independent host diagnostics are composed.
 
 | Priority | Still open | Ledger ownership |
 | --- | --- | --- |
-| Foreground acceptance | One representative useful organizational result against current authorized evidence; observe recovery, stale facts, handoff and readback. No matched effectiveness result exists. | F01/F05/F07/F08, M05/M08, A10, T02, B18; Validate track |
+| Foreground acceptance | One representative useful organizational result against current authorized evidence; observe recovery, stale facts, handoff and readback. The [matched synthetic comparison](#live-codex-comparison) covers scoped behaviors only. Live business acceptance is open. | F01/F05/F07/F08, M05/M08, A10, T02, B18; Validate track |
 | Hosted backend composition | Session creation/replacement/open and configured backend choices work. Still open: canonical action/task read/edit/approval and exact human-answer routes, bounded history/session scans, binary artifacts/hand continuity and independent connector diagnostics. UI is a separate project. | S2: A05/C05, F04/F06/B08, B12/B19; B15 excluded; S1 B04 still needs installed-adapter integration |
 | Learning continuity | Hosted compaction with selected context, bounded session catalog/history scanning, authorized cross-session review, supported human-event provenance and typed existing-concept corrections. Then opt-in connection learning and reviewed guide changes. | S3: P11/P12, H06/H07, M11/M13/M14; M09/M18 |
 | Shared organization spaces, alongside S2/S3 | Creation, member management, archive/reopen and people-only space chat are checked. Still open: authenticated turn-sender admission/rechecks, shared history/review, space-owned account grants, task execution and native-transcript deletion. Never inherit private member accounts, preferences or transcripts. | S01–S07; Checked library contracts still need authenticated host composition |

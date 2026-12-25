@@ -34,6 +34,10 @@ installed compatibility.
   grader, report or commit. Read the [comparison protocol](docs/SDK.md#live-codex-comparison)
   before changing an adapter. Preserve tasks, graders and the attempted-row
   denominator. Keep raw observations in ignored output. Publish aggregates only.
+  Check the final native and WASM prompts before spending quota. Repeat complete
+  paired matrices on a clean build and verify task checksums and usage against
+  SQLite. Keep proposed graders in separate review and report their results
+  independently of frozen scores.
 - When a capability changes, update the owning guide, README entry point and
   [ledger](docs/IDEAS.md). Distinguish the local desk, hosted Team API, private
   session Worker and optional clients. Prompt packs and evaluation prompts are

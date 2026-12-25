@@ -636,6 +636,10 @@ The [authorized comparison](docs/SDK.md#live-codex-comparison) spends ChatGPT
 subscription quota. It runs all seven frozen tasks in two modes, with identical
 scoped tools. The baseline omits the organizational instruction and context
 layers while keeping permission checks. The model chooses its own tool calls.
+The [Rust guidance](docs/PROMPTS.md#choosing-the-next-operation) uses selected
+procedures directly and points the model to the exact memory entry before
+requesting more discovery. Compare delivered answers, persisted work, provider
+calls and cached input separately.
 An exact scripted expectation can fail even when useful work occurred. Read
 the [ledger](docs/IDEAS.md#live-codex-comparison) alongside the raw score.
 
