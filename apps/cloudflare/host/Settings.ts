@@ -1,4 +1,4 @@
-import type * as Plans from '../../../.deps/nanocode-ts/src/plans/Plans.ts'
+import type { Plans } from 'nanocode-ts/plans'
 import type * as PlanTransport from './PlanTransport.ts'
 
 type SignIn =

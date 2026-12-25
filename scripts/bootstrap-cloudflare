@@ -18,6 +18,6 @@ scripts/patch-sdk .deps/nanocodex
 # The nanocode-ts lockfile patch resolves the patched SDK (see patches/nanocode-ts/README.md).
 scripts/patch-sdk .deps/nanocode-ts nanocode-ts.rev patches/nanocode-ts
 scripts/verify-cloudflare-sdk
-(cd .deps/nanocode-ts && cargo fetch --locked)
+(cd .deps/nanocode-ts && cargo fetch --locked && npm ci --ignore-scripts --no-audit --no-fund)
 cd apps/cloudflare
 npm ci --ignore-scripts --no-audit --no-fund

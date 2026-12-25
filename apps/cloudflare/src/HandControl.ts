@@ -23,7 +23,7 @@ export function create<E, Principal>(options: create.Options<E, Principal>) {
       if (principal === null) return reply(401, { error: 'Host credential expired or revoked' })
       const max = options.requestBytes(env)
       if (!Number.isSafeInteger(max) || max <= 0) return reply(503, { error: 'Invalid host byte policy' })
-      const body = await Body.read(request, max, { tooLarge: 'Command exceeds host byte policy', invalid: 'Invalid command body' })
+      const body = await Body.read(request, { limit: max, tooLarge: 'Command exceeds host byte policy', invalid: 'Invalid command body' })
       if ('error' in body) return reply(body.status, { error: body.error })
       let command: Command
       try { command = JSON.parse(body.text) as Command }

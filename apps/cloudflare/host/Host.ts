@@ -1,4 +1,4 @@
-import * as Sql from '../../../output/cloudflare-sdk/cloudflare/Sql.js'
+import { Sql } from 'nanocode-ts/cloudflare/session'
 import type * as Chat from '../src/Chat.ts'
 import type * as Session from '../src/Session.ts'
 import type { DirectoryObject } from './DirectoryObject.ts'

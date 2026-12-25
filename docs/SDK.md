@@ -7,7 +7,7 @@ live in `apps/cloudflare` and nanocode-ts.
 
 ## Why the current pins use forks
 
-The inspected upstream Rust head is `7092281e4320c916e426441d65d59a5ee81e85cb`
+The inspected upstream Rust head is `4492fcd4aaec705504eebddbd47ddafed2af076f`
 (December 25, 2026 UTC). The pinned SDK contains two generic changes required by
 this application:
 
@@ -24,13 +24,17 @@ Inspected upstream still has no `LoopGuard` or equivalent all-backend contract.
 Its Claude lifecycle error branch blocks UserPromptSubmit and PreCompact, but
 turns Stop/SubagentStop callback failures into diagnostics. A completion callback
 that cannot refuse completion does not preserve the harness's task discipline.
-See [Claude hooks at the inspected revision](https://github.com/nanocodexyz/nanocode/blob/7092281e4320c916e426441d65d59a5ee81e85cb/crates/backends/claude/src/hooks.rs).
+See [Claude hooks at the inspected revision](https://github.com/nanocodexyz/nanocode/blob/4492fcd4aaec705504eebddbd47ddafed2af076f/crates/backends/claude/src/hooks.rs).
 
 The inspected nanocode-ts head is `6c7052afcde6b83c63ca5120838db9a599571964`.
 It also lacks this generic guard in `RuntimeOptions`. The application's wrapper
 fork exposes native lifecycle/pre-tool callbacks, delegates failure handling to
 Rust and marshals native loop guards. It does not own organizational policy.
-Its exact request-identity patch remains part of the behavior contract.
+[Upstream wrapper proposal #347](https://github.com/nanocodexyz/nanocode-ts/pull/347)
+exposes that guard through Cloudflare composition, adds exact-request session
+execution and checks model sends. It depends on the Rust proposal. Both are
+drafts. The application uses the verified pins and carries the matching interfaces
+until a compatible SDK pair is available.
 
 Using those unmodified upstream heads would remove required hooks or move policy
 outside the native loop. Neither is acceptable. The fork is therefore still
@@ -58,6 +62,8 @@ The Rust pin is `915d7b5e30b84740d0bda160a84974463b3d9c05` in
   an opt-in `codex_options.subscription_https` switch. It exposes the existing
   Rust Responses HTTPS and full-history mode to hosts that authorize each
   HTTP dispatch. Default ChatGPT WebSocket behavior stays unchanged.
+  The third patch carries the Cloudflare session, App and plan dispatch changes
+  from [the SDK contribution](https://github.com/nanocodexyz/nanocode-ts/commit/a96d2ce244a4f8860a6b26a8f830d2f4d934f328).
 
 `scripts/verify-sdk` checks the exact pin-plus-patches tree, not merely ancestry.
 `scripts/verify-cloudflare-sdk` also checks identical native/WASM Rust trees and
@@ -75,8 +81,8 @@ workbench, exact-session lease policy and approval rules outside nanocode.
 
 Shared memory uses nanocode SQL. Private history uses `SqlGates`, `GateLogIndex`
 and `LogQueryTools`. These do not require a second persistence engine or a copied
-inference loop. The architectural need for the fork is its execution hooks, not
-Cloudflare hosting, hand attachment, SQLite or shared organizational memory.
+inference loop. The fork supplies native execution hooks and the carried SDK changes expose
+those hooks and exact-request control on Cloudflare.
 The carried SQLite compatibility update remains a build input until incorporated
 into the chosen dependency pins; it does not justify an application-specific SDK.
 Hosted session review and space management also add no SDK primitive: they compose
@@ -94,7 +100,7 @@ file. Only build a capability here when these foundations cannot express it.
 
 | Repository / inspected commit | Use at this boundary |
 | --- | --- |
-| [nanocode `7092281`](https://github.com/nanocodexyz/nanocode/tree/7092281e4320c916e426441d65d59a5ee81e85cb) | Sole Rust inference/runtime foundation: stores, logs, compaction, TurnInbox, subagents, Code Mode, hands and synchronization. Keep the minimal generic hook delta above. |
+| [nanocode `4492fcd`](https://github.com/nanocodexyz/nanocode/tree/4492fcd4aaec705504eebddbd47ddafed2af076f) | Sole Rust inference/runtime foundation: stores, logs, compaction, TurnInbox, subagents, Code Mode, hands and synchronization. Keep the minimal generic hook delta above. |
 | [nanocode-ts `6c7052a`](https://github.com/nanocodexyz/nanocode-ts/tree/6c7052afcde6b83c63ca5120838db9a599571964) | Thin WASM bridge and maintained platform composition: Cloudflare App/Split/Objects, plans/vault/egress, workspace and hand adapters. No second TS policy/inference loop. |
 | [durable-cloudflare `4fce807`](https://github.com/nanocodexyz/durable-cloudflare/tree/4fce80733f14335b013c8c4d56cc90d1bac3fea8) | Cloudflare composition reference: front/runtime workers, session storage objects and lazy execution workers. Consume licensed SDK exports; no declared template license was found, so do not copy its source. |
 | [durable-vercel `b6952a9`](https://github.com/nanocodexyz/durable-vercel/tree/b6952a921b140974341977fe868072ed613fecb6) | Alternate-host App/Workflow integration if Vercel is selected. No Next UI or parallel journal in the Cloudflare harness. |
@@ -115,12 +121,16 @@ file. Only build a capability here when these foundations cannot express it.
 
 ### Existing primitives, application semantics
 
-- **Hosting:** qualify a matched SDK pair, then compose maintained Cloudflare
-  `App`, `Split` and `Objects` exports rather than expanding a parallel host
-  scheduler/storage protocol. Thread the required native guards through that
-  composition first. Preserve the current headless Rust controllers and private
-  session routing. SDK Workspace is a virtual filesystem, not organization
-  membership, shared knowledge or a space-owned account grant.
+- **Hosting** uses the public `nanocode-ts/cloudflare/session` entry point for
+  private SQL and native execution. The SDK's `App` and `Split` compositions now
+  accept the same guard in the carried patch. Their standard session object owns
+  its alarm and recovery. `Objects.create` delegates to that same composition.
+  Replacing the private object with it would introduce a second recovery owner.
+  The harness needs atomic updates of task acknowledgments, opt-in review
+  deadlines and the physical alarm in the same private store. Keep that
+  transaction in the host until a higher-level API can preserve it. The SDK
+  workspace is a virtual filesystem. Organization membership and access to
+  shared knowledge stay in Rust.
 - **Credentials:** use `Plans.Account`, `PlanVault` and `Egress` for provider state,
   refresh and destination-bound injection. `Egress.subscription()` currently
   catches status failures and returns false; it is not an adequate diagnostic.
@@ -132,9 +142,10 @@ file. Only build a capability here when these foundations cannot express it.
   [example host](CLOUDFLARE.md#host-worker) uses `Plans.serves`, `Pool.endpointFor`,
   `Cloudflare.durable`, `PlanVault` and `Egress.send`. ChatGPT adds the SDK
   `Cloudflare.relay` and Node relay. The higher-level binding caches injections
-  and can retry on 401. The host instead supplies a guarded fetch to `send` so
-  Rust rechecks authority after injection and a second physical send needs a new
-  reservation. The pinned socket admission callback lacks request byte length.
+  and can retry on 401. `Egress.send(account, request, options)` accepts an optional
+  `beforeDispatch` callback after credential injection on each attempt. The host
+  rechecks Rust authority there and refuses a retry on the same reservation.
+  The pinned socket admission callback lacks request byte length.
   Use the existing HTTPS transport for byte-budgeted subscription turns.
   This does not qualify a newer SDK pair or a Pi subscription route.
 - **Artifacts/hands:** use native workspace manifests, file movement and hand
@@ -160,9 +171,10 @@ file. Only build a capability here when these foundations cannot express it.
   storage transaction. The organization index never receives review deadlines,
   transcript content or proposals.
 - **Session execution** shares one host binding for chat, tasks and review.
-  `AgentRuntime.submit` and `drive` use nanocode's Rust inbox with the admitted
-  request ID. The pinned `Session.ask` generates a new ID and drains pending
-  work. Here an unexpected pending request, refusal or mismatched receipt stops
+  The SDK's Cloudflare `Session.run` opens a private runtime, calls
+  `Session.drive` for the admitted request ID and disposes the runtime.
+  Cancellation targets only an accepted request. The pinned `Session.ask`
+  generates a new ID and drains pending work. Here an unexpected pending request, refusal or mismatched receipt stops
   the turn. Only a specifically acknowledged interrupted request can be cancelled
   before a new submission. Review keeps its own private cursor and approval state.
 - **Capability setup:** reject enabled backends missing required hooks, tool/hand

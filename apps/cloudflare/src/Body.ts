@@ -1,6 +1,6 @@
 type Result = { text: string } | { status: 400 | 413; error: string }
 
-export async function read(request: Request, limit: number, errors: { tooLarge: string; invalid: string }): Promise<Result> {
+export async function read(request: Request, options: read.Options): Promise<Result> {
   const reader = request.body?.getReader()
   if (!reader) return { status: 400, error: 'Command required' }
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
@@ -11,15 +11,19 @@ export async function read(request: Request, limit: number, errors: { tooLarge: 
       const next = await reader.read()
       if (next.done) return { text: text + decoder.decode() }
       bytes += next.value.byteLength
-      if (bytes > limit) {
+      if (bytes > options.limit) {
         await reader.cancel().catch(() => {})
-        return { status: 413, error: errors.tooLarge }
+        return { status: 413, error: options.tooLarge }
       }
       text += decoder.decode(next.value, { stream: true })
     }
   } catch {
-    return { status: 400, error: errors.invalid }
+    return { status: 400, error: options.invalid }
   } finally {
     reader.releaseLock()
   }
+}
+
+export declare namespace read {
+  type Options = { limit: number; tooLarge: string; invalid: string }
 }

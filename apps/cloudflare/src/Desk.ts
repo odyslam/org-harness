@@ -24,7 +24,7 @@ export function create<E, Principal, Command = Chat.Command>(options: create.Opt
       if (principal === null) return reply(401, { error: 'Host credential expired or revoked' })
       const limit = options.requestBytes(env)
       if (!Number.isSafeInteger(limit) || limit <= 0) return reply(503, { error: 'Invalid request policy' })
-      const body = await Body.read(request, limit, { tooLarge: 'Message exceeds host byte policy', invalid: 'Invalid message encoding' })
+      const body = await Body.read(request, { limit, tooLarge: 'Message exceeds host byte policy', invalid: 'Invalid message encoding' })
       if ('error' in body) return reply(body.status, { error: body.error })
       let command: Command
       try { command = JSON.parse(body.text) as Command }

@@ -1,5 +1,5 @@
-import * as Remote from '../../../output/cloudflare-sdk/Remote.js'
-import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
+import { Remote } from 'nanocode-ts'
+import type { Contracts } from 'nanocode-ts'
 import * as Engine from './Engine.ts'
 import type { Identity, Policy, Command } from './HandControl.ts'
 import type { Organization } from './Session.ts'

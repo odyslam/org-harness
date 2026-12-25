@@ -1,8 +1,8 @@
 import * as Assert from 'node:assert/strict'
-import * as Turn from '../src/Turn.ts'
+import * as Turn from 'nanocode-ts/cloudflare/session'
 import * as Settings from '../host/Settings.ts'
 import * as Transport from '../host/PlanTransport.ts'
-import type * as Plans from '../../../.deps/nanocode-ts/src/plans/Plans.ts'
+import type { Plans } from 'nanocode-ts/plans'
 import type * as Chat from '../src/Chat.ts'
 
 const claude = (input: unknown) => Settings.control(account, { input, provider: 'claude' })
@@ -127,6 +127,13 @@ const runtime = {
 } as unknown as Parameters<typeof Turn.drive>[0]
 await Assert.rejects(Turn.drive(runtime, input), /requires review/)
 await Assert.rejects(Turn.drive(runtime, { ...input, recover: 'other' }), /requires review/)
+await Assert.rejects(Turn.drive(runtime, { ...input, request: 'prior', recover: 'prior' }), /fresh native request/)
+pending.push(pendingTurn('unrelated'))
+await Assert.rejects(Turn.drive(runtime, { ...input, recover: 'prior' }), /requires review/)
+pending.pop()
+const revoked = new AbortController()
+await Assert.rejects(Turn.drive(runtime, { ...input, recover: 'prior', signal: revoked.signal,
+  check: async () => { revoked.abort() } }), { name: 'AbortError' })
 Assert.deepEqual(cancelled, [])
 Assert.equal(submissions, 0)
 Assert.deepEqual(await Turn.drive(runtime, { ...input, recover: 'prior' }), receipt)
@@ -134,4 +141,13 @@ Assert.deepEqual(cancelled, ['prior'])
 for (driven of [{ retry: true }, { idle: true }, { busy: true }, { resumed: 'foreign' }, { finished: pendingTurn('foreign') }])
   await Assert.rejects(Turn.drive(runtime, input), /Native execution is incomplete|Unexpected native/)
 Assert.equal(submissions, 6)
+const interrupted = new AbortController()
+const during = { ...runtime, drive: async () => { interrupted.abort(); return { finished: { report: receipt } } } } as typeof runtime
+await Assert.rejects(Turn.drive(during, { ...input, signal: interrupted.signal }), { name: 'AbortError' })
+Assert.equal(submissions, 7)
+Assert.equal(cancelled.at(-1), 'new')
+const uncertain = { ...runtime, submit: async () => ({ submitted: 'duplicate' }) } as unknown as typeof runtime
+const previous = cancelled.length
+await Assert.rejects(Turn.drive(uncertain, input), /admission is uncertain/)
+Assert.equal(cancelled.length, previous, 'uncertain admission cannot cancel another request')
 console.log('PASS shared inbox adapter refuses unrelated pending work, mismatched receipts and unconfirmed dispatch without resubmission')

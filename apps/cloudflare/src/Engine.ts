@@ -1,5 +1,5 @@
-import * as Sql from '../../../output/cloudflare-sdk/cloudflare/Sql.js'
-import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
+import { Sql } from 'nanocode-ts/cloudflare/session'
+import type { Contracts } from 'nanocode-ts'
 
 export type Limits = {
   page_items: number

@@ -1,5 +1,5 @@
-import * as AgentRuntime from '../../../output/cloudflare-sdk/AgentRuntime.js'
-import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
+import * as Native from 'nanocode-ts/cloudflare/session'
+import type { Contracts } from 'nanocode-ts'
 import * as Engine from './Engine.ts'
 import * as Turn from './Turn.ts'
 import * as Session from './Session.ts'
@@ -10,7 +10,7 @@ export type Policy = { max_turns: number; requests_per_turn: number; timeout_ms:
 export type Command = { op: 'read'; event?: unknown } | { op: 'send'; request: string; prompt: string; after: string | null; acknowledge: string | null; event?: unknown } | { op: 'stop'; request: string }
 type Dispatch = { request: string; prompt: string; deadline_ms: number; recover: string | null; event?: unknown }
 type Reply = { conversation: unknown; host: unknown; dispatch: Dispatch | null; stop: string | null }
-type Active = { request: string; abort: AbortController; done: Promise<void>; runtime?: AgentRuntime.AgentRuntime }
+type Active = { request: string; abort: AbortController; done: Promise<void> }
 
 export async function create(options: create.Options) {
   options = { ...options, configuration: structuredClone(options.configuration), binding: structuredClone(options.binding), policy: structuredClone(options.policy), limits: { ...options.limits } }
@@ -39,54 +39,45 @@ export async function create(options: create.Options) {
       command('check')
     }
     let report: Contracts.TurnReport | null = null
-    const cancel = async () => {
-      if (job.runtime && !job.runtime.closed) await job.runtime.cancel(identity.session, input.request, {})
-    }
-    const timer = setTimeout(() => {
-      job.abort.abort()
-      void cancel().catch(() => {})
-    }, input.deadline_ms - Date.now())
+    const timer = setTimeout(() => job.abort.abort(), input.deadline_ms - Date.now())
     try {
       await check()
       const connection = await Session.connect({ organization: options.organization, ...identity,
         provider: options.configuration.provider, model: options.configuration.model, ...options.connection, signal: job.abort.signal })
-      job.runtime = await AgentRuntime.instantiate(options.agentModule, sql, {
-        resume: true,
+      report = await Native.run({
+        module: options.agentModule, sql,
+        session: identity.session, request: input.request, metadata: input.event ?? {}, recover: input.recover,
+        prompt: input.prompt, check, signal: job.abort.signal,
         published(events) {
           if (job.abort.signal.aborted) return
           try { command('events', { events }) }
-          catch { job.abort.abort(); void cancel().catch(() => {}) }
+          catch { job.abort.abort() }
+        },
+        configuration: {
+          ...Turn.configuration(options.configuration, identity.session), ...connection.configuration, scope: identity.session,
+        },
+        runtime: {
+          ...connection.options,
+          ...(options.cells ? { cells: options.cells } : {}),
+          loopGuard: async (invocation, signal) => {
+            await check()
+            return connection.options.loopGuard!(invocation, signal)
+          },
+          tools: { call: async (name, value, signal, context) => {
+            await check()
+            const result = await connection.options.tools!.call(name, value, signal, context)
+            await check()
+            return result
+          } },
+          dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
+            charge: bytes => command('dispatch', { bytes }) }),
         },
       })
-      const runtime = job.runtime
-      await check()
-      await runtime.open({
-        ...Turn.configuration(options.configuration, identity.session), ...connection.configuration, scope: identity.session,
-      }, {
-        ...connection.options,
-        ...(options.cells ? { cells: options.cells } : {}),
-        loopGuard: async (invocation, signal) => {
-          await check()
-          return connection.options.loopGuard!(invocation, signal)
-        },
-        tools: { call: async (name, value, signal, context) => {
-          await check()
-          const result = await connection.options.tools!.call(name, value, signal, context)
-          await check()
-          return result
-        } },
-        dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
-          charge: bytes => command('dispatch', { bytes }) }),
-      })
-      report = await Turn.drive(runtime, { session: identity.session, request: input.request, metadata: input.event ?? {}, recover: input.recover,
-        prompt: input.prompt, check, signal: job.abort.signal })
     } catch {
       report = null
       job.abort.abort()
-      await cancel().catch(() => {})
     } finally {
       clearTimeout(timer)
-      await job.runtime?.dispose().catch(() => {})
       try { if (!(command('finish', { report }) as { completed: boolean }).completed) report = null }
       catch { report = null; command('finish', { report: null }) }
       options.finished?.(input.request, report)
@@ -109,7 +100,6 @@ export async function create(options: create.Options) {
       }
       if (result.stop && active?.request === result.stop) {
         active.abort.abort()
-        await active.runtime?.cancel(identity.session, result.stop, {})
       }
       await authorize(who, event)
       return { conversation: result.conversation, host: result.host }
@@ -117,7 +107,6 @@ export async function create(options: create.Options) {
     async dispose() {
       if (!active) return
       active.abort.abort()
-      await active.runtime?.cancel(identity.session, active.request, {})
       await active.done
     },
   }

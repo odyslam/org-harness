@@ -58,8 +58,12 @@ No account token, model credential or Cloudflare resource is used. Its workerd
 configuration contains no outbound network service. Generated bundles, logs and
 databases stay under ignored `output/`.
 
-`build-cloudflare` compiles pinned nanocode-ts TypeScript with its upstream strict
-settings, the application WASM, and nanocode-ts's `front` agent WASM with Antigravity and Pi enabled. The agent
+Bootstrap installs the pinned wrapper's locked dependencies and links the local
+package through the host's npm lockfile. `build-cloudflare` checks that link,
+runs the SDK's own `build:ts`, then builds application WASM and the SDK's `front`
+agent WASM with Antigravity and Pi enabled. The host imports package exports.
+`checks/boundaries.mjs` checks the package location and catches deep imports and
+direct inbox driving in the application. The agent
 build uses nanocode-ts's `sdk-revision.json` in `.deps/nanocodex`. Bootstrap applies the same carried Rust patches to both checkouts; verification requires identical trees.
 `scripts/verify-cloudflare-sdk` requires that revision to equal the application's
 `nanocode.rev` and verifies both clean checkouts. It also requires `.deps/nanocode-ts` to equal
@@ -149,25 +153,26 @@ actions do not become shared merely because they occupy the same object.
 organization binding. It returns nanocode-ts configuration and runtime options:
 
 ```ts
-const organization = await Session.connect({ organization: stub, scope, session })
-const runtime = await AgentRuntime.instantiate(agentModule, sql, { resume: true })
-await runtime.open({
-  ...organization.configuration,
-  scope: session,
-  provider: 'claude',
-  model,
-  subscription: false,
-  endpoint,
-  code_mode: false,
-  claude_orchestration: 'direct',
-}, {
-  ...organization.options,
-  dispatch,
+import * as Native from 'nanocode-ts/cloudflare/session'
+import * as Session from './Session.ts'
+
+const connection = await Session.connect({
+  organization: stub, scope, session, provider, model, signal,
+})
+const report = await Native.run({
+  module: agentModule, sql,
+  session, request, prompt, metadata, recover, signal, check,
+  configuration: { ...configuration, ...connection.configuration, scope: session },
+  runtime: { ...connection.options, dispatch },
 })
 ```
 
-The normal nanocode session APIs submit and drive turns. The application adds no
-inference loop. Select `provider` and its native model in the configuration above.
+The host supplies the selected backend configuration and a guarded dispatch
+function. `check` revalidates the admitted Rust permit. Supply `recover: null`
+for ordinary turns. Only a newly authorized request may name an acknowledged
+prior request to cancel. Use `Chat.create` for the full admission, event,
+cancellation and settlement contract. Review uses a separate private session.
+
 Instructions augment the native prompt. `TurnStart` loads current memory and task
 context. `BeforeTool` and `Resume` check current authority. `TurnStop` blocks incomplete
 attached tasks; ordinary sessions may finish without a task record.
@@ -270,8 +275,8 @@ do not establish real identity, deployment, model effectiveness or space executi
 nanocode gate store. `Desk.create` supplies authenticated JSON
 read/send/stop HTTP transport, not static assets or a browser application. Neither adapter belongs in the shared organization object.
 The Rust `bridge/src/chat.rs` contract reuses `ConversationLog`, `SessionRegistry`
-and nanocode's native gate store. TS drives the native durable inbox; it does not
-implement a model/tool loop or memory policy.
+and nanocode's native gate store. The SDK owns native inbox execution. Rust owns
+memory policy, task admission and approval.
 
 ### Full desk handler
 
@@ -572,7 +577,8 @@ explicit migration rather than automatic adoption.
 Object/process loss leaves the input and available partial output as **uncertain**.
 A new object instance marks the orphaned turn interrupted; it does not resume it or
 schedule an alarm to replay it. Only a separately admitted, acknowledged new message
-opens the native session again, cancels old inbox entries and continues its history.
+opens the native session again and may cancel the single acknowledged entry.
+Unrelated or multiple pending entries stop execution for review.
 `waitUntil` is host scheduling, not an exactly-once completion guarantee. The deadline
 uses cooperative native cancellation, not a CPU-preemption guarantee.
 
@@ -685,8 +691,9 @@ Use authenticated, same-origin JSON POST `/api` as the owner.
    Clients cannot select a different plan or relay in a command.
 
 Chat and review adapters pass a current-authority callback to the host dispatch.
-The example plan transport calls it after credential injection and immediately before
-physical egress, reusing Rust's execution/task checks. It sends at most once per
+The host passes it through the SDK's `Egress.send` option `beforeDispatch`.
+The SDK invokes it after credential injection and before physical egress,
+reusing Rust's execution and task checks. It sends at most once per
 already-reserved native dispatch. The SDK's internal 401 refresh retry is explicitly
 refused before another network call; a new native dispatch must reserve its own budget.
 There is no cached-injection fast path, provider substitution or uncounted retry.

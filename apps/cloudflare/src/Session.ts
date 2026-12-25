@@ -1,5 +1,5 @@
 import type * as Hand from './Hand.ts'
-import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
+import type { Contracts } from 'nanocode-ts'
 
 export type Scope = { organization: string; principal: string; project: string }
 

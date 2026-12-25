@@ -22,3 +22,12 @@ WebSockets. The hosted harness opts into HTTPS because its native dispatch
 reservation needs the request length before sending. The pinned socket admission
 hook only receives origin and subagent. No model wire format, sign-in, relay,
 memory or approval logic lives in this patch. Rebuild the agent after applying it.
+
+## Cloudflare sessions
+
+`0003-guarded-sessions.patch` carries the package exports, Cloudflare modules
+and Plans changes from [upstream proposal #347](https://github.com/nanocodexyz/nanocode-ts/pull/347).
+The pinned wrapper already has the loop guard bridge and the previous patch
+supplies Codex HTTPS. The application imports the SDK package directly.
+Remove this patch when both SDK pins provide the same interfaces and pass the
+private recovery, approval, revocation and native/WASM checks.

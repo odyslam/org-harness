@@ -1,7 +1,7 @@
-import * as PlanModels from '../../../.deps/nanocode-ts/src/client/Plans.ts'
-import * as Egress from '../../../.deps/nanocode-ts/src/plans/Egress.ts'
-import type * as Plans from '../../../.deps/nanocode-ts/src/plans/Plans.ts'
-import * as Cloudflare from '../../../.deps/nanocode-ts/src/plans/cloudflare/Egress.ts'
+import { Plans as PlanModels } from 'nanocode-ts/client'
+import { Egress } from 'nanocode-ts/plans'
+import type { Plans } from 'nanocode-ts/plans'
+import * as Cloudflare from 'nanocode-ts/plans/cloudflare/egress'
 import type * as Chat from '../src/Chat.ts'
 
 export type Route =
@@ -41,17 +41,16 @@ export function create(options: create.Options): Chat.create.Options['dispatch']
     if (request.provider !== route.provider) throw new Error('Request does not match the configured backend')
     if (typeof beforePhysicalDispatch !== 'function') throw new Error('Current physical-dispatch authorization required')
     signal.throwIfAborted()
-    let dispatched = false
     return Egress.send(options.account(), {
       provider: route.provider, endpoint: request.endpoint, method: request.method, headers: request.headers,
       body: new Uint8Array(await new Response(request.body as BodyInit).arrayBuffer()),
     }, {
       signal,
-      fetch: async (input, init) => {
-        if (dispatched) throw new Error('Automatic plan retry refused: a new native dispatch reservation is required')
+      beforeDispatch: async ({ retry }) => {
+        if (retry) throw new Error('Automatic plan retry refused: a new native dispatch reservation is required')
         await beforePhysicalDispatch()
-        signal.throwIfAborted()
-        dispatched = true
+      },
+      fetch: async (input, init) => {
         if (route.provider === 'codex') return route.relay.fetch(new Request(input, init))
         return (options.fetch ?? fetch)(input, init)
       },

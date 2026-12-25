@@ -1,5 +1,5 @@
-import * as AgentRuntime from '../../../output/cloudflare-sdk/AgentRuntime.js'
-import type * as Contracts from '../../../output/cloudflare-sdk/Contracts.js'
+import * as Native from 'nanocode-ts/cloudflare/session'
+import type { Contracts } from 'nanocode-ts'
 import * as Alarm from './Alarm.ts'
 import * as Engine from './Engine.ts'
 import * as Turn from './Turn.ts'
@@ -13,7 +13,7 @@ type State = { revision: number; cursor: number; attempts: number; requests: num
 type ControlResult<C extends Command> = C extends { op: 'inspect' | 'search' } ? unknown : State
 type Dispatch = { attempt: string; session: string; deadline_ms: number; instructions: string; prompt: string; tools: Contracts.HostTool[] }
 type Reply = { state: State; dispatch: Dispatch | null; memory_request?: unknown; publication_done?: { id: string; request: string } | null }
-type Active = { session: string; attempt: string; abort: AbortController; done: Promise<void>; runtime?: AgentRuntime.AgentRuntime }
+type Active = { abort: AbortController; done: Promise<void> }
 
 export function create(options: create.Options) {
   options = { ...options, binding: structuredClone(options.binding), configuration: structuredClone(options.configuration), limits: { ...options.limits } }
@@ -49,44 +49,40 @@ export function create(options: create.Options) {
       job.abort.signal.throwIfAborted()
       command('check')
     }
-    const cancel = async () => {
-      if (job.runtime && !job.runtime.closed) await job.runtime.cancel(input.session, input.attempt, {})
-    }
     let report: Contracts.TurnReport | null = null
-    const timer = setTimeout(() => { job.abort.abort(); void cancel().catch(() => {}) }, input.deadline_ms - Date.now())
+    const timer = setTimeout(() => job.abort.abort(), input.deadline_ms - Date.now())
     try {
       await check()
-      job.runtime = await AgentRuntime.instantiate(options.agentModule, sql, { resume: true })
-      const runtime = job.runtime
-      await check()
-      await runtime.open({ ...Turn.configuration(options.configuration, input.session), tools: input.tools }, {
-        instructions: input.instructions,
-        loopGuard: async invocation => { await check(); return command('guard', { invocation }) as Contracts.GuardDecision },
-        tools: { call: async (name, input, _signal, context) => {
-          await check()
-          const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; memory_request?: unknown }
-          if (result.memory_request) {
-            const response = await organization(result.memory_request) as { success: boolean; output: unknown }
+      report = await Native.run({
+        module: options.agentModule, sql,
+        session: input.session, request: input.attempt, metadata: {}, recover: null,
+        prompt: input.prompt, check, signal: job.abort.signal,
+        configuration: { ...Turn.configuration(options.configuration, input.session), tools: input.tools },
+        runtime: {
+          instructions: input.instructions,
+          loopGuard: async invocation => { await check(); return command('guard', { invocation }) as Contracts.GuardDecision },
+          tools: { call: async (name, input, _signal, context) => {
             await check()
-            if (!response.success) throw new Error('Authorized memory read failed')
-            command('memory_done')
-            return response.output
-          }
-          await check()
-          return result.output
-        } },
-        dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
-          charge: bytes => command('dispatch', { bytes }) }),
+            const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; memory_request?: unknown }
+            if (result.memory_request) {
+              const response = await organization(result.memory_request) as { success: boolean; output: unknown }
+              await check()
+              if (!response.success) throw new Error('Authorized memory read failed')
+              command('memory_done')
+              return response.output
+            }
+            await check()
+            return result.output
+          } },
+          dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
+            charge: bytes => command('dispatch', { bytes }) }),
+        },
       })
-      report = await Turn.drive(runtime, { session: input.session, request: input.attempt, metadata: {}, recover: null,
-        prompt: input.prompt, check, signal: job.abort.signal })
     } catch {
       report = null
       job.abort.abort()
-      await cancel().catch(() => {})
     } finally {
       clearTimeout(timer)
-      await job.runtime?.dispose().catch(() => {})
       try { await settle({ op: 'finish', process, attempt: input.attempt, report }) }
       catch {
         try { await settle({ op: 'finish', process, attempt: input.attempt, report: null }) }
@@ -102,7 +98,6 @@ export function create(options: create.Options) {
       let reply = await settle({ op: 'control', identity: who, command })
       if (active && reply.state.phase.status !== 'running') {
         active.abort.abort()
-        await active.runtime?.cancel(active.session, active.attempt, {}).catch(() => {})
       }
       await settle()
       await authorize(who)
@@ -133,7 +128,7 @@ export function create(options: create.Options) {
       await settle()
       if (!reply.dispatch) return
       if (active) throw new Error('Previous review is still settling')
-      const job: Active = { session: reply.dispatch.session, attempt: reply.dispatch.attempt, abort: new AbortController(), done: Promise.resolve() }
+      const job: Active = { abort: new AbortController(), done: Promise.resolve() }
       active = job
       job.done = run(reply.dispatch, job).finally(() => { if (active === job) active = undefined })
       await job.done

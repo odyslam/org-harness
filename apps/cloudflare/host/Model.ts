@@ -1,7 +1,7 @@
-import * as Pool from '../../../.deps/nanocode-ts/src/plans/Pool.ts'
-import * as Cloudflare from '../../../.deps/nanocode-ts/src/plans/cloudflare/Egress.ts'
+import { Pool } from 'nanocode-ts/plans'
+import * as Cloudflare from 'nanocode-ts/plans/cloudflare/egress'
 import * as PlanTransport from './PlanTransport.ts'
-export { PlanVault } from '../../../.deps/nanocode-ts/src/plans/cloudflare/PlanVault.ts'
+export { PlanVault } from 'nanocode-ts/plans/cloudflare'
 
 type Env = PlanTransport.route.Env & { PLANS: DurableObjectNamespace; ORGANIZATION: string }
 

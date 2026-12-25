@@ -52,11 +52,12 @@ function configured(env: Env, email: string): Member | null {
 const json = (status: number, value: unknown) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
 /** One desk operation. The desk's own Rust handler runs it inside the organization object, over that object's SQLite. */
-async function deskApi(request: Request, env: Env, who: Member, url: URL): Promise<Response> {
+async function deskApi(request: Request, options: deskApi.Options): Promise<Response> {
+  const { env, who, url } = options
   if (!sameOrigin(request, url)) return json(403, { error: 'Same-origin request required' })
   if (url.search || url.hash) return json(400, { error: 'Query parameters are not accepted' })
   if (request.headers.get('content-type') !== 'application/json') return json(415, { error: 'JSON required' })
-  const body = await Body.read(request, Host.deskBytes, { tooLarge: 'Request exceeds the desk byte policy', invalid: 'Invalid operation encoding' })
+  const body = await Body.read(request, { limit: Host.deskBytes, tooLarge: 'Request exceeds the desk byte policy', invalid: 'Invalid operation encoding' })
   if ('error' in body) return json(body.status, { error: body.error })
   let operation: { op?: unknown }
   try { operation = JSON.parse(body.text) } catch { return json(400, { error: 'Invalid operation or fields' }) }
@@ -70,7 +71,7 @@ async function deskApi(request: Request, env: Env, who: Member, url: URL): Promi
       if (who.principal !== 'owner') return json(403, { error: 'Only the owner manages model sign-in.' })
       return json(200, await Settings.control(Model.account(env), { input: operation, provider: Model.configuration(env).provider }))
     }
-    if (op === 'memory_review' || op === 'conversation' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(env, operation as ChatOperation, desk)
+    if (op === 'memory_review' || op === 'conversation' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
   } catch (error) {
     if (op === 'memory_review') return json(409, { error: 'Memory review unavailable or refused. Read the current state before retrying.' })
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
@@ -89,14 +90,19 @@ async function deskApi(request: Request, env: Env, who: Member, url: URL): Promi
     console.error('desk operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
     return json(409, { error: 'The desk refused this operation.' })
   }
-  if (!('ok' in reply) && reply.denied && who.principal !== 'owner' && await admit(who, organization, policy)) reply = await desk({ kind: 'operation', operation })
+  if (!('ok' in reply) && reply.denied && who.principal !== 'owner' && await admit(who, { organization, policy })) reply = await desk({ kind: 'operation', operation })
   if (!('ok' in reply)) return json(reply.denied ? 401 : 409, { error: reply.error })
   // Chat runs on this host for every member, so the snapshot says so.
   if (op === 'snapshot') (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
   return json(200, reply.ok)
 }
 
-async function admit(who: Member, organization: Host.DeskHost, policy: unknown): Promise<boolean> {
+declare namespace deskApi {
+  type Options = { env: Env; who: Member; url: URL }
+}
+
+async function admit(who: Member, options: admit.Options): Promise<boolean> {
+  const { organization, policy } = options
   const asOwner = (operation: unknown) => organization.desk({ policy, principal: 'owner', request: { kind: 'operation', operation } })
   const team = await asOwner({ op: 'team' })
   if (!('ok' in team)) return false
@@ -106,9 +112,14 @@ async function admit(who: Member, organization: Host.DeskHost, policy: unknown):
     membership: { status: 'active', project: who.project, project_access: 'write', organization_access: 'read' } })
 }
 
+declare namespace admit {
+  type Options = { organization: Host.DeskHost; policy: unknown }
+}
+
 type ChatOperation = { op: string; command?: Review.Command; session?: unknown; request?: unknown; prompt?: unknown; after?: unknown; acknowledge?: unknown }
 /** A desk conversation. The organization returns the session's registered binding; the session object runs the turn. */
-async function deskChat(env: Env, operation: ChatOperation, desk: (request: unknown) => Promise<DeskReply>): Promise<Response> {
+async function deskChat(operation: ChatOperation, options: deskChat.Options): Promise<Response> {
+  const { env, desk } = options
   if (operation.op === 'memory_review' && (!operation.command || typeof operation.session !== 'string' ||
       Object.keys(operation).some(key => !['op', 'session', 'command'].includes(key)))) return json(400, { error: 'Session and review command required' })
   const session = String(operation.session ?? ''), request = String(operation.request ?? '')
@@ -132,6 +143,10 @@ async function deskChat(env: Env, operation: ChatOperation, desk: (request: unkn
     turns_remaining: Math.max(0, Host.chatPolicy.max_turns - (result.conversation.turns?.length ?? 0)) } })
 }
 
+declare namespace deskChat {
+  type Options = { env: Env; desk(request: unknown): Promise<DeskReply> }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -145,7 +160,7 @@ export default {
     }
     if (!who) return plain(403, 'Access denied. Sign in with an account that is a member of this organization.')
 
-    if (url.pathname === '/api' && request.method === 'POST') return deskApi(request, env, who, url)
+    if (url.pathname === '/api' && request.method === 'POST') return deskApi(request, { env, who, url })
     return plain(404, 'Not found')
   },
 }
