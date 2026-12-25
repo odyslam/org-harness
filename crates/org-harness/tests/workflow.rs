@@ -226,3 +226,32 @@ fn task_workflow_only_advertises_installed_catalog_contracts() {
     assert!(writable.contains("Recording only preserves work for later explicit user start"));
     assert!(!writable.contains("schedule_current_task_follow_up"));
 }
+
+#[test]
+fn binding_guidance_keeps_discovery_scoped_without_changing_the_record() -> Result {
+    let binding = binding()?;
+    let original = serde_json::to_value(&binding)?;
+    let names = [
+        "org_catalog_list",
+        "org_procedure_read",
+        "org_capability_read",
+    ];
+    let policy = org_harness::prompt::HarnessPolicy::new(&binding)?.tools(&names);
+    let instructions = policy.project_instructions();
+    assert!(instructions.contains("No host catalog is configured"));
+    assert!(!instructions.contains("org_procedure_read"));
+    assert_eq!(instructions.matches("Complete authorized work").count(), 1);
+    assert!(tool_guidance(&names).contains("org_procedure_read"));
+    let context = context(&binding)?;
+    let rendered = context.render(NonZeroUsize::MAX)?;
+    assert!(rendered.contains("No local sources were imported"));
+    assert!(!rendered.contains("memory spaces are empty"));
+    assert!(!rendered.contains("Preferences changed"));
+    assert!(!rendered.contains("shared with space members"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(rendered.lines().last().unwrap())?,
+        serde_json::to_value(context)?
+    );
+    assert_eq!(original, serde_json::to_value(binding)?);
+    Ok(())
+}

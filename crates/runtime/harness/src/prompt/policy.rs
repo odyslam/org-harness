@@ -142,7 +142,7 @@ impl HarnessPolicy {
     }
 
     pub fn tools(mut self, names: &[&str]) -> Self {
-        self.tool_guidance = org_harness_core::prompt::tool_guidance(names);
+        self.tool_guidance = self.binding.context().tool_guidance(names);
         self
     }
 
