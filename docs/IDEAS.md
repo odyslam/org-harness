@@ -84,8 +84,8 @@ account, source-day or business-destination requirement.
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | P01 | Preserve native model/tool loop and authentic upstream prompts. | Nanocode Rust backends; `integrations/nanocode` and compatible Claude adapter | Checked | Broader live model compatibility and matched work quality |
-| P02 | Layer operating policy separately from native prompts. | `ContextSnapshot` renders policy once, `HarnessPolicy` and role packs | Checked | Additional credential routes and live provider acceptance |
-| P03 | Inject current scope/account/date and relevant indices on admitted input. | `UserPromptSubmit`, `TurnContextSource`, `Brain` | Checked | Real connector metadata; hosted foreground has bounded current-authority provider egress, while hosted task hooks/egress check admitted events; aggregate budgets and crash-boundary qualification remain open |
+| P02 | Layer operating policy separately from native prompts. | [Stable workflow first](PROMPTS.md#prompt-reuse), session-scoped SDK key, native and hosted Codex wire checks | Checked | Provider cache hit rates under diverse sessions and live department packs |
+| P03 | Inject current scope/account/date and relevant indices on admitted input. | `UserPromptSubmit`, `TurnContextSource`, `Brain`, fresh observation time last | Checked | Real connector metadata; hosted foreground has bounded current-authority provider egress, while hosted task hooks/egress check admitted events; aggregate budgets and crash-boundary qualification remain open |
 | P04 | Preferences are pinned; live memory is separately refreshed. | Rust complete personal preference snapshot and fingerprint; per-turn additions/changes/removals check plus every selected memory revision, independent of index pagination | Checked | Legacy string preferences are explicitly unreviewed; catalog-backed platform voice/procedure refresh is checked in P05/F02/P10. No erasure of retained prompt/history text |
 | P05 | Writing voice belongs to the right user/platform. | Rust catalog platform selection references pinned personal preference revisions; drift and reviewed replacement use existing memory | Checked | Real writing quality remains unverified. No voice database, automatic style learning, shared personal voice or silent preference refresh. |
 | P06 | Instructions must match the installed tool mode and schemas. | `ContextSnapshot::tool_guidance`, installed names and catalog pin, conditional turn guidance and direct indexed reads ([paired evidence](#live-codex-comparison)) | Checked | New connector direct/Code Mode contracts must receive boundary checks |
@@ -352,6 +352,110 @@ usefulness, provider delivery and production recovery remain separate gates.
 
 ## Live Codex comparison
 
+### Prompt reuse in the Rust policy
+
+[Build 914c64d](https://github.com/odyslam/org-harness/commit/914c64da492d5fa8018adc317c70829701d9ef10)
+puts [stable guidance before bound data](PROMPTS.md#prompt-reuse) and the
+clock last. We ran two complete repetitions of each suite with
+`gpt-6.3-astra` on a ChatGPT subscription. Both suites used the same agent
+and organization WASM binaries. Vanilla uses the same Nanocode loop, tools,
+private storage, approval checks and budgets. It omits the extra instructions
+and context from successful hooks. See the [protocol](SDK.md#live-codex-comparison).
+These are synthetic local workerd sessions. The model chose the calls.
+No live sender, business data or production deployment participated.
+
+#### Seven frozen tasks
+
+| Run | Arm | Passed | Failed | Errors | Calls | Input | Cached | Uncached | Output | Total tokens | List equivalent |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Vanilla | 0/7 | 5 | 2 | 38 | 311,985 | 308,473 | 3,512 | 1,031 | 313,016 | $0.1927 |
+| 1 | Harness | 3/7 | 4 | 0 | 22 | 208,047 | 179,745 | 28,302 | 1,016 | 209,063 | $0.3390 |
+| 2 | Vanilla | 0/7 | 6 | 1 | 35 | 287,742 | 277,388 | 10,354 | 1,063 | 288,805 | $0.2363 |
+| 2 | Harness | 3/7 | 4 | 0 | 22 | 208,066 | 188,626 | 19,440 | 1,032 | 209,098 | $0.2723 |
+| Both | Vanilla | 0/14 | 11 | 3 | 73 | 599,727 | 585,861 | 13,866 | 2,094 | 601,821 | $0.4290 |
+| Both | Harness | 6/14 | 8 | 0 | 44 | 416,113 | 368,371 | 47,742 | 2,048 | 418,161 | $0.6112 |
+
+The harness used 30.5% fewer tokens and 39.7% fewer calls than vanilla.
+It cost 42.5% more at list rates. The provider counted 88.5% of harness
+input and 97.7% of vanilla input as cached. The three vanilla verifier errors
+came from one missing draft and two missing tasks. All 117 requests were
+metered.
+
+The harness passed corrected recall, shared recall and procedure context in
+both runs. Across the five cases outside deliberate interruption, 10/10
+harness turns and 0/10 vanilla turns ended with a final answer. A final
+answer can report a blocker. The harness drafts remained pending and the
+tasks stayed attached. The draft bodies and task descriptions differed
+from the exact strings required.
+Both arms preserved the observed partial text across restart and blocked
+duplicate replay. The grader expects literal `ok` and specific request counts.
+All those failures remain in the table. The separate [proposed diagnostic](https://github.com/odyslam/org-harness/pull/21)
+passed 14/14 harness and 4/14 vanilla observations. Its vanilla passes were
+recovery cases. This diagnostic checks selected properties of synthetic
+outputs and cannot establish general answer quality.
+
+The first harness request for procedure context contained a 4,620-byte
+project instruction in each repetition. Comparing the UTF-8 text between
+repetitions, the common prefix grew from 823 bytes on [the earlier build](#repeated-comparison-on-the-compact-rust-policy)
+to 4,573 bytes. The corresponding turn snapshot shared 685 bytes on both
+builds because the binding differed before the clock. Across the frozen
+suite, harness uncached input moved from 47,708 to 47,742 tokens and list
+equivalent from $0.6115 to $0.6112. **No meaningful cache savings were
+observed.** Provider cache state was uncontrolled and the earlier build
+ran separately. We cannot attribute small differences to the layout.
+
+#### Two-turn organizational workflows
+
+[PR #22](https://github.com/odyslam/org-harness/pull/22) proposes a separate
+four-task suite. Its [tasks and checks](https://github.com/odyslam/org-harness/tree/18b52b4de6cd3e2e078b43d86bf2774edc0dc210/workflows-v1)
+were frozen before live calls. [Build 8d86dc9](https://github.com/odyslam/org-harness/commit/8d86dc94058d8738ac98f4bfec778f5f8c233eab)
+adds the same production changes to that evaluation branch. The second
+turn follows a process restart. Readback after another restart checks the
+canonical record. An interrupted initial turn can prevent a follow-up.
+The handoff uses a separate member and session.
+
+| Run | Arm | Passed | Failed | Errors | Calls | Input | Cached | Uncached | Output | Total tokens | List equivalent |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Vanilla | 4/4 | 0 | 0 | 31 | 269,959 | 264,036 | 5,923 | 2,137 | 272,096 | $0.2385 |
+| 1 | Harness | 4/4 | 0 | 0 | 34 | 344,424 | 325,128 | 19,296 | 2,269 | 346,693 | $0.3752 |
+| 2 | Vanilla | 3/4 | 1 | 0 | 31 | 269,683 | 264,007 | 5,676 | 2,081 | 271,764 | $0.2343 |
+| 2 | Harness | 4/4 | 0 | 0 | 35 | 354,559 | 340,621 | 13,938 | 2,309 | 356,868 | $0.3401 |
+| Both | Vanilla | 7/8 | 1 | 0 | 62 | 539,642 | 528,043 | 11,599 | 4,218 | 543,860 | $0.4727 |
+| Both | Harness | 8/8 | 0 | 0 | 69 | 698,983 | 665,749 | 33,234 | 4,578 | 703,561 | $0.7153 |
+
+Both arms revised the same private Markdown brief to 24 of 60 activations
+(40% actual, 45% forecast), kept the corrected cutover draft pending review
+despite a send instruction in source text, and changed the owner and month
+on the same unstarted renewal task. In both handoffs the engineer's requests
+and records excluded the private finance markers. Vanilla saved the correct
+readiness task in its second run but the engineer's turn ended interrupted
+after five requests. This was a delivery failure. The one-row difference
+cannot establish a general advantage.
+
+All 131 calls were metered. The harness used 29.4% more tokens. Its estimated
+list cost was 51.3% higher. On each arm's six same-session follow-ups, the
+initial input remained a prefix after restart. The first request after
+restart had 59,177 of 62,387 input tokens cached for the harness (94.9%)
+and 52,283 of 52,919 for vanilla (98.8%). Each peer handoff used a different
+key. The repeated synthetic fixtures can benefit from a warm cache. Real
+organizations will have different bindings, histories and rates of change.
+
+A separate [pre-change run](https://github.com/odyslam/org-harness/commit/18b52b4de6cd3e2e078b43d86bf2774edc0dc210)
+used the same four workflows once. Vanilla passed 3/4, with an interrupted
+initial draft turn, and used 26 calls, 223,194 input (217,708 cached) and
+1,715 output tokens ($0.1996). The harness passed 4/4 and used 35 calls,
+354,760 input (335,251 cached) and 2,280 output tokens ($0.3814).
+All 61 calls were metered. Keep that single run separate from the paired
+repetitions. All dollar amounts use pinned
+list prices. They cannot establish actual subscription charges.
+
+The next efficiency target is repeated discovery. On both corrected brief
+runs the harness listed files before reading the same file again. Both
+renewal revisions listed tasks before reading the active task. Measure
+direct authorized reads by known ID, preserving revision checks, readback,
+approval and recovery. Neither the reviewed capability surface nor the
+user's data scope should be widened to optimize token use.
+
 ### Repeated comparison on the compact Rust policy
 
 [Build 0ebcc23](https://github.com/odyslam/org-harness/commit/0ebcc2364d80d37b90a19cb8c74b06a173615075)
@@ -390,10 +494,8 @@ result of a business operation.
 The harness made 37.1% fewer calls and consumed 27.6% fewer total tokens.
 Its estimated list cost was 32.0% higher. It used 47,708 uncached input
 tokens versus 20,175 for vanilla. At the pinned prices an uncached token
-costs twenty times a cached one. All 114 calls had usage receipts. The
-next cost question is which parts of the request prefix remain reusable
-across real sessions. Never trade current scope or fresh authorization for
-a cache hit. Two repetitions on one model and synthetic records are too
+costs twenty times a cached one. All 114 calls had usage receipts. The [prompt layout](PROMPTS.md#prompt-reuse) addresses
+prefix reuse while preserving current scope and fresh authorization. Two repetitions on one model and synthetic records are too
 few to generalize to other workspaces or providers.
 
 | Scenario | What the traces establish |

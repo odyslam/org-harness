@@ -239,6 +239,22 @@ included in input. Reasoning is included in output. Nanoeval's pinned
 provides a list-price estimate. It cannot determine subscription charges.
 An unmetered request makes the cost incomplete.
 
+For a cache comparison, verify each row's calls against Nanoeval's
+`Atif.sum` and the completed SQLite record. Compare identical task checksums,
+SDK, agent WASM, organization WASM, adapter hashes and model across repetitions
+of one build. Count uncached input as input minus cached input. To inspect
+restart reuse, locate the first call of the second turn after the initial
+request batch and check that the two session keys match. Report peer handoffs,
+missing turns and incomplete usage separately. Keep every attempt in the
+suite totals. Repeated fixtures can warm provider caches.
+
+The [workflow proposal](https://github.com/odyslam/org-harness/pull/22)
+adds a separate `workflows-v1` argument on its review branch. Follow the
+[pinned instructions](https://github.com/odyslam/org-harness/blob/8d86dc94058d8738ac98f4bfec778f5f8c233eab/checks/workflows-v1.md)
+there. It reuses the same host and model budgets. Its new tasks exercise
+two user turns with a process restart and canonical readback. Its results
+stay separate from the seven frozen tasks.
+
 The command exits nonzero for failed and errored cases. Read the
 [comparison evidence](IDEAS.md#live-codex-comparison) before interpreting
 a score. The checks require exact synthetic outputs in several places.

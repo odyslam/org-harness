@@ -639,7 +639,10 @@ layers while keeping permission checks. The model chooses its own tool calls.
 The [Rust guidance](docs/PROMPTS.md#choosing-the-next-operation) uses selected
 procedures directly and points the model to the exact memory entry before
 requesting more discovery. Compare delivered answers, persisted work, provider
-calls and cached input separately.
+calls and cached input separately. [Prompt reuse](docs/PROMPTS.md#prompt-reuse)
+keeps stable guidance first and refreshes scoped memory on each turn. The
+[separate workflow suite](https://github.com/odyslam/org-harness/pull/22)
+checks revisions and private handoffs across restarts.
 An exact scripted expectation can fail even when useful work occurred. Read
 the [ledger](docs/IDEAS.md#live-codex-comparison) alongside the raw score.
 

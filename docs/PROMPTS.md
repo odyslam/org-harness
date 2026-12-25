@@ -38,6 +38,27 @@ when applicable. It never injects note bodies from the discovery index. Byte
 limits still apply to the complete rendered value. The host neither infers a
 task class from user wording nor forces a tool sequence or extra model call.
 
+## Prompt reuse
+
+[HarnessPolicy](../crates/runtime/harness/src/prompt/policy.rs) writes the
+operating policy, installed workflow and any attached-task instructions before
+the scoped JSON. The workflow depends on the actual tools and catalog. A new
+binding can change that text. The [turn snapshot](../crates/core/harness/src/prompt.rs)
+puts the observation time last. No field is omitted to obtain a longer common
+prefix. The persisted binding and its digest keep their existing representation.
+
+Nanocode owns the Codex prompt cache key. It stays with the session across
+tool rounds and restarts. The harness sets no organization-wide key and stores
+no reusable model response. The [native](../apps/local/src/backend/checks.rs)
+and [hosted](../apps/cloudflare/checks/inference.ts) checks inspect the actual
+request key and `store: false`. These request settings do not prove a provider
+cache hit or a retention period.
+
+On every admitted turn the hook still reads current authority and scoped
+metadata. A changed memory entry can appear after the same project instructions.
+The model must read the authorized revision before relying on its body.
+Every tool still passes the live checks. A repeated prefix grants no approval.
+
 ## Lifetimes
 
 | Layer | Lifetime | Contents |
