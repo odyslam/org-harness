@@ -58,6 +58,7 @@ pub enum Operation {
     CatalogRead {},
     CatalogReplace {
         expected: Option<u64>,
+        #[serde(deserialize_with = "catalog::admit_catalog")]
         catalog: Box<catalog::Catalog>,
     },
     Crm {
@@ -90,6 +91,13 @@ pub enum Operation {
         previous: Option<SessionId>,
     },
     Sessions {},
+    SessionFiles {
+        session: SessionId,
+        role: RoleId,
+        previous: Option<SessionId>,
+        attachments: Vec<String>,
+        digest: Option<String>,
+    },
     SessionReview {
         session: SessionId,
         role: RoleId,
@@ -368,6 +376,7 @@ impl Backend {
             | Operation::RoleSave { .. }
             | Operation::Sessions {}
             | Operation::SessionNew { .. }
+            | Operation::SessionFiles { .. }
             | Operation::SessionReview { .. }
             | Operation::SessionCreate { .. }
             | Operation::HandHostConnect { .. }

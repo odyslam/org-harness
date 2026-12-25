@@ -101,6 +101,24 @@ try {
   Assert.deepEqual(memberSnapshot.foreground, snapshot.foreground)
   Assert.equal(memberSnapshot.member.principal, 'member')
   Assert.equal(memberSnapshot.member.owner, false)
+  const files = { op: 'session_files', role: 'executive', session: '01a29970-b4fd-7569-bbcb-215300000099', attachments: ['private-brief'] }
+  const importBrief = async (content: string) => api({ op: 'change', revision: (await api({ op: 'snapshot' }, member)).desk.revision,
+    command: { op: 'import', id: 'private-brief', title: 'Private brief', content } }, member)
+  await importBrief('MEMBER_FILE_FIRST')
+  await api(files, owner, 409)
+  const firstReview = await api(files, member)
+  Assert.doesNotMatch(JSON.stringify(firstReview), /MEMBER_FILE_FIRST/)
+  await importBrief('MEMBER_FILE_REVISED')
+  await api({ ...files, digest: firstReview.digest }, member, 409)
+  const secondReview = await api(files, member)
+  Assert.equal(secondReview.attachments[0].revision, 2)
+  Assert.notEqual(firstReview.digest, secondReview.digest)
+  const createWithFiles = { ...files, digest: secondReview.digest }
+  Assert.equal((await api(createWithFiles, member)).created, true)
+  Assert.equal((await api(createWithFiles, member)).created, true)
+  await api({ ...createWithFiles, attachments: ['other'] }, member, 409)
+  Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' })), /MEMBER_FILE_/)
+  console.log('PASS hosted private file selection, cross-member denial, stale review and idempotent creation')
   // Spaces: two signed-in people chat through the shared Rust desk handler. Posting runs no model.
   type Message = { seq: number; sender: string; text: string }
   Assert.deepEqual(memberSnapshot.spaces, [])

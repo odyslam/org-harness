@@ -41,6 +41,33 @@ including former `/`, `/next`, script and style paths, return 404. Restart rotat
 credentials. Member credentials are issued through owner-only `team_invite`;
 there is no clickable invitation or sign-in page.
 
+## Select private documents
+
+Both the local and hosted Team APIs accept the same operations. Use the
+authenticated member's `snapshot` to inspect `desk.sources`. Only select
+imported UTF-8 documents. The existing `change` operation with an `import`
+command stores a document in this member's workspace. Use it only for
+material approved for retention, search and the configured learning workflow.
+A session selection adds no further copy of the body.
+
+1. Choose a fresh canonical session UUID and sorted, unique document IDs.
+   Send this operation to review their exact revisions together with the
+   current role, preferences and catalog.
+
+   ```json
+   {"op":"session_files","session":"01938a21-7200-7100-8100-000000000001","role":"executive","attachments":["renewal-terms"]}
+   ```
+
+2. Inspect the returned `attachments` against your private documents. Repeat
+   the same operation with the returned `digest` field to create the session.
+   A changed selection requires a new review. A retry with the same IDs and
+   digest acknowledges the existing binding.
+3. Use `conversation_send` on the created session. [Attachment checks](PROMPTS.md#selected-documents)
+   run each turn. To use another version, review a new session.
+
+Selection does not restrict other sessions that already have access to a
+member's imports. Do not use this route for one-time or binary inputs.
+
 ## Preview the chat UI
 
 `apps/ui` holds a static chat client for this API. The desk does not serve it.

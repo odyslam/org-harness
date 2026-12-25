@@ -68,6 +68,7 @@ struct Read {
 }
 
 struct Sources {
+    directory: Option<OrganizationStore>,
     binding: SessionBinding,
     store: DeskStore,
     page_items: NonZeroU32,
@@ -101,6 +102,9 @@ impl Sources {
         {
             return Err(Error::AccessDenied);
         }
+        if let Some(directory) = &self.directory {
+            directory.load().await?.authorize_session(&self.binding)?;
+        }
         let value = match name {
             "org_sources_search" => {
                 let args: Search = serde_json::from_value(input)?;
@@ -127,7 +131,16 @@ impl Sources {
                 if source.revision != args.revision {
                     return Err(Error::RevisionConflict);
                 }
-                json!({"account":state.account,"coverage":"one_member_local_source","untrusted_source":source})
+                if let Some(pin) = self
+                    .binding
+                    .context()
+                    .attachments()
+                    .iter()
+                    .find(|pin| pin.id() == args.id)
+                {
+                    pin.check(source)?;
+                }
+                state.source_result(source)
             }
             _ => return Err(Error::InvalidInput("unknown source tool".into())),
         };
@@ -148,7 +161,18 @@ pub fn source_tools(
     page_items: NonZeroU32,
     max_bytes: NonZeroUsize,
 ) -> Vec<FunctionTool> {
+    sources(binding, store, page_items, max_bytes, None)
+}
+
+pub(crate) fn sources(
+    binding: SessionBinding,
+    store: DeskStore,
+    page_items: NonZeroU32,
+    max_bytes: NonZeroUsize,
+    directory: Option<OrganizationStore>,
+) -> Vec<FunctionTool> {
     let handler = Arc::new(Sources {
+        directory,
         binding,
         store,
         page_items,

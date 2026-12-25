@@ -10,8 +10,9 @@ ephemeral evidence processing. The local JSON service and Cloudflare adapters ar
 Both hosts serve JSON. The [optional local preview](docs/LOCAL-DESK.md#preview-the-chat-ui)
 runs separately. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
 for observed behavior and token use. [Session continuity](docs/PROMPTS.md#session-continuity)
-restores file and task references after restart. A known ID leads to a
-fresh read before an edit. Recording a task still requires a separate
+restores file and task references after restart. [Select private documents](docs/LOCAL-DESK.md#select-private-documents)
+for a session or [review server guidance](docs/CATALOG.md#server-guidance)
+for an account. A known ID leads to a fresh read before an edit. Recording a task still requires a separate
 human start before execution.
 
 See the maintained [capability ledger](docs/IDEAS.md) for behavior,

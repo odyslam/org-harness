@@ -362,12 +362,35 @@ impl Team {
                     SessionId::new(nanocode_platform::uuid_v7().to_string())?,
                     role,
                     previous,
+                    &[],
                     None,
                 )
                 .await
             }
             Operation::Sessions {} => {
                 super::sessions::list(self.sql.clone(), &self.policy, principal).await
+            }
+            Operation::SessionFiles {
+                session,
+                role,
+                previous,
+                attachments,
+                digest,
+            } => {
+                if attachments.is_empty() {
+                    return Err("Select at least one imported document".into());
+                }
+                super::sessions::review(
+                    self.sql.clone(),
+                    &self.policy,
+                    principal,
+                    session,
+                    role,
+                    previous,
+                    &attachments,
+                    digest,
+                )
+                .await
             }
             Operation::SessionReview {
                 session,
@@ -381,6 +404,7 @@ impl Team {
                     session,
                     role,
                     previous,
+                    &[],
                     None,
                 )
                 .await
@@ -398,6 +422,7 @@ impl Team {
                     session,
                     role,
                     previous,
+                    &[],
                     Some(digest),
                 )
                 .await

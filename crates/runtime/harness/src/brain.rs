@@ -2,7 +2,7 @@ use crate::{
     ActionTools, ArtifactTools, Error, Scope, SessionBinding, SessionRegistry,
     actions::ActionStore,
     artifacts::ScopedArtifacts,
-    desk::{DeskStore, learning_tools_with_memory, source_tools},
+    desk::{DeskStore, learning_tools_with_memory, sources},
     memory::{MemoryLimits, MemorySpace, MemoryStore, MemoryTools, ScopedMemory},
     organization::OrganizationStore,
     prompt::{TurnAuthorization, TurnContext, TurnContextSource, WorkspaceContextSource},
@@ -163,11 +163,12 @@ impl Brain {
             .with_membership(self.directory.clone())
             .with_recall_context()
             .into_tools();
-        tools.extend(source_tools(
+        tools.extend(sources(
             binding.clone(),
             self.desk.clone(),
             limits.page_items,
             limits.result_bytes,
+            Some(self.directory.clone()),
         ));
         tools.extend(learning_tools_with_memory(
             binding.clone(),

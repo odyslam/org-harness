@@ -136,6 +136,8 @@ pub struct TurnContext {
     space: Option<SpaceTurnContext>,
     #[serde(skip_serializing_if = "Option::is_none")]
     session_work: Option<work::SessionWork>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    attachments: std::collections::BTreeMap<String, crate::desk::AttachmentStatus>,
     observed_at_ms: i64,
 }
 
@@ -193,7 +195,25 @@ impl TurnContext {
             catalog: None,
             space: None,
             session_work: None,
+            attachments: Default::default(),
         })
+    }
+
+    pub fn with_attachment_review(
+        mut self,
+        binding: &SessionBinding,
+        state: &crate::desk::DeskState,
+        max_bytes: NonZeroUsize,
+    ) -> Result<Self, Error> {
+        self.authorize(binding)?;
+        if state.scope != self.scope || state.account != self.read_account {
+            return Err(Error::AccessDenied);
+        }
+        for pin in binding.context().attachments() {
+            self.attachments
+                .insert(pin.id().to_owned(), pin.status(state, max_bytes)?);
+        }
+        Ok(self)
     }
 
     pub fn with_catalog(
@@ -373,6 +393,9 @@ impl TurnContext {
         }
         if self.account_actions.is_some() {
             notes.push("account_actions covers this account across scoped sessions. Read canonical state before edits or outcome claims. Reuse matching IDs.");
+        }
+        if !self.attachments.is_empty() {
+            notes.push("Only current attachments are readable at the selected revision. Report changed, missing or unavailable files as gaps and request a new selection. Never reconstruct them from history.");
         }
         if self.session_work.is_some() {
             notes.push("session_work identifies files last written and tasks created here. Read known IDs directly. List for missing or ambiguous matches. Reminders never start work.");

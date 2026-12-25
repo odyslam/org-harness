@@ -46,6 +46,13 @@ the artifact length and digest. Rebuild the agent after changing either pin.
 
 ## Capabilities that do not require fork changes
 
+[Selected documents](PROMPTS.md#selected-documents) reuse Nanocode SQL,
+`nanocode_digest`, the existing source reader and turn guard. The host reviews
+MCP `InitializeResult.instructions` before [catalog admission](CATALOG.md#server-guidance).
+Rust owns the selection and freshness checks. The provider sees ordinary
+project instructions and structured tool results. Provider-native binary
+`UserInput` transport remains separate.
+
 Desk hand attachment adds no SDK primitive. It composes existing `HandCore`,
 `HandHost`, WebSocket/TLS transport, wire encoding, `Atom` and `Signal`. Cloudflare
 uses `Remote`, `HostCells` and `LoaderCells`. The harness provides the bounded

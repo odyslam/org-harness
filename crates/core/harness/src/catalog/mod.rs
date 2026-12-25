@@ -1,3 +1,5 @@
+mod server;
+pub use server::{ServerInstructions, admit_catalog};
 mod store;
 use crate::{
     AccountId, CapabilityId, Error, MemoryId, ProcedureId, Revision, Scope, SessionBinding,

@@ -1017,6 +1017,12 @@ automatic compaction with a scripted high-usage tool response. It observes
 the compaction request, the following model input and a cold process restart.
 All four backend fixtures inspect the first provider request for current file
 and task references and then read the corresponding records through real tools.
+The same checks use the Team API to import a private document, review its
+[session selection](LOCAL-DESK.md#select-private-documents) and read it after
+restart. They inspect selected server guidance after compaction and reject
+changed content. Removing the import produces a missing reference. The
+authenticated host check also exercises cross-member denial and a stale
+review before creation. These paths require no new public upload endpoint.
 The Pi fixture includes a long user turn to move prior work outside the SDK's
 20,000-token recent history window. The Antigravity fixture reports the
 Gemini profile's compaction threshold. Codex and Claude use the SDK window

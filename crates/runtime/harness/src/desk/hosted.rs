@@ -36,6 +36,7 @@ impl Desk {
                 || choice.context.preference_profile().is_some()
                 || !choice.context.preferences().is_empty()
                 || !choice.context.memories().is_empty()
+                || !choice.context.attachments().is_empty()
                 || choice.id.trim().is_empty()
                 || choice.label.trim().is_empty()
                 || choice.execution.provider.trim().is_empty()

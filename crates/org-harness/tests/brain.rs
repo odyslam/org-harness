@@ -815,3 +815,139 @@ async fn check_references() -> Result {
     sql.close().await?;
     Ok(())
 }
+
+#[test]
+fn selected_documents_stay_private_and_recheck_the_exact_import() -> Result {
+    runtime()?.block_on(async {
+        let root = root()?;
+        let sql = open(&root, "attachments.sqlite")?;
+        let owner = scope("owner", "executive");
+        let directory =
+            OrganizationStore::open(sql.clone(), owner.clone(), limits().state_bytes).await?;
+        let mut organization = directory.load().await?;
+        let member = PrincipalId::new("engineer")?;
+        organization.set_member(
+            owner.principal(),
+            member.clone(),
+            Membership::Active {
+                project: ProjectId::new("engineering")?,
+                project_access: Access::Read,
+                organization_access: Access::Read,
+            },
+        )?;
+        directory.save(&organization).await?;
+        let original = binding("engineer", "engineering", "session", "local-imports")?;
+        let store = desk::DeskStore::open(
+            sql.clone(),
+            original.context().scope().clone(),
+            original.context().read_account().clone(),
+            limits().state_bytes,
+        )
+        .await?;
+        let mut state = store.load().await?;
+        let import = |content: &str| desk::Command::Import {
+            id: "terms".into(),
+            title: "PRIVATE_TITLE".into(),
+            content: content.into(),
+        };
+        state.apply(import("PRIVATE_CONTENT"), 1)?;
+        state.apply(
+            desk::Command::CaptureUserTurn {
+                session: SessionId::new("other")?,
+                request: RequestId::new("q")?,
+                content: "PRIVATE_HISTORY".into(),
+            },
+            2,
+        )?;
+        let mut state = store.save(&state).await?;
+        let ids = ["terms".to_owned()];
+        let bytes = limits().memory.result_bytes;
+        let select = |context: &ContextSnapshot, ids: &[String]| {
+            state.select_attachments(context.clone(), ids, bytes)
+        };
+        let turn = state.sources.values().find(|s| s.origin.is_some()).unwrap();
+        assert!(select(original.context(), std::slice::from_ref(&turn.id)).is_err());
+        assert!(select(original.context(), &["terms".into(), "terms".into()]).is_err());
+        assert!(select(original.context(), &["unknown".into()]).is_err());
+        for other in [
+            binding("owner", "executive", "owner", "local-imports")?,
+            binding("engineer", "engineering", "other", "another")?,
+        ] {
+            assert!(matches!(
+                select(other.context(), &ids),
+                Err(Error::AccessDenied)
+            ));
+        }
+        assert!(matches!(
+            state.select_attachments(original.context().clone(), &ids, NonZeroUsize::MIN),
+            Err(Error::BudgetExceeded { .. })
+        ));
+        let context = select(original.context(), &ids)?;
+        assert!(
+            context
+                .clone()
+                .with_task(TaskId::new("child")?)
+                .attachments()
+                .is_empty()
+        );
+        let selected = SessionBinding::new(original.session().clone(), context);
+        let policy = prompt::HarnessPolicy::new(&selected)?;
+        assert!(policy.check_tools(&[]).is_err());
+        assert!(!policy.project_instructions().contains("PRIVATE_"));
+        assert!(policy.project_instructions().contains("terms"));
+        let brain = Brain::open(sql.clone(), owner.clone(), selected.clone(), limits()).await?;
+        let tools = brain.tools(Arc::new(Factory(selected.clone())))?;
+        let status = |context: prompt::TurnContext| -> Result<Value> {
+            let text = context.render(bytes)?;
+            assert!(!text.contains("PRIVATE_"));
+            Ok(serde_json::to_value(context)?["attachments"]["terms"].clone())
+        };
+        assert_eq!(status(brain.load(&selected).await?)?, "current");
+        let mut small = limits();
+        small.memory.result_bytes = NonZeroUsize::new(1_000).unwrap();
+        let read = json!({"id":"terms","revision":1});
+        let (ok, value) = call(&tools, "org_sources_read", read.clone(), "session").await?;
+        assert!(ok);
+        assert_eq!(value["untrusted_source"]["content"], "PRIVATE_CONTENT");
+        assert!(
+            !call(&tools, "org_sources_read", read.clone(), "other")
+                .await?
+                .0
+        );
+        state.apply(desk::Command::RemoveSource { id: "terms".into() }, 3)?;
+        state = store.save(&state).await?;
+        assert_eq!(status(brain.load(&selected).await?)?, "missing");
+        state.apply(
+            import(&"NEW_BODY".repeat(small.memory.result_bytes.get())),
+            4,
+        )?;
+        state = store.save(&state).await?;
+        assert_eq!(state.sources["terms"].revision, 1);
+        assert_eq!(status(brain.load(&selected).await?)?, "changed");
+        assert!(
+            !call(&tools, "org_sources_read", read.clone(), "session")
+                .await?
+                .0
+        );
+        let next = SessionBinding::new(
+            SessionId::new("new")?,
+            state.select_attachments(original.context().clone(), &ids, bytes)?,
+        );
+        let limited = Brain::open(sql.clone(), owner.clone(), next.clone(), small).await?;
+        assert_eq!(status(limited.load(&next).await?)?, "unavailable");
+        let reselected = Brain::open(sql.clone(), owner.clone(), next.clone(), limits()).await?;
+        let again = reselected.tools(Arc::new(Factory(next.clone())))?;
+        assert!(
+            call(&again, "org_sources_read", read.clone(), "new")
+                .await?
+                .0
+        );
+        let mut org = directory.load().await?;
+        org.set_member(owner.principal(), member, Membership::Revoked)?;
+        directory.save(&org).await?;
+        assert!(reselected.load(&next).await.is_err());
+        assert!(!call(&again, "org_sources_read", read, "new").await?.0);
+        sql.close().await?;
+        Ok(())
+    })
+}

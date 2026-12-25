@@ -1,3 +1,5 @@
+mod attachments;
+pub use attachments::{Attachment, AttachmentStatus};
 pub mod hosted;
 mod learning;
 mod store;

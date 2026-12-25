@@ -54,6 +54,7 @@ pub enum Command {
         scope: Scope,
         account: org_harness::AccountId,
         expected: Option<u64>,
+        #[serde(deserialize_with = "org_harness::catalog::admit_catalog")]
         catalog: Box<org_harness::catalog::Catalog>,
     },
     ContextReview {

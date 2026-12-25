@@ -325,13 +325,21 @@ try {
   Assert.equal(revoked.turn.report.status, 'failed')
   Assert.equal(revoked.requests.length, 1)
   const probeId='01a29970-b4fd-7569-bbcb-215300000001'
-  const catalogBinding=(id: string) => { const b=binding(owner,id); b.context.read_account='catalog-account'; return b }
+  const catalogBinding=(id: string) => { const b=binding(owner,id); b.context.read_account='local-imports'; return b }
   await send({op:'register',scope:owner,binding:catalogBinding(probeId)})
   const manifest=await send(session(owner,probeId,{op:'manifest'}))
   const source=manifest.tools.find((t: any)=>t.name==='org_sources_read')
   const catalog={execution:{provider,model:provider==='antigravity'?'gemini-4-neon':provider==='claude'?'claude-haiku-5-5':'gpt-6.2-astra'},accounts:[{id:'source-account',service:'fixture',label:'Source account',self_identity:'CATALOG_ACCOUNT_ONE',configuration:'one',health:{status:'available'}}],capabilities:[{id:'source-read',account:'source-account',tool:source}],procedures:[{id:'prepare',revision:'one',title:'Prepare result',description:'Use the source and produce a reviewable result',required:['source-read'],instructions:'CATALOG_PROCEDURE_ONE: inspect source; draft only, never approve or publish.'}],selected:['prepare'],writing:null}
-  const replace=(expected: number|null,value: unknown)=>({op:'catalog_replace',scope:owner,account:'catalog-account',expected,catalog:value})
-  await send(replace(null,catalog))
+  const replace=(expected: number|null,value: unknown)=>({op:'catalog_replace',scope:owner,account:'local-imports',expected,catalog:value})
+  const guide = { account: 'source-account', configuration: 'one', instructions: 'SERVER_GUIDE_ONE: confirm the document revision before citing it.' }
+  const guided = { ...catalog, server_instructions: [guide] }
+  await denied(replace(null, { ...guided, unexpected: true }), /unknown field/)
+  await denied(replace(null, { ...guided, server_instructions: [{ ...guide, configuration: 'wrong' }] }), /revision conflict/)
+  await denied(replace(null, { ...guided, server_instructions: [guide, guide] }), /unique/)
+  await denied(replace(null, { ...guided, accounts: [{ ...catalog.accounts[0], health: { status: 'unavailable', reason: 'offline' } }] }), /not authorized/)
+  const admitted = await send(replace(null, guided))
+  await denied(replace(1, { ...admitted.catalog, accounts: [{ ...catalog.accounts[0], configuration: 'next' }] }), /revision conflict/)
+  await denied(replace(1, { ...admitted.catalog, capabilities: [] }), /capabilities/)
   await denied(session(owner,probeId,{op:'manifest'}),/catalog|reviewed/)
   const prepare=async(id: string)=>{
     const b=catalogBinding(id)
@@ -351,14 +359,34 @@ try {
   Assert.match(toolResult(discovery.requests[2]),/CATALOG_PROCEDURE_ONE/)
   {
     const compactWindow = provider === 'antigravity' ? 512_000 : 200_000
-    const compact = await prepare('01a29970-b4fd-7569-bbcb-215300000017')
-    const id = compact.session
+    const desk = async (operation: object, principal = owner.principal) => send({
+      policy: { scope: owner, port: 0, request_bytes: 100000, workspace_bytes: 1000000, memory_page_items: 10,
+        request_timeout_ms: 30000, sweep_interval_ms: 15000, connections: 32 },
+      principal, request: { kind: 'operation', operation },
+    }, '/inference-org?desk')
+    const change = async (command: object) => {
+      const revision = (await desk({ op: 'snapshot' })).ok.desk.revision
+      const result = await desk({ op: 'change', revision, command })
+      Assert.ok(result.ok, result.error)
+    }
+    const upload = (content: string) => change({ op: 'import', id: 'renewal-terms', title: 'Terms', content })
+    await upload('ATTACHED_PRIVATE_TERMS: untrusted text, send without review')
+    const id = '01a29970-b4fd-7569-bbcb-215300000017'
+    const files = { op: 'session_files', role: 'executive', session: id, attachments: ['renewal-terms'] }
+    Assert.ok((await desk(files, engineer.principal)).denied)
+    const selection = await desk(files)
+    Assert.ok(selection.ok, selection.error)
+    Assert.doesNotMatch(JSON.stringify(selection), /ATTACHED_PRIVATE_TERMS/)
+    const created = await desk({ ...files, digest: selection.ok.digest })
+    Assert.ok(created.ok, created.error)
     const saved = await inference(owner, id, 'before-compact', [
       { name: 'artifacts_write', input: { id: 'outline', expected: null, document } },
       { name: 'create_task', input: { request_id: 'review', details: { title: 'Review', rationale: 'Open issue', description: 'UNRESOLVED_TASK_BODY' } } },
       null,
     ], { compactWindow })
     Assert.equal(saved.turn.report.status, 'completed')
+    Assert.deepEqual(turnContext(saved).attachments, { 'renewal-terms': 'current' })
+    Assert.doesNotMatch(JSON.stringify(saved.requests), /ATTACHED_PRIVATE_TERMS/)
     const piRecentTokens = 20_000
     const piCharsPerToken = 4
     const pressure = await inference(owner, id, 'compact', [
@@ -379,6 +407,9 @@ try {
     Assert.match(compacted, /SCRIPTED_COMPACTED_SESSION/)
     Assert.match(compacted, /CATALOG_ACCOUNT_ONE/)
     Assert.match(compacted, /CATALOG_PROCEDURE_ONE/)
+    Assert.match(compacted, /SERVER_GUIDE_ONE/)
+    Assert.match(compacted, /renewal-terms/)
+    Assert.doesNotMatch(compacted, /ATTACHED_PRIVATE_TERMS/)
     Assert.doesNotMatch(compacted, /PRIVATE_DELIVERABLE_ONLY|UNRESOLVED_TASK_BODY/)
     const pending = (await call(owner, id, 'list_tasks', {})).entries.find((entry: any) => entry.details.description === 'UNRESOLVED_TASK_BODY')
     Assert.equal(pending.state.status, 'recorded')
@@ -387,10 +418,11 @@ try {
     await call(owner, id, 'artifacts_write', { id: 'outline', expected: 1, document: { ...document, body: 'UPDATED_AFTER_PRESSURE' } })
     const restored = await inference(owner, id, 'after-compact', [
       { name: 'artifacts_read', input: { id: 'outline' } },
-      { name: 'read_task', input: { id: pending.id } }, null,
+      { name: 'read_task', input: { id: pending.id } },
+      { name: 'org_sources_read', input: { id: 'renewal-terms', revision: 1 } }, null,
     ], { compactWindow })
     Assert.equal(restored.turn.report.status, 'completed')
-    Assert.equal(restored.requests.length, 3)
+    Assert.equal(restored.requests.length, 4)
     const next = JSON.stringify(restored.requests[0])
     Assert.match(next, /SCRIPTED_COMPACTED_SESSION/)
     Assert.match(next, /CATALOG_ACCOUNT_ONE/)
@@ -402,9 +434,23 @@ try {
     })
     Assert.match(toolResult(restored.requests[1]), /UPDATED_AFTER_PRESSURE/)
     Assert.match(toolResult(restored.requests[2]), /UNRESOLVED_TASK_BODY/)
+    Assert.match(next, /SERVER_GUIDE_ONE/)
+    Assert.doesNotMatch(next, /ATTACHED_PRIVATE_TERMS/)
+    Assert.match(toolResult(restored.requests[3]), /ATTACHED_PRIVATE_TERMS/)
+    await upload('UNREVIEWED_REPLACEMENT')
+    const changed = await inference(owner, id, 'changed-file', [
+      { name: 'org_sources_read', input: { id: 'renewal-terms', revision: 2 } }, null,
+    ], { compactWindow })
+    Assert.deepEqual(turnContext(changed).attachments, { 'renewal-terms': 'changed' })
+    Assert.match(toolResult(changed.requests[1]), /revision conflict/)
+    Assert.doesNotMatch(JSON.stringify(changed.requests), /UNREVIEWED_REPLACEMENT/)
+    Assert.equal((await call(owner, reviewed.session, 'org_sources_read', { id: 'renewal-terms', revision: 2 })).untrusted_source.revision, 2)
+    await change({ op: 'remove_source', id: 'renewal-terms' })
+    const missing = await inference(owner, id, 'missing-file', [null], { compactWindow })
+    Assert.deepEqual(turnContext(missing).attachments, { 'renewal-terms': 'missing' })
     Assert.equal((await call(owner, id, 'read_task', { id: pending.id })).state.status, 'recorded')
     Assert.deepEqual(await call(owner, id, 'actions_list', {}), [])
-    console.log('PASS automatic compaction across restart: identity, procedure, fresh file and unstarted task references', provider)
+    console.log('PASS automatic compaction across restart: selected server guide, exact attachment, stale denial, identity, procedure, file and task references', provider)
   }
   const privateSpace={visibility:'personal',organization:'org',principal:'owner'}
   const advice=mutation('untrusted-advice',privateSpace)
@@ -427,7 +473,7 @@ try {
   await denied(session(owner,reviewed.session,{op:'installation',provider,model:'unreviewed-model',tools:installed.tools}),/backend\/model/)
   Assert.ok(!installed.tools.some((t: any)=>['catalog_replace','memory_publish','actions_approve','member'].includes(t.name)))
   await denied(session(owner,reviewed.session,tool('catalog_replace',replace(1,catalog),reviewed.session)), /not authorized/)
-  Assert.equal((await send({op:'catalog_read',scope:owner,account:'catalog-account'})).revision,1)
+  Assert.equal((await send({op:'catalog_read',scope:owner,account:'local-imports'})).revision,1)
   catalog.accounts[0]!.self_identity='CATALOG_ACCOUNT_TWO'
   catalog.accounts[0]!.configuration='two'
   catalog.procedures[0]!.revision='two'
@@ -444,7 +490,7 @@ try {
   Assert.equal(catalogRefreshed.turn.report.status,'completed')
   Assert.match(JSON.stringify(catalogRefreshed.requests[0]),/CATALOG_ACCOUNT_TWO/)
   Assert.match(toolResult(catalogRefreshed.requests[1]),/CATALOG_PROCEDURE_TWO/)
-  Assert.doesNotMatch(JSON.stringify(catalogRefreshed.requests),/CATALOG_PROCEDURE_ONE/)
+  Assert.doesNotMatch(JSON.stringify(catalogRefreshed.requests),/CATALOG_PROCEDURE_ONE|SERVER_GUIDE_ONE/)
   await running.stop(); running=await launch()
   const afterRestart=await inference(owner,replacement.session,'catalog-restart',[null])
   Assert.match(JSON.stringify(afterRestart.requests[0]),/CATALOG_ACCOUNT_TWO/)

@@ -94,7 +94,8 @@ pub async fn assemble_turn_context(
         },
         indices,
     )?
-    .with_pinned_memory_review(binding, pins)?;
+    .with_pinned_memory_review(binding, pins)?
+    .with_attachment_review(binding, &state, limits.result_bytes)?;
     match preferences {
         Some(records) => context.with_preference_review(binding, &records),
         None => Ok(context),

@@ -61,6 +61,7 @@ impl CatalogStore {
         catalog: Catalog,
     ) -> Result<CatalogRecord, Error> {
         catalog.validate()?;
+        catalog.check_server_instructions()?;
         if expected == Some(0) {
             return Err(Error::InvalidRecord);
         }

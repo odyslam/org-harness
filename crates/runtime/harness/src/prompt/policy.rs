@@ -133,6 +133,12 @@ impl HarnessPolicy {
     }
 
     pub fn check_tools(&self, names: &[&str]) -> Result<(), Error> {
+        if !self.binding.context().attachments().is_empty() && !names.contains(&"org_sources_read")
+        {
+            return Err(Error::InvalidInput(
+                "selected attachments require org_sources_read".into(),
+            ));
+        }
         if self.task.is_some()
             && crate::tasks::TASK_TOOLS
                 .iter()

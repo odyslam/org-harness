@@ -66,6 +66,28 @@ native compaction. Current account metadata and health still come from
 the checked turn context or a fresh catalog read. Catalog drift blocks use.
 No capability, approval or memory publication follows from an identity.
 
+### Selected documents
+
+A [session selection](LOCAL-DESK.md#select-private-documents) pins each imported
+document's ID, revision and Nanocode digest of its source record. Only the
+ID and revision enter the stable attachment list. The turn hook checks the
+member, account and current import. Captured conversation turns cannot be
+selected. A task derived with a different task ID drops the selection.
+
+| Turn status | Meaning |
+| --- | --- |
+| `current` | Read with `org_sources_read` using the pinned ID and revision. |
+| `changed` | The source differs, even if removing and importing again reused the revision. A read cannot substitute the new file. |
+| `missing` | The selected ID is absent. |
+| `unavailable` | The ID points to an ineligible source or the exact tool response exceeds the result byte budget. |
+
+The stable references and [server guidance](CATALOG.md#server-guidance)
+survive native compaction. Status refreshes at turn admission. The read tool
+checks the selection against the record it returns. A failed read is a gap.
+Only an explicit read delivers the body, which can then appear in private
+session history. Removing an import does not erase earlier tool responses.
+Selection neither publishes memory nor attaches a file to an outgoing action.
+
 ## Prompt reuse
 
 [HarnessPolicy](../crates/runtime/harness/src/prompt/policy.rs) writes the

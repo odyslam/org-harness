@@ -65,6 +65,7 @@ pub async fn review(
     session: SessionId,
     role: RoleId,
     previous: Option<SessionId>,
+    attachments: &[String],
     expected: Option<String>,
 ) -> Result<Value> {
     let parsed = nanocode_platform::Uuid::parse_str(session.as_str())
@@ -88,6 +89,12 @@ pub async fn review(
         match registry.load(&scope, &session).await {
             Ok(existing) => {
                 if existing.context_digest()? != *expected
+                    || !existing
+                        .context()
+                        .attachments()
+                        .iter()
+                        .map(|pin| pin.id())
+                        .eq(attachments.iter().map(String::as_str))
                     || roles::for_binding(&role_store, &existing).await?.id != role
                     || registry.start_state(&scope, &session).await?.is_none()
                 {
@@ -99,35 +106,40 @@ pub async fn review(
             Err(error) => return Err(error.into()),
         }
     }
+    let account = AccountId::new("local-imports")?;
     let catalog = catalog::CatalogStore::open(
         sql.clone(),
         scope.clone(),
-        AccountId::new("local-imports")?,
+        account.clone(),
         policy.workspace_bytes,
     )
     .await?;
     let pinned = roles::latest(&role_store, &role).await?;
+    let mut context = ContextSnapshot::new(
+        scope.clone(),
+        TaskId::new(session.as_str())?,
+        account.clone(),
+        pinned.revision.clone(),
+        vec![],
+        pinned.policy,
+    )?
+    .with_preference_profile(records.clone(), policy.request_bytes)?;
+    if !attachments.is_empty() {
+        context =
+            desk::DeskStore::open(sql.clone(), scope.clone(), account, policy.workspace_bytes)
+                .await?
+                .load()
+                .await?
+                .select_attachments(context, attachments, policy.request_bytes)?;
+    }
     let binding = SessionBinding::new(
         session.clone(),
-        catalog
-            .prepare(
-                ContextSnapshot::new(
-                    scope.clone(),
-                    TaskId::new(session.as_str())?,
-                    AccountId::new("local-imports")?,
-                    pinned.revision.clone(),
-                    vec![],
-                    pinned.policy,
-                )?
-                .with_preference_profile(records.clone(), policy.request_bytes)?,
-                policy.request_bytes,
-            )
-            .await?,
+        catalog.prepare(context, policy.request_bytes).await?,
     );
     let digest = binding.context_digest()?;
     if let Some(expected) = expected {
         if expected != digest {
-            return Err("Preferences, role or effective catalog changed after review. Review a new session; nothing was rebound.".into());
+            return Err("Preferences, role, attachments or effective catalog changed after review. Review a new session; nothing was rebound.".into());
         }
         let latest = OrganizationStore::open(sql, policy.scope.clone(), policy.workspace_bytes)
             .await?
@@ -142,7 +154,7 @@ pub async fn review(
         Ok(json!({"created":true,"session":session,"digest":digest}))
     } else {
         bounded(
-            json!({"session":session,"previous":previous,"role":role,"digest":digest,"preferences":records,"catalog":catalog.read().await?,"scope":scope,"account":"local-imports","prompt_revision":pinned.revision}),
+            json!({"session":session,"previous":previous,"role":role,"digest":digest,"preferences":records,"attachments":binding.context().attachments(),"catalog":catalog.read().await?,"scope":scope,"account":"local-imports","prompt_revision":pinned.revision}),
             policy,
         )
     }

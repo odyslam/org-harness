@@ -40,6 +40,34 @@ before replacing with `Some(revision)`. It reads back the committed result. A lo
 reply or conflicting readback can leave a committed change: read current state
 and review it; do not blindly retry or assume no write occurred.
 
+## Server guidance
+
+A host can select the reviewed text from Nanocode MCP
+`InitializeResult.instructions` for a connected account. Include this optional
+field **inside** the catalog supplied to `catalog_replace` on either host.
+
+```json
+{
+  "server_instructions": [
+    {"account":"team-calendar","configuration":"v3","instructions":"Check the event time zone before comparing availability."}
+  ]
+}
+```
+
+Use the exact account ID and configuration revision. Rust callers can use
+`Catalog::with_server_instructions`. Admission converts each selection to a
+versioned procedure with the reserved ID `org-server-guidance-v1.<account>`
+and the exact set of capability IDs for that account. Duplicate selections,
+unknown or unavailable accounts, absent capabilities and stale revisions fail.
+The usual installation check still verifies each actual tool contract.
+
+Catalog readback contains the resulting procedures and selected IDs. When
+replacing guidance, remove the old generated procedure and selection before
+supplying the new field. Reusing stale generated guidance after changing the
+account configuration fails. Review a new session after replacement. Never
+pass raw server output, credentials or unreviewed instructions through this
+path. Guidance cannot authorize actions or substitute for live evidence.
+
 ## Compose and refresh
 
 1. Read the current catalog for the authenticated scope/account.
