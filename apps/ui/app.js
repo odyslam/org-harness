@@ -44,7 +44,7 @@ let sending = false, ready = false, reviewed = null, problem = null, authGenerat
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* display state only */ } };
 let folded = stored('chat-folded', []), unfolded = stored('chat-unfolded', []);
-let pins = stored('chat-pins', []), seen = stored('chat-seen', null), dismissed = stored('chat-dismissed', []);
+let pins = stored('chat-pins', []), seen = stored('chat-seen', null);
 
 function lock() {
   authGeneration++; token = null; sessionStorage.removeItem('desk-token');
@@ -145,13 +145,6 @@ async function submit() {
   } catch (error) { if (generation === authGeneration) problem = error.message; }
   finally { if (generation === authGeneration) { sending = false; render(true); } }
 }
-// Every message, typed or picked from a card, is a reply in the open chat after its last turn.
-function send(prompt, choice = false) {
-  if (pending) return;
-  const last = lastTurn();
-  pending = {session: current, space: currentSpace()?.id, thread: !!chatOf(current)?.parent, request: crypto.randomUUID(), prompt, choice, after: last?.request || null, acknowledge: last?.state.status === 'interrupted' ? last.request : null};
-  submit();
-}
 // Check the saved chat before letting the person edit and send again.
 async function discard() {
   const job = pending;
@@ -170,6 +163,60 @@ async function stop(turn) {
   render();
 }
 
+// Agents offer choices in their own words: a reply that ends with a question and a numbered list.
+// Turns carry only reply text, so this reads that shape. Anything else stays an ordinary reply.
+const plainText = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim();
+function choicesOf(text) {
+  const lines = (text || '').trimEnd().split('\n'), items = [];
+  let i = lines.length - 1, more = [];
+  for (; i >= 0; i--) {
+    const item = lines[i].match(/^ {0,3}(\d+)[.)]\s+(.+)/);
+    if (item) { items.unshift({n: Number(item[1]), text: item[2], more}); more = []; }
+    else if (/^\s{2,}\S/.test(lines[i])) more = [lines[i].replace(/^\s*(?:[-*+]\s+)?/, ''), ...more];
+    else if (lines[i].trim()) break;
+  }
+  if (more.length || items.length < 2 || items.length > 6 || items.some((item, k) => item.n !== k + 1)) return null;
+  const asked = plainText(lines[i] || '').replace(/:$/, '').split(/(?<=[.!])\s+/).at(-1);
+  if (!asked.endsWith('?')) return null;
+  const options = items.map(({text, more}) => {
+    const recommended = /[([]\s*recommended\s*[)\]]/i.test(text), clean = text.replace(/\s*[*_]*[([]\s*recommended\s*[)\]][*_]*/ig, '').trim();
+    const [, label, detail = ''] = clean.match(/^\*\*(.+?)\*\*[\s:.–—-]*(.*)$/) || clean.match(/^(.+?)\s+[–—-]\s+(.+)$/) || [, clean];
+    return {label: plainText(label), detail: plainText([detail, ...more].join(' ')), recommended};
+  });
+  return options.every(o => o.label) ? {question: asked, options} : null;
+}
+// The open chat's offer, if its last reply asked the person who wrote the turn to choose.
+// Spaces get no card: how the agent takes part in a space is not settled, so a pick there might reach no one.
+function offerOf(blocked) {
+  const last = lastTurn();
+  if (blocked || pending || currentSpace() || !last || last.state.status !== 'completed' || (last.sender && last.sender !== member) || dismissed.includes(`${current}/${last.request}`)) return null;
+  const found = choicesOf(last.state.answer);
+  return found && {...found, session: current, request: last.request, key: `${current}/${last.request}`};
+}
+let dismissed = stored('chat-dismissed', []); // chat/turn IDs only
+function dismiss(offer) { dismissed = [...dismissed, offer.key].slice(-200); store('chat-dismissed', dismissed); render(); $('#message').focus(); }
+// A pick is a regular reply, sent like a typed one after the turn it was offered for, and only if that is still the chat's last turn.
+function choose(offer, option) {
+  if (pending || current !== offer.session || lastTurn()?.request !== offer.request) { render(); return; }
+  pending = {session: current, request: crypto.randomUUID(), prompt: option.label, choice: true, after: offer.request, acknowledge: null};
+  submit();
+}
+function renderChoices(offer) {
+  const box = $('#choices'), own = $('#own');
+  box.hidden = own.hidden = !offer;
+  if (!offer) { box.dataset.offer = ''; return; }
+  own.textContent = String(offer.options.length + 1);
+  if (box.dataset.offer === offer.key) return; // keep focus and hover while the same offer stays up
+  box.dataset.offer = offer.key; box.setAttribute('aria-label', offer.question);
+  const head = node('div', 'choices-head');
+  head.append(node('div', 'notice-text', offer.question), iconButton('close', 'Dismiss suggestions', () => dismiss(offer)));
+  box.replaceChildren(head, ...offer.options.map((option, k) => {
+    const b = button('', () => choose(offer, option)), text = node('span', 'choice-text'); b.className = 'option choice';
+    text.append(node('span', undefined, option.label)); if (option.detail) text.append(node('span', 'hint', option.detail));
+    b.append(node('span', 'n', String(k + 1)), text); if (option.recommended) b.append(node('span', 'rec', 'Recommended'));
+    return b;
+  }));
+}
 const REASON = {cancelled: 'You stopped this reply.', failed: 'This reply failed before it finished.', host_restarted: 'The desk restarted before this reply finished.'};
 const STAGE = {thinking: 'Thinking…', tool: 'Using a tool…', compacting: 'Condensing the conversation…'};
 
@@ -360,57 +407,6 @@ function showSpace(space) {
   }));
   openDialog(space.name, ...content);
 }
-// Agents offer choices in their own words: a reply that ends with a question and a numbered list.
-// Turns carry only reply text, so this reads that shape. Anything else stays an ordinary reply.
-const plainText = text => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim();
-function choicesOf(text) {
-  const lines = (text || '').trimEnd().split('\n'), items = [];
-  let i = lines.length - 1, more = [];
-  for (; i >= 0; i--) {
-    const item = lines[i].match(/^ {0,3}(\d+)[.)]\s+(.+)/);
-    if (item) { items.unshift({n: Number(item[1]), text: item[2], more}); more = []; }
-    else if (/^\s{2,}\S/.test(lines[i])) more = [lines[i].replace(/^\s*(?:[-*+]\s+)?/, ''), ...more];
-    else if (lines[i].trim()) break;
-  }
-  if (more.length || items.length < 2 || items.length > 6 || items.some((item, k) => item.n !== k + 1)) return null;
-  const asked = plainText(lines[i] || '').replace(/:$/, '').split(/(?<=[.!])\s+/).at(-1);
-  if (!asked.endsWith('?')) return null;
-  const options = items.map(({text, more}) => {
-    const recommended = /[([]\s*recommended\s*[)\]]/i.test(text), clean = text.replace(/\s*[*_]*[([]\s*recommended\s*[)\]][*_]*/ig, '').trim();
-    const [, label, detail = ''] = clean.match(/^\*\*(.+?)\*\*[\s:.–—-]*(.*)$/) || clean.match(/^(.+?)\s+[–—-]\s+(.+)$/) || [, clean];
-    return {label: plainText(label), detail: plainText([detail, ...more].join(' ')), recommended};
-  });
-  return options.every(o => o.label) ? {question: asked, options} : null;
-}
-// The open chat's offer, if its last reply asked the person who wrote the turn to choose.
-function offerOf(blocked) {
-  const last = lastTurn();
-  if (blocked || pending || !last || last.state.status !== 'completed' || (last.sender && last.sender !== member) || dismissed.includes(`${current}/${last.request}`)) return null;
-  const found = choicesOf(last.state.answer);
-  return found && {...found, session: current, request: last.request, key: `${current}/${last.request}`};
-}
-function dismiss(offer) { dismissed = [...dismissed, offer.key].slice(-200); store('chat-dismissed', dismissed); render(); $('#message').focus(); }
-// A pick is a regular reply, checked against the chat and turn it was offered in.
-function choose(offer, option) {
-  if (current !== offer.session || lastTurn()?.request !== offer.request) { render(); return; }
-  send(`${currentSpace() && !chatOf(current)?.parent ? '@Agent ' : ''}${option.label}`, true);
-}
-function renderChoices(offer) {
-  const box = $('#choices'), own = $('#own');
-  box.hidden = own.hidden = !offer;
-  if (!offer) { box.dataset.offer = ''; return; }
-  own.textContent = String(offer.options.length + 1);
-  if (box.dataset.offer === offer.key) return; // keep focus and hover while the same offer stays up
-  box.dataset.offer = offer.key; box.setAttribute('aria-label', offer.question);
-  const head = node('div', 'choices-head');
-  head.append(node('div', 'notice-text', offer.question), iconButton('close', 'Dismiss suggestions', () => dismiss(offer)));
-  box.replaceChildren(head, ...offer.options.map((option, k) => {
-    const b = button('', () => choose(offer, option)), text = node('span', 'choice-text'); b.className = 'option choice';
-    text.append(node('span', undefined, option.label)); if (option.detail) text.append(node('span', 'hint', option.detail));
-    b.append(node('span', 'n', String(k + 1)), text); if (option.recommended) b.append(node('span', 'rec', 'Recommended'));
-    return b;
-  }));
-}
 function render(jump = false) {
   const scroll = $('#scroll'), follow = jump || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
   const chat = chatOf(current), last = lastTurn(), running = isRunning(chat), space = currentSpace();
@@ -467,10 +463,11 @@ function render(jump = false) {
   const typed = !!$('#message').value.trim();
   // In a space, others keep writing while the agent works, so Stop shows only when the box is empty.
   const stops = running && !(space && typed) && space?.role !== 'viewer';
-  $('#message').placeholder = offer ? (space && !parent ? 'Type your own answer, with @Agent' : 'Type your own answer') : parent ? 'Message this thread' : space ? 'Message everyone, or type @Agent to ask the agent' : 'Type a message';
+  $('#message').placeholder = parent ? 'Message this thread' : space ? 'Message everyone, or type @Agent to ask the agent' : 'Type a message';
   const send = setIcon($('#send'), stops ? 'stop' : 'up');
   send.title = stops ? 'Stop' : 'Send'; send.setAttribute('aria-label', send.title);
   send.disabled = stops ? false : blocked || !typed;
+  if (offer) $('#message').placeholder = 'Type your own answer';
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
 
@@ -493,12 +490,13 @@ $('#choices').addEventListener('keydown', e => {
 });
 $('#composer').addEventListener('submit', e => {
   e.preventDefault();
+  const last = lastTurn();
   if ($('#send').disabled) return;
   const live = chatOf(current)?.turns.find(t => t.state.status === 'running');
   if (live && !(currentSpace() && message.value.trim())) { stop(live); return; }
   if (pending) return;
-  const prompt = message.value.trim();
-  message.value = ''; grow(); send(prompt);
+  pending = {session: current, space: currentSpace()?.id, thread: !!chatOf(current)?.parent, request: crypto.randomUUID(), prompt: message.value.trim(), after: last?.request || null, acknowledge: last?.state.status === 'interrupted' ? last.request : null};
+  message.value = ''; grow(); submit();
 });
 $('#new-chat').addEventListener('click', () => openChat(null));
 for (const name of ['inbox', 'all']) $(`#view-${name}`).addEventListener('click', () => { view = name; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
