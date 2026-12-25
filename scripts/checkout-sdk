@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+sdk=${1:?checkout required}
+pin=${2:?pin file required}
+source=${3:?repository required}
+revision=$(cat "$pin")
+case "$revision" in *[!0-9a-f]*|'') echo "Invalid $pin" >&2; exit 1 ;; esac
+[ "${#revision}" = 40 ] || { echo "Invalid $pin" >&2; exit 1; }
+
+if [ ! -e "$sdk" ]; then
+  git clone --no-hardlinks --no-checkout -- "$source" "$sdk"
+else
+  [ -e "$sdk/.git" ] || { echo "$sdk must be a separate checkout" >&2; exit 1; }
+  [ -z "$(git -C "$sdk" status --porcelain --untracked-files=no)" ] || { echo "$sdk has tracked changes" >&2; exit 1; }
+  if [ "$(git -C "$sdk" rev-parse HEAD)" = "$revision" ]; then exit 0; fi
+  if git -C "$sdk" symbolic-ref -q HEAD >/dev/null; then
+    echo "Refusing to switch a branch in $sdk" >&2
+    exit 1
+  fi
+fi
+
+if ! git -C "$sdk" cat-file -e "$revision^{commit}" 2>/dev/null; then
+  git -C "$sdk" fetch --no-tags -- "$source" "$revision"
+fi
+if ! git -C "$sdk" symbolic-ref -q HEAD >/dev/null && ! git -C "$sdk" merge-base --is-ancestor HEAD "$revision"; then
+  # Detached trees produced by the former bootstrap, including partial patch series.
+  case "$(basename "$pin"):$(git -C "$sdk" rev-parse 'HEAD^{tree}')" in
+    nanocode.rev:3a479bf0a7e2962e37b5b9244a3bf45aa6a5586d|\
+    nanocode.rev:7b40c52ebd9fc544866b74cb0838e34aac10efc1|\
+    nanocode-ts.rev:e93352643e7f21f8242853c8c5f4374cd5d9edec|\
+    nanocode-ts.rev:ffd2dd5eeb0cd9601442a36c635082a73b10244e|\
+    nanocode-ts.rev:1afa2b4d8aa13c4acb0e50b3034c0c3d78fb3988) ;;
+    *) echo "Refusing to replace an unknown SDK checkout in $sdk" >&2; exit 1 ;;
+  esac
+fi
+git -C "$sdk" checkout --no-overwrite-ignore --detach "$revision"

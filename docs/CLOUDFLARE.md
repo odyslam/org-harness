@@ -64,10 +64,11 @@ runs the SDK's own `build:ts`, then builds application WASM and the SDK's `front
 agent WASM with Antigravity and Pi enabled. The host imports package exports.
 `checks/boundaries.mjs` checks the package location and catches deep imports and
 direct inbox driving in the application. The agent
-build uses nanocode-ts's `sdk-revision.json` in `.deps/nanocodex`. Bootstrap applies the same carried Rust patches to both checkouts; verification requires identical trees.
-`scripts/verify-cloudflare-sdk` requires that revision to equal the application's
-`nanocode.rev` and verifies both clean checkouts. It also requires `.deps/nanocode-ts` to equal
-`nanocode-ts.rev` plus `patches/nanocode-ts`. Both builds are locked and offline.
+build reads the SDK from `.deps/nanocodex`. The wrapper's `sdk-revision.json`
+must name the exact commit in `nanocode.rev`. Bootstrap installs both Rust
+checkouts at that commit and the wrapper at `nanocode-ts.rev`.
+`scripts/verify-cloudflare-sdk` rejects mismatched or dirty checkouts.
+Both builds are locked and offline.
 The application applies stricter indexed-access and optional-property checks against
 compiled dependency declarations. This is a focused source build, not a full
 nanocode-ts release build. Generated agent WASM lives in `output/cloudflare-sdk/agent.wasm`.
@@ -635,7 +636,7 @@ Object class names are stable.
 
 ### Configure a plan
 
-Run `scripts/bootstrap-cloudflare` to apply the pinned patches before building.
+Run `scripts/bootstrap-cloudflare` to install the pinned forks before building.
 Use Node 26 for the host. From the repository root, build both WASM modules and
 prepare a private deployment file.
 

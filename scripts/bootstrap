@@ -2,13 +2,6 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
-revision=$(cat nanocode.rev)
-if [ ! -d .deps/nanocode ]; then
-  mkdir -p .deps
-  git clone --no-hardlinks --no-checkout "${1:-https://github.com/odyslam/nanocode}" .deps/nanocode
-  git -C .deps/nanocode checkout --detach "$revision"
-fi
-# Apply missing carried patches from a verified pin or patch prefix.
-scripts/patch-sdk .deps/nanocode
+scripts/checkout-sdk .deps/nanocode nanocode.rev "${1:-https://github.com/odyslam/nanocode}"
 scripts/verify-sdk
 cargo fetch --locked

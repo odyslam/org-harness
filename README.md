@@ -383,7 +383,7 @@ scripts/operator-demo output/operator-demo
 ```
 
 Without an argument, bootstrap clones the SDK from its GitHub repository.
-It then applies the nanocode patches carried in [`patches/nanocode`](patches/nanocode/README.md).
+It checks out the exact [fork revision](docs/SDK.md#pinned-build-inputs).
 The demo directory must not exist. Use a new directory for another run.
 
 The demo starts a real nanocode Claude runtime with scripted model responses.
@@ -565,7 +565,7 @@ Recurring external actions still require separate scheduling and approval.
 - `apps/local`: local review desk, bounded provider adapters, task/review workers, SQLite host and scripted checks.
 - `apps/cloudflare` contains the Rust WASM bridge, host adapters and an example
   Worker. See [Cloudflare ownership](docs/CLOUDFLARE.md#ownership) for the individual boundaries.
-- `.deps/nanocode`: isolated SDK checkout pinned by `nanocode.rev`, plus the patches in `patches/nanocode` that bootstrap applies. Do not edit it.
+- `.deps/nanocode`: isolated SDK checkout pinned by `nanocode.rev`. Do not edit it.
 
 Nanocode owns inference, transcript, tool execution, and durable session recovery.
 The organizational library owns scope and the effective context snapshot.
@@ -605,7 +605,7 @@ cargo fmt -p org-harness -p org-harness-local
 
 Do not use `cargo fmt --all`: it also traverses local path dependencies.
 
-The dependency patches preserve nanocode's selected serde, TLS, and support implementations.
+The workspace Cargo overrides preserve nanocode's selected serde, TLS, and support implementations.
 The compiler wrapper remains enabled. Remote build-cache acquisition is disabled.
 Native SQLite uses the SDK's owning worker and full synchronization.
 The macOS development profile preserves the SDK's unpacked/no-strip configuration.

@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Check exact dependency pins using isolated local Git fixtures."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+(root/'output').mkdir(exist_ok=True)
+env = {**os.environ, 'GIT_CONFIG_GLOBAL':'/dev/null', 'GIT_CONFIG_NOSYSTEM':'1',
+       'GIT_AUTHOR_NAME':'Fixture', 'GIT_AUTHOR_EMAIL':'fixture@example.invalid',
+       'GIT_COMMITTER_NAME':'Fixture', 'GIT_COMMITTER_EMAIL':'fixture@example.invalid'}
+
+def run(*args, ok=True):
+    result = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True)
+    if ok:
+        assert result.returncode == 0, (args, result.stderr)
+    return result
+
+def git(repo, *args):
+    return run('git', '-C', str(repo), *args).stdout.strip()
+
+with tempfile.TemporaryDirectory(prefix='sdk-pins-', dir=root/'output') as temp:
+    state = Path(temp)
+    source = state/'source'
+    source.mkdir()
+    git(source, 'init', '-q', '--initial-branch=master')
+    (source/'content').write_text('base\n')
+    git(source, 'add', 'content')
+    git(source, 'commit', '-qm', 'base')
+    base = git(source, 'rev-parse', 'HEAD')
+    pin = state/'nanocode.rev'
+    pin.write_text(base+'\n')
+    checkout = state/'clone'
+
+    def sync(ok=True):
+        return run(str(root/'scripts/checkout-sdk'), str(checkout), str(pin), str(source), ok=ok)
+
+    def verify(ok=True):
+        return run(str(root/'scripts/verify-sdk'), str(checkout), str(pin), ok=ok)
+
+    sync()
+    verify()
+    (source/'content').write_text('upstream\n')
+    git(source, 'commit', '-qam', 'upstream')
+    updated = git(source, 'rev-parse', 'HEAD')
+    pin.write_text(updated+'\n')
+    assert verify(ok=False).returncode != 0
+    sync()
+    sync()
+    verify()
+    assert git(checkout, 'rev-parse', 'HEAD') == updated
+    (checkout/'content').write_text('local\n')
+    assert sync(ok=False).returncode != 0 and verify(ok=False).returncode != 0
+    assert (checkout/'content').read_text() == 'local\n'
+    git(checkout, 'commit', '-qam', 'unknown')
+    unknown = git(checkout, 'rev-parse', 'HEAD')
+    assert sync(ok=False).returncode != 0 and verify(ok=False).returncode != 0
+    assert git(checkout, 'rev-parse', 'HEAD') == unknown
+    git(checkout, 'switch', '-q', 'master')
+    assert sync(ok=False).returncode != 0
+    assert git(checkout, 'branch', '--show-current') == 'master'
+    pin.write_text('not-a-commit\n')
+    assert sync(ok=False).returncode != 0
+
+print('PASS exact SDK pins, clean upgrade and idempotence, dirty, divergent, branch and malformed pin refusal')

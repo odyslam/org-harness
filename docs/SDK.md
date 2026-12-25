@@ -1,76 +1,48 @@
 # SDK dependency boundary
 
-The application is a Rust consumer of nanocode, not an application inside its SDK.
-Memory, organizational scope, task completion and explicit approvals live in the
-harness. Shared headless controls live in `org-harness-desk`; native hosting lives in `apps/local`; Cloudflare I/O and WASM bindings
-live in `apps/cloudflare` and nanocode-ts.
+Nanocode owns the native loop, persistence and transport. The harness owns
+memory scope, task outcomes and explicit approvals. Cloudflare bindings live
+in nanocode-ts and the application host in `apps/cloudflare`.
 
 ## Why the current pins use forks
 
-The inspected upstream Rust head is `4492fcd4aaec705504eebddbd47ddafed2af076f`
-(December 25, 2026 UTC). The pinned SDK contains two generic changes required by
-this application:
+| Dependency | Upstream base | Pinned fork |
+| --- | --- | --- |
+| Rust | [4492fcd4a](https://github.com/nanocodexyz/nanocode/commit/4492fcd4aaec705504eebddbd47ddafed2af076f) | [odyslam/nanocode at 6df98b6f9](https://github.com/odyslam/nanocode/commit/6df98b6f9ebcf5d5c857552101ab2a49232ede4c) |
+| TypeScript, WASM and Cloudflare | [6c7052a](https://github.com/nanocodexyz/nanocode-ts/commit/6c7052afcde6b83c63ca5120838db9a599571964) | [odyslam/nanocode-ts at 53bf9bc64](https://github.com/odyslam/nanocode-ts/commit/53bf9bc64630342349bea46a5b3c01eb040e103c) |
 
-| Commit | Contract used by this application |
-| --- | --- |
-| `d147e46dc` | Extends Rust failure blocking to Stop/SubagentStop, preserving upstream lifecycle receipts and interrupted-callback non-replay. |
-| `915d7b5e3` | `LoopGuard` supplies TurnStart context and checks Resume, BeforeTool and TurnStop inside the native Claude, Codex, Antigravity and Pi loops. |
+The Rust fork adds `LoopGuard` at turn start, resume, before a tool and at
+completion for Claude, Codex, Antigravity and Pi. It preserves the host request
+ID across those checks. Blocking Claude lifecycle callbacks fail closed and
+interrupted callbacks retain their receipts. [Rust proposal #1635](https://github.com/nanocodexyz/nanocode/pull/1635)
+covers the generic changes. The fork also uses rusqlite 0.41 for the store
+and simulator.
 
-[Upstream proposal #1635](https://github.com/nanocodexyz/nanocode/pull/1635)
-covers generic loop guards and lifecycle failure handling. The harness keeps its
-verified pins until a compatible Rust and wrapper pair passes the same checks.
-
-Inspected upstream still has no `LoopGuard` or equivalent all-backend contract.
-Its Claude lifecycle error branch blocks UserPromptSubmit and PreCompact, but
-turns Stop/SubagentStop callback failures into diagnostics. A completion callback
-that cannot refuse completion does not preserve the harness's task discipline.
-See [Claude hooks at the inspected revision](https://github.com/nanocodexyz/nanocode/blob/4492fcd4aaec705504eebddbd47ddafed2af076f/crates/backends/claude/src/hooks.rs).
-
-The inspected nanocode-ts head is `6c7052afcde6b83c63ca5120838db9a599571964`.
-It also lacks this generic guard in `RuntimeOptions`. The application's wrapper
-fork exposes native lifecycle/pre-tool callbacks, delegates failure handling to
-Rust and marshals native loop guards. It does not own organizational policy.
-[Upstream wrapper proposal #347](https://github.com/nanocodexyz/nanocode-ts/pull/347)
-exposes that guard through Cloudflare composition, adds exact-request session
-execution and checks model sends. It depends on the Rust proposal. Both are
-drafts. The application uses the verified pins and carries the matching interfaces
-until a compatible SDK pair is available.
-
-Using those unmodified upstream heads would remove required hooks or move policy
-outside the native loop. Neither is acceptable. The fork is therefore still
-needed for this bounded generic delta, not for organizational memory, hosting or
-hands. There is no architectural reason for a permanent application-specific SDK
-fork. Once upstream provides the equivalent contracts, switch a qualified Rust/TS
-pair and remove carried patches only after the native/WASM, denial, interruption
-and downstream persisted-format gates pass.
-
-Do not independently repin the two repositories to master. The inspected TS head
-itself pins Rust `0ab9e0929ae710ddd7cbffcd43801d2ecb319955`, not the Rust head above;
-its latest returned release artifact is also a different revision. A source/API
-review does not prove installed compatibility or a passing SDK release gate.
+The wrapper retains the Claude callback API and exposes the native guard
+through `RuntimeOptions`, Cloudflare `App` and `Split`. It adds exact-request
+sessions, per-attempt plan checks and opt-in HTTPS for Codex subscriptions.
+[Wrapper proposal #347](https://github.com/nanocodexyz/nanocode-ts/pull/347)
+depends on the Rust proposal. The upstream wrapper base pins an older Rust
+commit. Switch both pins together when equivalent upstream APIs pass the
+native, WASM, denial, recovery and persisted-format checks.
 
 ## Pinned build inputs
 
-The Rust pin is `915d7b5e30b84740d0bda160a84974463b3d9c05` in
-[`nanocode.rev`](../nanocode.rev); the wrapper pin is
-`83a2ee38a19c07125adcbf49fb0f3662096cdb77` in
-[`nanocode-ts.rev`](../nanocode-ts.rev). Bootstrap applies the carried patches:
+[`nanocode.rev`](../nanocode.rev) selects the same Rust commit for native
+and WASM builds. [`nanocode-ts.rev`](../nanocode-ts.rev) selects the wrapper.
+Its [SDK revision](https://github.com/odyslam/nanocode-ts/blob/53bf9bc64630342349bea46a5b3c01eb040e103c/sdk-revision.json)
+must match the Rust pin. The forks contain the changes directly.
 
-- [`patches/nanocode`](../patches/nanocode): consistent host request identity in
-  native guard callbacks and the rusqlite 0.41 store/lockfile update.
-- [`patches/nanocode-ts`](../patches/nanocode-ts): the matching SQLite lockfile and
-  an opt-in `codex_options.subscription_https` switch. It exposes the existing
-  Rust Responses HTTPS and full-history mode to hosts that authorize each
-  HTTP dispatch. Default ChatGPT WebSocket behavior stays unchanged.
-  The third patch carries the Cloudflare session, App and plan dispatch changes
-  from [the SDK contribution](https://github.com/nanocodexyz/nanocode-ts/commit/a96d2ce244a4f8860a6b26a8f830d2f4d934f328).
+`scripts/bootstrap` and `scripts/bootstrap-cloudflare` install detached
+checkouts. An upgrade accepts a clean ancestor or an exact tree from the
+previous patch series. It refuses to move a branch or replace tracked edits
+or an unknown divergent checkout. For a custom source, supply a local clone
+containing the exact revision. Preserve any independent work outside `.deps`.
 
-`scripts/verify-sdk` checks the exact pin-plus-patches tree, not merely ancestry.
-`scripts/verify-cloudflare-sdk` also checks identical native/WASM Rust trees and
-the wrapper tree. A supplied agent-WASM receipt binds both trees and the exact
-artifact bytes/hash. These integrity checks do not establish the SDK's full release
-gate. The earlier SDK-wide failures described in the ledger are historical
-baseline evidence, not a current green or red verdict.
+`scripts/verify-sdk` requires the exact commit and a clean tracked tree.
+`scripts/verify-cloudflare-sdk` also checks the wrapper pin and both Rust
+checkouts. A supplied agent WASM receipt binds the commit and tree IDs to
+the artifact length and digest. Rebuild the agent after changing either pin.
 
 ## Capabilities that do not require fork changes
 
@@ -81,10 +53,7 @@ workbench, exact-session lease policy and approval rules outside nanocode.
 
 Shared memory uses nanocode SQL. Private history uses `SqlGates`, `GateLogIndex`
 and `LogQueryTools`. These do not require a second persistence engine or a copied
-inference loop. The fork supplies native execution hooks and the carried SDK changes expose
-those hooks and exact-request control on Cloudflare.
-The carried SQLite compatibility update remains a build input until incorporated
-into the chosen dependency pins; it does not justify an application-specific SDK.
+inference loop.
 Hosted session review and space management also add no SDK primitive: they compose
 the existing session registry, preference snapshot, catalog CAS and organizational
 space rules in Rust. TypeScript authenticates/routes and asks the host to provision
@@ -123,7 +92,7 @@ file. Only build a capability here when these foundations cannot express it.
 
 - **Hosting** uses the public `nanocode-ts/cloudflare/session` entry point for
   private SQL and native execution. The SDK's `App` and `Split` compositions now
-  accept the same guard in the carried patch. Their standard session object owns
+  accept the same guard in the pinned fork. Their standard session object owns
   its alarm and recovery. `Objects.create` delegates to that same composition.
   Replacing the private object with it would introduce a second recovery owner.
   The harness needs atomic updates of task acknowledgments, opt-in review

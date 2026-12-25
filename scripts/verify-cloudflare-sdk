@@ -4,7 +4,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 scripts/verify-sdk
 ts_revision=$(cat nanocode-ts.rev)
-scripts/verify-sdk .deps/nanocode-ts nanocode-ts.rev patches/nanocode-ts
+scripts/verify-sdk .deps/nanocode-ts nanocode-ts.rev
 ts_tree=$(git -C .deps/nanocode-ts rev-parse "HEAD^{tree}")
 sdk_revision=$(python3 -c 'import json; print(json.load(open(".deps/nanocode-ts/sdk-revision.json"))["revision"])')
 [ "$sdk_revision" = "$(cat nanocode.rev)" ] || { echo 'native and WASM must use the same Rust SDK revision' >&2; exit 1; }
