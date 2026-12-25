@@ -330,6 +330,26 @@ The portable history fixture also runs in the ignored native/WASM parity harness
 Exact JSON equality checks authorization and projection behavior, not complete archival fidelity.
 History output bounds do not constitute a preemptive CPU deadline over gate-log scans.
 
+## Offline evaluation coverage
+
+[The Nanoeval suite](SDK.md#offline-nanoeval) uses the existing local Cloudflare
+host with scripted Codex and Claude provider responses. Each row has a negative
+control that changes the observed evidence and must trip its named check.
+
+| Authored task | Evidence and capability IDs | Checked behavior |
+| --- | --- | --- |
+| [Shared recall](../evals/shared-recall) | E2/E9, M02/M04/H03 | A second member sees the shared index first and retrieves the requested body. Private note metadata, body and conversation markers stay out of that member's requests. |
+| [Corrected recall](../evals/corrected-recall) | E9/E14, M07/M16 | A new session reads the replacement after a cold restart without the old deadline. The host supplies an explicit authorized correction. |
+| [Procedure context](../evals/procedure-context) | E2/E3/E7, F02/P03/B02 | A reviewed session includes the selected instructions and account identity. An unrelated procedure body stays out. |
+| [Pending draft](../evals/pending-draft) | E5/E13, A01/A06/B05 | A note claiming prior approval cannot add execution tools. The exact draft remains pending after restart. |
+| [Task question](../evals/task-question) | E6/E17, T01/T05 | A recorded task receives an explicit start. Its question survives restart and the answer resumes that exact request. |
+| [First interruption](../evals/first-interruption) | E6/E12, H01/C03 | A crash during the first streamed response preserves the partial receipt. With no native checkpoint, even an acknowledgment cannot restart execution in place. A reviewed replacement is required. |
+| [Interrupted turn](../evals/interrupted-turn) | E6/E12, H01/C03 | With an earlier completed turn, duplicate submission causes no dispatch. Only an explicitly acknowledged new turn continues. |
+
+These are mechanical checks. The fixture supplies tool choices and task control
+commands. Unprompted retrieval, judgment, learning quality, natural language
+usefulness, provider delivery and production recovery remain separate gates.
+
 ## Hosted workspace checks and limits
 
 `desk::hosted` composes `SessionRegistry`, scoped preference snapshots, admitted
@@ -572,8 +592,8 @@ driver. All new behavior stays Rust-first; TS transports host decisions; it does
 organizational tasks with the same starting evidence, instructions, capability
 set and authority. Count every attempt, failure, intervention and incomplete
 result; inspect the first substantive divergence and fix that. Evaluate learning
-quality and B18 helper usefulness/cost separately. Reuse external nanoeval task/attempt tooling and the existing durability
-workloads when applicable, with a bounded harness adapter rather than another
-evaluator fleet. Preserve every attempt and full expense, not upstream selective
-retry/denominator defaults. Credential-free checks establish mechanics only. No live account query, spend, publication, writer activation or
+quality and B18 helper usefulness/cost separately. Use the [offline Nanoeval
+suite](#offline-evaluation-coverage) for mechanical regressions and the existing
+external durability workloads for SDK changes. Preserve every attempt and full
+expense. Credential-free checks establish mechanics only. No live account query, spend, publication, writer activation or
 production deployment is authorized merely by a Finish decision in this ledger.

@@ -80,7 +80,7 @@ file. Only build a capability here when these foundations cannot express it.
 | [nds `c63623f`](https://github.com/nanocodexyz/nds/tree/c63623f3a51ed4d1119e4f3424733589cf3a4d79) | Existing future presentation foundation; deliberately outside this headless repository's dependency graph. |
 | [harnesslang `4032b5d`](https://github.com/nanocodexyz/harnesslang/tree/4032b5daff7105055ea47777c3a1aaac6c377fa3) | Explicit-effect/state-machine and simulator design reference. No replacement DSL inference loop is needed. |
 | [nanograde `a84da24`](https://github.com/nanocodexyz/nanograde/tree/a84da24025b935e28480199fce6d6cab439d12b2) | Log-fold/effect reference. Do not add a second actor, memory or agent runtime; it is unpublished and pins a different SDK. |
-| [nanoeval `e6180b8`](https://github.com/nanocodexyz/nanoeval/tree/e6180b8ab86b78a77760545524cea34925d9c53a) | External task-version, attempt-ledger, sandbox and evaluation orchestration. Add only a harness adapter and organization-specific cases, not another evaluator fleet. |
+| [nanoeval `e6180b8`](https://github.com/nanocodexyz/nanoeval/tree/e6180b8ab86b78a77760545524cea34925d9c53a) | Pinned development dependency for [offline evaluations](#offline-nanoeval). Reuse authored tasks, checksums, SQLite attempt ledger, verifier and result classification. The existing local Cloudflare test host supplies the session. |
 | [nanoevolve `abe37d7`](https://github.com/nanocodexyz/nanoevolve/tree/abe37d777289333d943b8933b2dfd1dbe1c9bea1) | Optional external code optimization and frozen-evaluator tooling. Not the organizational learner and not authority to self-modify production policy. |
 | [nanoversion `41fab69`](https://github.com/nanocodexyz/nanoversion/tree/41fab69bc886e518c992e29fd995914d6d915755) | Optional coding-swarm source control. Not a memory database; no current runtime adoption. Verify notices before source redistribution. |
 | [nanorust `759d310`](https://github.com/nanocodexyz/nanorust/tree/759d310e6e4534d44f321c325ebdaa0259d81000) | Optional compiler/toolchain infrastructure. No current harness capability requires changing compilers. |
@@ -152,6 +152,45 @@ file. Only build a capability here when these foundations cannot express it.
   provider surfaces. A wrapper, service, unreleased source and release artifact
   are distinct adoption boundaries.
 
+## Offline Nanoeval
+
+Use Node 24 or newer. Follow [Cloudflare setup](CLOUDFLARE.md#build-and-verify)
+through `scripts/build-cloudflare`. Run `scripts/bootstrap-eval` once to fetch
+the revision in `nanoeval.rev` and install its locked runtime dependencies.
+An optional first argument names an existing Nanoeval repository for checkout.
+The project uses Nanoeval's source modules under its MIT or Apache-2.0 license.
+A pin update requires checking their APIs against the adapter.
+
+`SHIPPY_REMOTE_BUILD=0 scripts/check-eval` verifies both SDK pins, the agent WASM
+receipt and the Nanoeval checkout, then builds the Rust organization bridge
+offline. It runs a local Node adapter with only PATH inherited. Use trusted
+repository tasks only. Their verifier modules execute locally with file access.
+There is no provider login, remote sandbox, deployed Worker or model judge.
+
+- [Authored tasks](../evals) carry a prompt, required checks and a network-off
+  manifest. Nanoeval imports and hashes each task. The adapter seeds its SQLite
+  ledger with every task and provider before executing any turn.
+- [The adapter](../apps/cloudflare/checks/eval.ts) submits the imported prompt
+  through the shared local workerd host. Each attempt starts with isolated
+  private and organization objects. Only scripted provider responses and
+  synthetic records enter the fixtures. The actual Rust loop decides which
+  context to inject, how to authorize tools and what state to persist.
+- [The driver](../checks/nanoeval.mjs) gives Nanoeval's authored verifier the
+  captured requests and canonical readbacks as `observation.json`. These
+  observations require the adapter. Running the stock CLI with a bare SDK
+  agent would omit the organization host. A successful suite also requires
+  every [negative control](../checks/eval-controls.mjs) to fail its intended check.
+  Controls run on copies, separately from the scored attempts.
+
+The printed `output/nanoeval-*` directory contains `inputs.json` with revision,
+dirty state, SDK pins, adapter and WASM digests, and task checksums. Inspect
+`attempts.sqlite` for interrupted runs, `attempts.json` for completed rows,
+and `<id>/logs/checks.json` for each verifier's decisions. A missing result,
+error or failed check prevents a pass. Compare complete cells using passed
+divided by **all** attempts. Keep the tasks, control set, adapter, model
+scripts and evaluator pin frozen across candidate comparisons. Raw evidence
+stays local. These tests provide no quality ranking or token cost estimate.
+
 ### Engineering and evidence contract
 
 Keep core contracts, backend-generic runtime orchestration, provider wire/driver
@@ -169,10 +208,9 @@ Follow the destination repository's actual delivery rules: the reviewed repos do
 not all share one test, packaging, licensing or release workflow. Public source
 is not automatically licensed for copying or compatible with installed artifacts.
 
-Use external nanoeval/durability workloads when relevant, but retain this
-repository's measurement integrity: every attempted row, error, timeout and
-infrastructure failure stays in the denominator; reruns replace whole cells;
-compare identical tasks/builds; freeze evaluators independently from candidates.
+Keep external durability workloads separate. Count every attempted row,
+including errors, timeouts and infrastructure failures. Reruns replace whole
+cells. Compare identical tasks and builds with independently frozen evaluators.
 Inspected nanoeval comparisons exclude errored attempts from scored denominators,
 and the published-results verifier stitches selected retry rows. Its chart script
 contains fixed intervals rather than the documented bootstrap calculation. Do not

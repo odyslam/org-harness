@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+scripts/checkout-sdk .deps/nanoeval nanoeval.rev "${1:-https://github.com/nanocodexyz/nanoeval}"
+scripts/verify-sdk .deps/nanoeval nanoeval.rev
+(cd .deps/nanoeval && npm ci --ignore-scripts --omit=dev --no-audit --no-fund)

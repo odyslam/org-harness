@@ -597,6 +597,24 @@ must already be cached.
 The demo uses a caller policy of 30 seconds and 1 MiB per remote frame.
 Override those with `DEMO_TIMEOUT_MS` and `DEMO_FRAME_BYTES`.
 
+### Offline organizational evaluations
+
+After the [Cloudflare build](docs/CLOUDFLARE.md#build-and-verify), run the
+[Nanoeval suite](docs/SDK.md#offline-nanoeval) with the same Node toolchain.
+
+```sh
+scripts/bootstrap-eval
+SHIPPY_REMOTE_BUILD=0 scripts/check-eval
+```
+
+The first command acquires the pinned evaluation dependency. The second runs
+seven scenarios against both scripted Codex and Claude transports in local
+workerd. It exercises the Rust harness and checks the resulting model requests,
+durable records and recovery behavior. Each run prints a new evidence directory.
+See the [coverage and limits](docs/IDEAS.md#offline-evaluation-coverage).
+
+### Formatting
+
 Format only the owned packages:
 
 ```sh
