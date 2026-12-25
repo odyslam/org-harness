@@ -560,10 +560,14 @@ impl Team {
                 )
                 .await
             }
+            Operation::SpaceStop { .. } => {
+                Err("Stopping the agent in a space requires a host that runs it".into())
+            }
             Operation::SpaceSend {
                 space,
                 request,
                 text,
+                after,
             } => {
                 super::spaces::send(
                     self.sql.clone(),
@@ -573,6 +577,7 @@ impl Team {
                     &space,
                     request,
                     text,
+                    after,
                 )
                 .await
             }
