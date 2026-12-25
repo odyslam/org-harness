@@ -20,11 +20,12 @@ An item is not closed merely because its schema, prompt or underlying SDK capabi
 
 ## Decisions for partial items
 
-All 42 Partial rows have an explicit disposition in their remaining-gate column:
+The 41 partial foundation and optional workflow items have explicit dispositions.
+Shared spaces are counted separately.
 
 | Decision | Rows | Meaning |
 | --- | --- | --- |
-| **Finish** | 25 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
+| **Finish** | 24 | Required foundation or host-composition work, bounded by the named exit gate and S1–S5 workstream below. Reuse existing SDK primitives first. |
 | **Validate** | 10 | No additional generic mechanism is justified yet. Keep the existing behavior and run the named acceptance check; implement only a demonstrated gap. This is not a passed acceptance result. |
 | **Adapter-only** | 7 | Excluded from the foundation build queue. Retain existing optional code and regression coverage; an enabled adapter must satisfy its own gate before use. This is not a claim of parity for that adapter. |
 
@@ -33,7 +34,7 @@ behavioral check and production acceptance are different gates. The excluded
 expansions in each row are not a deferred promise to rebuild the whole desktop
 product. Reopen one only for a concrete required workflow or host capability.
 The implementation order groups overlapping rows into five named workstreams,
-with shared-space host composition alongside S2/S3, not 25 independent subsystems.
+with shared-space host composition alongside S2/S3.
 Each delivery includes its relevant validation rows. The committed foundation queue
 also includes the selected Open items M09, M18 and the portable part of A09;
 the other Open rows are not implicit build commitments.
@@ -93,8 +94,8 @@ account, source-day or business-destination requirement.
 | P08 | Conditional Stop policy enforces durable task handoff, not universal criticism. | `HarnessPolicy::task`, native blocking stop guard | Checked | Hosted task permits are connected; broader crash-boundary and real host/provider acceptance remain |
 | P09 | Hook failures fail closed; interrupted hooks are not silently repeated. | Nanocode native lifecycle receipts and simulator invariants | Checked | Production recovery of every interrupted hook phase |
 | P10 | Configuration changes need effective refresh, not new wrapper objects. | Rust catalog pins account/configuration, procedure bodies, capability descriptions/schemas and exact backend/model; installed-contract check and current-authority hooks/egress | Checked | Actual native next-call/restart checks cover reviewed replacement, not hot swap. Hosts still own tool-mode/effort, secrets, routing and transports; a newly exposed setting must receive its own effective-change check. Old sessions/tasks fail closed after catalog drift, never rewrite history. |
-| P11 | Compaction restores selected procedure, identities and unresolved work. | Nanocode native compaction; local scripted compact/next-turn check | Partial | **Finish S3.** Exercise hosted automatic compaction and next-turn restoration of the selected procedure, identity, artifact references and unresolved task. Restore through native context/hooks. Old proprietary archives and reconstruction of discarded content are excluded. |
-| P12 | Attachments, server instructions and task reminders are effective context. | Native SDK supports attachments; app primarily text tools | Partial | **Finish S3.** Carry authorized attachment references, selected server guidance and task reminders through resume/compaction, including unavailable/changed attachment errors. Reuse S2 artifact admission and native input types; do not paste every file or tool payload into prompts. |
+| P11 | Compaction restores selected procedure, identities and unresolved work. | [Bound identities and fresh session references](PROMPTS.md#session-continuity), local manual compaction and hosted automatic compaction across all four backends | Checked | Synthetic transport. Next-turn references do not establish immediate mid-turn restoration of dynamic state, real summary quality or crash recovery during compaction. |
+| P12 | Attachments, server instructions and task reminders are effective context. | Rust `session_work` derives bounded IDs and revisions from artifact heads and task origins. No copied work bodies. | Partial | **Finish S3.** Add authorized external attachment references and selected server instructions, with changed, missing and unavailable cases. Reuse native input types and S2 admission. |
 | P13 | Optional advisor calls are explicit, not a mandatory critic. | Native model/tools can compose bounded helpers | Intentional | No hidden universal critic; the application helper interface is tracked separately in B18 |
 | P14 | A reviewed replacement creates a new immutable session, not a rewritten conversation. | Local and hosted Rust session APIs; `SessionRegistry::prepare/claim_start`, stale review rejection and same-ID receipt recovery | Checked | Local/hosted foreground uses the existing Rust loop. Bounded catalog/transcript paging remains H06/S2; startup claims do not prove model completion. |
 | P15 | Small pre-tool repairs reduce friction without inventing authority. | Installed-tool guidance and typed repair errors | Partial | **Adapter-only.** Keep generic typed errors and installed-tool guidance. Implement path/schema/skill argument repairs only inside an enabled adapter after a demonstrated failure, with observable repaired arguments. Exclude a central permissive rewrite layer or account/permission guessing. |
@@ -319,6 +320,7 @@ controls. The full private Rust control RPC retains action/task operations and h
 | S01–S08 | `scripts/check-team` and `checks/host.ts` two-member space chat, nonmember, removal and revocation; `crates/org-harness/tests/spaces.rs`; `checks/spaces-contract.rs` native/WASM and pre-dispatch denial; `checks/hosted-desk-contract.rs` plus workerd workspace member/CAS/archive checks. Space execution remains refused. |
 | M01–M08, M15–M16, A01–A08 | `crates/org-harness/tests/{memory,memory_recall,organization,actions,desk,evidence}.rs`; local desk/team scripts |
 | P01–P09, T01–T11, C01–C03 | Prompt/workflow/task tests; `apps/local/src/operator*`, `task/checks.rs`, `task_worker/checks.rs`; Cloudflare inference checks |
+| P11–P12, T03 | `tests/brain.rs` checks bounded references, origin/account isolation, cross-session edits, stale revisions and reopen. `checks/inference.ts` checks direct reads after restart and scripted automatic compaction on all four backends. |
 | H02–H05 | Portable `tests/support/history.rs`; local native history inference; `apps/cloudflare/checks/inference.ts` |
 | Hosted history transport | `checks/session.ts`: cancellation, explicit authorization reply, failures and no automatic retries |
 | Preference profiles and new sessions | `tests/contracts.rs`; `desk/checks.rs`; `scripts/check-desk`; all-backend native prepared-session/resume fixtures; portable native/WASM profile and one-use start fixture. Cloud drift checks use the production Rust bridge. |
@@ -449,12 +451,15 @@ All 61 calls were metered. Keep that single run separate from the paired
 repetitions. All dollar amounts use pinned
 list prices. They cannot establish actual subscription charges.
 
-The next efficiency target is repeated discovery. On both corrected brief
-runs the harness listed files before reading the same file again. Both
-renewal revisions listed tasks before reading the active task. Measure
-direct authorized reads by known ID, preserving revision checks, readback,
-approval and recovery. Neither the reviewed capability surface nor the
-user's data scope should be widened to optimize token use.
+Both corrected brief runs listed files before reading the same file again.
+Both renewal revisions listed tasks before reading the known task. The
+[session references](PROMPTS.md#session-continuity) address that gap after
+these live measurements. Scripted Codex and Claude passed all eight workflow
+rows on the updated WASM, and all eight negative controls were rejected.
+In the first Codex request on the second turn, the project and turn-context
+text together grew by 328 UTF-8 bytes for the brief and 387 for the task.
+A new live comparison must establish whether direct reads save enough
+calls to offset that overhead. The figures above describe the earlier build.
 
 ### Repeated comparison on the compact Rust policy
 
@@ -672,7 +677,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | Hosted scheduling and edited-copy publication exist. Remaining core work is authorized cross-session review, typed concept-target proposals and supported human-input coverage; connection learning is opt-in. Contacts and full archival reconstruction are excluded from the foundation |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | Real provider events, cloud permits and recovery; enqueue remains distinct from effect |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
-| E12 effective restored context | P11/P12/H06–H08: native compaction/recall fixtures | Long hosted compaction and selected attachments; current role-aware export exists but steers/edits and unsupported history formats are incomplete |
+| E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, next-turn file and task references | Compaction crash recovery, external attachments, steers, edits and unsupported history formats remain incomplete |
 | E13 enrichment to a draft | F01/A09/B06 | Optional domain workflow, not a foundation build commitment; no complete provider-backed implementation, and prepared draft is not sent mail |
 | E14 source-to-CRM correction loop | F01/F02/F04/F08/M05/M07 and W01–W13 | Imported sources, visible-message metadata and validated ephemeral semantic summaries feed exact reviewed notes and intended-field readback against fixtures. Raw messages never enter the foreground conversation or shared memory; model helper storage is memory-only. Confirmed available-history complete-day evidence and summary-only existing-plan handoff are checked offline; reader deployment, full reconciliation, hosted attachment and measured real-model usefulness remain open |
 | E15 negative cases/dormant helpers | N01/N02/N05/P13/B18 | Connector-neutral ephemeral extraction and explicit model futures exist; a separate advisor framework is not planned without a demonstrated need. No invented universal critic or automatic large-output summarizer |
@@ -738,10 +743,10 @@ implementation, not a commitment to build every listed product feature.
 
 ## Current open foundation gates
 
-The foundation has 103 rows: 45 Checked, 40 Partial, 11 Open, 3 SDK and 4
-Intentional. Its Partial rows are 25 Finish, 10 Validate and 5 Adapter-only.
-Including the two optional CRM Partial rows gives the 42-row disposition above:
-25 Finish, 10 Validate and 7 Adapter-only. Local setup and Today improve usability
+The foundation has 103 rows: 46 Checked, 39 Partial, 11 Open, 3 SDK and 4
+Intentional. Its Partial rows are 24 Finish, 10 Validate and 5 Adapter-only.
+Including the two optional CRM Partial rows gives the 41 items above, with
+24 Finish, 10 Validate and 7 Adapter-only. Local setup and Today improve usability
 without closing hosted or effectiveness gates. Open/SDK scope decisions are above;
 they are not eleven additional promises to build every desktop feature.
 The shared-space extension separately has 4 Checked and 4 Partial rows. Checked
@@ -764,7 +769,7 @@ remain Partial until their independent host diagnostics are composed.
 | --- | --- | --- |
 | Foreground acceptance | One representative useful organizational result against current authorized evidence; observe recovery, stale facts, handoff and readback. The [matched synthetic comparison](#live-codex-comparison) covers scoped behaviors only. Live business acceptance is open. | F01/F05/F07/F08, M05/M08, A10, T02, B18; Validate track |
 | Hosted backend composition | Session creation/replacement/open and configured backend choices work. Still open: canonical action/task read/edit/approval and exact human-answer routes, bounded history/session scans, binary artifacts/hand continuity and independent connector diagnostics. UI is a separate project. | S2: A05/C05, F04/F06/B08, B12/B19; B15 excluded; S1 B04 still needs installed-adapter integration |
-| Learning continuity | Hosted compaction with selected context, bounded session catalog/history scanning, authorized cross-session review, supported human-event provenance and typed existing-concept corrections. Then opt-in connection learning and reviewed guide changes. | S3: P11/P12, H06/H07, M11/M13/M14; M09/M18 |
+| Learning continuity | Crash recovery during compaction, selected attachments, bounded session catalog/history scanning, authorized cross-session review, supported human-event provenance and typed existing-concept corrections. Then opt-in connection learning and reviewed guide changes. | S3: P11/P12, H06/H07, M11/M13/M14; M09/M18 |
 | Shared organization spaces, alongside S2/S3 | Creation, member management, archive/reopen and people-only space chat are checked. Still open: authenticated turn-sender admission/rechecks, shared history/review, space-owned account grants, task execution and native-transcript deletion. Never inherit private member accounts, preferences or transcripts. | S01–S07; Checked library contracts still need authenticated host composition |
 | Autonomous cloud tasks | Durable event intake and per-event permits at tools and provider egress, persistent budgets/deadlines, cancel/restart/unknown-outcome handling and one scheduling owner. | S4: T10/T11/C01/C10 |
 | Useful proactive attention | Scoped handoff, real source coverage checkpoints, material-change suppression, independent pause/reconnect behavior and separately reviewed recurrence. | S5: F09/M10/C06/C07/C08/C11 |
@@ -816,7 +821,7 @@ driver. All new behavior stays Rust-first; TS transports host decisions; it does
    through S4's worker before enabling space task execution. Exit with two-member,
    revoked/queued sender, private-resource isolation, archive and deletion checks;
    keep the host's current space-scope refusal until these admission paths exist.
-4. **S3 — Context continuity and trustworthy learning.** Finish P11/P12, H06/H07,
+4. **S3 — Context continuity and trustworthy learning.** Finish P12, H06/H07,
    M11/M13/M14, then opt-in M09 and proposed guide corrections M18 using S1/S2.
    Complete the supported human/event provenance and bounded history contracts
    before broadening review to other session types. Coordinate only authorized

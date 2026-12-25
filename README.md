@@ -9,7 +9,10 @@ See [the foundation contract](docs/FOUNDATION.md) for crate boundaries and reusa
 ephemeral evidence processing. The local JSON service and Cloudflare adapters are example hosts.
 Both hosts serve JSON. The [optional local preview](docs/LOCAL-DESK.md#preview-the-chat-ui)
 runs separately. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
-for observed behavior and token use.
+for observed behavior and token use. [Session continuity](docs/PROMPTS.md#session-continuity)
+restores file and task references after restart. A known ID leads to a
+fresh read before an edit. Recording a task still requires a separate
+human start before execution.
 
 See the maintained [capability ledger](docs/IDEAS.md) for behavior,
 ownership, checked behavior, remaining gaps and implementation order.
@@ -677,7 +680,7 @@ Explicit corrections and reviewed reference learning persist across tasks. The l
 review API, incremental imported-source index, deterministic attention, and reminders
 work without credentials. Live-model memory selection/quality, semantic learning and
 consolidation, real source connectors, provider effects, conversational question/reply
-routing, cloud wakeups, and compaction acceptance remain unverified or unimplemented.
+routing, production wakeups and live compaction quality need separate acceptance.
 Cloud hosts must provide a `Sql + Send + Sync` store/bridge for tool handlers.
 The maintained Cloudflare adapter also has runtime checks in local workerd;
 these are not proof of production identity, deployment or live-provider quality.

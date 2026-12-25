@@ -9,6 +9,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::num::NonZeroUsize;
+mod work;
 mod workflow;
 pub use workflow::tool_guidance;
 pub const TASK_PROMPT_V1: &str = include_str!("prompt/task_v1.md");
@@ -133,6 +134,8 @@ pub struct TurnContext {
     catalog: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     space: Option<SpaceTurnContext>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session_work: Option<work::SessionWork>,
     observed_at_ms: i64,
 }
 
@@ -189,6 +192,7 @@ impl TurnContext {
             account_actions: None,
             catalog: None,
             space: None,
+            session_work: None,
         })
     }
 
@@ -369,6 +373,9 @@ impl TurnContext {
         }
         if self.account_actions.is_some() {
             notes.push("account_actions covers this account across scoped sessions. Read canonical state before edits or outcome claims. Reuse matching IDs.");
+        }
+        if self.session_work.is_some() {
+            notes.push("session_work identifies files last written and tasks created here. Read known IDs directly. List for missing or ambiguous matches. Reminders never start work.");
         }
         if self.space.is_some() {
             notes.push("This work is shared with space members. Use the goal and recorded sender. Never import personal preferences, private transcripts or connected accounts.");

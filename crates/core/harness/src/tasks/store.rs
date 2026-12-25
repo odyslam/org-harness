@@ -53,6 +53,10 @@ impl ScopedTasks {
                     sql: lineage::SCHEMA,
                     params: vec![],
                 },
+                SqlStatement {
+                    sql: lineage::BY_SESSION,
+                    params: vec![],
+                },
             ],
         )
         .await?;

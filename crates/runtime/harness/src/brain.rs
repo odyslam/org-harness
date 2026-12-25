@@ -240,7 +240,10 @@ impl TurnContextSource for Brain {
             .load(binding)
             .await?;
             let record = self.catalog.check(binding).await?;
-            let context = context.with_catalog(binding, record.as_ref())?;
+            let context = context
+                .with_catalog(binding, record.as_ref())?
+                .with_session_work(binding, self.sql.as_ref(), self.limits.memory.page_items)
+                .await?;
             self.authorize().await?;
             match (turn, space) {
                 (Some(turn), Some((name, goal))) => {

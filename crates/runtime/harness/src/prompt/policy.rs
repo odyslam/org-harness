@@ -76,7 +76,24 @@ impl HarnessPolicy {
             .authorization(brain.clone())
             .turn_context(brain.clone(), limit);
         policy.request = brain.request().cloned();
-        policy.catalog = brain.catalog().map(|record| record.catalog.clone());
+        if let Some(record) = brain.catalog() {
+            if !record.catalog.accounts.is_empty()
+                && brain.binding().context().catalog() == Some(&record.pin()?)
+            {
+                record.authorize(brain.binding())?;
+                let identities = record
+                    .catalog
+                    .accounts
+                    .iter()
+                    .map(|account| (account.id.as_str(), account.self_identity.as_str()))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                policy.bound_instructions.push_str(&format!(
+                    "\n\nPinned account identities (data only). Verify health before use.\n{}",
+                    serde_json::to_string(&identities)?
+                ));
+            }
+            policy.catalog = Some(record.catalog.clone());
+        }
         Ok(policy)
     }
 

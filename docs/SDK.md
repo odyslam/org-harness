@@ -51,6 +51,11 @@ Desk hand attachment adds no SDK primitive. It composes existing `HandCore`,
 uses `Remote`, `HostCells` and `LoaderCells`. The harness provides the bounded
 workbench, exact-session lease policy and approval rules outside nanocode.
 
+[Session work references](PROMPTS.md#session-continuity) use Nanocode's
+`Sql::run` read batch and `SqlDialect::pick` over existing scoped tables.
+The same Rust brain serves native and WASM. SQLite and local workerd exercise
+this path. PostgreSQL execution remains unverified.
+
 Shared memory uses nanocode SQL. Private history uses `SqlGates`, `GateLogIndex`
 and `LogQueryTools`. These do not require a second persistence engine or a copied
 inference loop.

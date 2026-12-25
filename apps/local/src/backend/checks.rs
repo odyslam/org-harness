@@ -826,6 +826,7 @@ fn catalog_refresh_reaches_native_desks_and_stale_sessions_cannot_dispatch() -> 
                     script
                         .observed
                         .read(|r| r[0].contains("PROCEDURE_INSTALLED_ONE")
+                            && r[0].contains("Pinned account identities")
                             && r[0].contains("CATALOG_SELF_ONE"))
                 );
                 let sql = Arc::new(Sqlite::open(&root.join("desk.sqlite"), Synchronous::Full)?);

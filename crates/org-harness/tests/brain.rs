@@ -716,3 +716,102 @@ fn artifact_tools_preserve_private_scope_membership_and_memory_approval_boundari
         Ok(())
     })
 }
+
+#[test]
+fn session_references_are_bounded_fresh_and_never_include_work_contents() -> Result {
+    runtime()?.block_on(check_references())
+}
+
+async fn check_references() -> Result {
+    let root = root()?;
+    let sql = open(&root, "references.sqlite")?;
+    let owner = scope("owner", "executive");
+    let origin = binding("owner", "executive", "origin", "work")?;
+    let other = binding("owner", "executive", "other", "work")?;
+    let mut budget = limits();
+    budget.memory.page_items = NonZeroU32::MIN;
+    let brain = Brain::open(sql.clone(), owner.clone(), origin.clone(), budget).await?;
+    let tools = brain.tools(Arc::new(Factory(origin.clone())))?;
+    let work = |context: prompt::TurnContext| -> Result<Value> {
+        let text = context.render(budget.memory.result_bytes)?;
+        assert!(!text.contains("CONTENT_ONLY"));
+        let value: Value = serde_json::from_str(text.lines().last().unwrap())?;
+        Ok(value["session_work"].clone())
+    };
+    assert!(work(brain.load(&origin).await?)?.is_null());
+    let document = json!({"title":"CONTENT_ONLY","summary":"CONTENT_ONLY","kind":"text","body":"CONTENT_ONLY","evidence":"CONTENT_ONLY","uncertainty":"CONTENT_ONLY"});
+    for id in ["a", "b"] {
+        let write = json!({"id":id,"expected":null,"document":document});
+        assert!(call(&tools, "artifacts_write", write, "origin").await?.0);
+    }
+    let details =
+        json!({"title":"CONTENT_ONLY","rationale":"CONTENT_ONLY","description":"CONTENT_ONLY"});
+    let (ok, task) = call(
+        &tools,
+        "create_task",
+        json!({"request_id":"plan","details":details}),
+        "origin",
+    )
+    .await?;
+    assert!(ok);
+    let id = &task["id"];
+    let initial = brain.load(&origin).await?;
+    assert!(matches!(
+        initial.render(NonZeroUsize::MIN),
+        Err(Error::BudgetExceeded { .. })
+    ));
+    assert_eq!(
+        work(initial)?,
+        json!({
+            "artifacts":{"entries":[{"id":"a","revision":1}],"more":true},
+            "tasks":{"entries":[{"id":id,"revision":1}],"more":false}
+        })
+    );
+    let foreign = binding("owner", "executive", "private-task", "personal")?;
+    let details: TaskDetails = serde_json::from_value(details)?;
+    brain
+        .tasks()
+        .create_from(foreign, details.clone(), &origin)
+        .await?;
+    brain
+        .tasks()
+        .create(
+            binding("owner", "executive", "no-origin", "work")?,
+            details.clone(),
+        )
+        .await?;
+    let other_brain = Brain::open(sql.clone(), owner.clone(), other.clone(), budget).await?;
+    assert!(work(other_brain.load(&other).await?)?.is_null());
+    let other_tools = other_brain.tools(Arc::new(Factory(other.clone())))?;
+    let replace = json!({"id":"a","expected":1,"document":document});
+    assert!(
+        call(&other_tools, "artifacts_write", replace.clone(), "other")
+            .await?
+            .0
+    );
+    assert!(!call(&tools, "artifacts_write", replace, "origin").await?.0);
+    let edit = json!({"id":id,"revision":1,"details":details});
+    assert!(call(&tools, "update_task", edit.clone(), "origin").await?.0);
+    assert!(!call(&tools, "update_task", edit, "origin").await?.0);
+    drop((tools, brain, other_tools, other_brain));
+    sql.close().await?;
+    let sql = open(&root, "references.sqlite")?;
+    let brain = Brain::open(sql.clone(), owner.clone(), origin.clone(), budget).await?;
+    assert_eq!(
+        work(brain.load(&origin).await?)?,
+        json!({
+            "artifacts":{"entries":[{"id":"b","revision":1}],"more":false},
+            "tasks":{"entries":[{"id":id,"revision":2}],"more":false}
+        })
+    );
+    let other_brain = Brain::open(sql.clone(), owner, other.clone(), budget).await?;
+    assert_eq!(
+        work(other_brain.load(&other).await?)?,
+        json!({
+            "artifacts":{"entries":[{"id":"a","revision":2}],"more":false}
+        })
+    );
+    drop((brain, other_brain));
+    sql.close().await?;
+    Ok(())
+}

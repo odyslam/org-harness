@@ -38,6 +38,34 @@ when applicable. It never injects note bodies from the discovery index. Byte
 limits still apply to the complete rendered value. The host neither infers a
 task class from user wording nor forces a tool sequence or extra model call.
 
+## Session continuity
+
+On each admitted turn the [Rust brain](../crates/runtime/harness/src/brain.rs)
+reads [session work](../crates/core/harness/src/prompt/work.rs) through
+Nanocode SQL. It uses existing artifact heads and task origins. The
+`session_work` field appears only when there are matches.
+
+| Reference | Selection | How to resume |
+| --- | --- | --- |
+| Artifact | Current head last written by this session and task in this scope and account | Use `artifacts_read` by ID without a revision for the latest document. Save against the returned revision, then verify the stored version. |
+| Task | Task created from this session in this scope with the same read account | Use `read_task` by ID. Only unstarted records can be edited. A reminder never starts, approves or accepts a task. |
+| Draft | Existing `account_actions` metadata | Use `actions_read` for a known draft. Recheck destination and state before revising. |
+
+The two reference lists contain IDs and revisions only. Each is ordered by
+ID and bounded by the host's `page_items`. A `more` flag marks additional
+matches. The complete rendered snapshot must fit the caller's byte limit.
+Use the installed list tools for missing or ambiguous IDs, wider coverage
+and duplicate checks before recording new work. An absent reference never
+proves absence. Another authorized session can revise a file, and tasks
+created outside a session may have no recorded origin.
+
+A reviewed catalog also supplies a compact map of account IDs to self
+identities beside the selected procedures. This deliberately repeats the
+identity in the stable part of the prompt so it remains available during
+native compaction. Current account metadata and health still come from
+the checked turn context or a fresh catalog read. Catalog drift blocks use.
+No capability, approval or memory publication follows from an identity.
+
 ## Prompt reuse
 
 [HarnessPolicy](../crates/runtime/harness/src/prompt/policy.rs) writes the
@@ -354,8 +382,12 @@ Hook and model-boundary checks use scripted transport; they do not establish
 live-model retrieval quality or one-to-one end-to-end equivalence. They exercise
 native session reuse, durable reopen, duplicate admission, pre-inference denial,
 and manual native compaction with a synthetic server summary followed by a new
-turn with the latest index revision. They do not saturate an automatic compaction
-threshold or prove per-round reinjection.
+turn with the latest index revision. The [hosted four-backend check](../apps/cloudflare/checks/inference.ts)
+uses scripted provider usage to trigger automatic mid-turn compaction. It checks
+the very next provider request for the selected procedure and account identity.
+After a process restart it checks the updated artifact revision and unstarted
+task on the next admitted turn. Dynamic references are refreshed at turn start.
+There is no guarantee of immediate mid-turn restoration of the entire snapshot.
 Additional checks exercise real Code Mode reads, same-ID revision, withdrawal,
 cross-session discovery and a legacy binding reopen against scripted transport.
 They verify wiring and state transitions, not whether a live model consistently

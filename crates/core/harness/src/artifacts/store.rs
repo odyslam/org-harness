@@ -15,6 +15,10 @@ pub struct ScopedArtifacts {
 }
 
 const HEADS: &str = "CREATE TABLE IF NOT EXISTS org_artifact_heads (scope TEXT NOT NULL,account TEXT NOT NULL,id TEXT NOT NULL,revision TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(scope,account,id))";
+const BY_SESSION: [&str; 2] = [
+    "CREATE INDEX IF NOT EXISTS org_artifact_heads_session ON org_artifact_heads(scope,account,json_extract(record,'$.session'),json_extract(record,'$.task'),id)",
+    "CREATE INDEX IF NOT EXISTS org_artifact_heads_session ON org_artifact_heads(scope,account,(record::jsonb->>'session'),(record::jsonb->>'task'),id)",
+];
 const VERSIONS: &str = "CREATE TABLE IF NOT EXISTS org_artifact_versions (scope TEXT NOT NULL,account TEXT NOT NULL,id TEXT NOT NULL,revision TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(scope,account,id,revision))";
 const SAVE: &str = "INSERT INTO org_artifact_heads (scope,account,id,revision,record) SELECT $1,$2,$3,$4,$5 WHERE $6 = '0' OR EXISTS (SELECT 1 FROM org_artifact_heads WHERE scope=$1 AND account=$2 AND id=$3 AND revision=$6) ON CONFLICT(scope,account,id) DO UPDATE SET revision=excluded.revision,record=excluded.record WHERE org_artifact_heads.revision=$6 RETURNING record";
 const VERSION: &str = "INSERT INTO org_artifact_versions (scope,account,id,revision,record) SELECT $1,$2,$3,$4,$5 WHERE EXISTS (SELECT 1 FROM org_artifact_heads WHERE scope=$1 AND account=$2 AND id=$3 AND revision=$4 AND record=$6) ON CONFLICT(scope,account,id,revision) DO NOTHING";
@@ -36,6 +40,10 @@ impl ScopedArtifacts {
             &[
                 SqlStatement {
                     sql: HEADS,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: sql.dialect().pick(&BY_SESSION),
                     params: vec![],
                 },
                 SqlStatement {

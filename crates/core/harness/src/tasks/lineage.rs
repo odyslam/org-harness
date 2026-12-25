@@ -6,6 +6,8 @@ use super::*;
 use std::collections::BTreeMap;
 
 pub(super) const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS org_task_origins (scope TEXT NOT NULL,id TEXT NOT NULL,session TEXT NOT NULL,PRIMARY KEY(scope,id))";
+pub(super) const BY_SESSION: &str =
+    "CREATE INDEX IF NOT EXISTS org_task_origins_session ON org_task_origins(scope,session,id)";
 /// Records the origin only beside the exact task record this transaction saved.
 pub(super) const RECORD: &str = "INSERT INTO org_task_origins (scope,id,session) SELECT $1,$2,$3 WHERE EXISTS (SELECT 1 FROM org_tasks WHERE scope = $1 AND id = $2 AND record = $4) ON CONFLICT(scope,id) DO NOTHING";
 const LIST: &str = "SELECT id,session FROM org_task_origins WHERE scope = $1 ORDER BY id";

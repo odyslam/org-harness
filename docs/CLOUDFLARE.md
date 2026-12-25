@@ -1012,8 +1012,18 @@ wrong target, unavailable store, mutation denial, explicit truncation and revoca
 between read and release. They also inspect organization tables for private text
 and confirm no native gate-log table exists there.
 
+The [session continuity check](PROMPTS.md#session-continuity) drives the SDK's
+automatic compaction with a scripted high-usage tool response. It observes
+the compaction request, the following model input and a cold process restart.
+All four backend fixtures inspect the first provider request for current file
+and task references and then read the corresponding records through real tools.
+The Pi fixture includes a long user turn to move prior work outside the SDK's
+20,000-token recent history window. The Antigravity fixture reports the
+Gemini profile's compaction threshold. Codex and Claude use the SDK window
+setting. No production threshold changes.
+
 This proves the connected deterministic paths, not live-model effectiveness or full
-end-to-end effectiveness. Mid-flight crash recovery for every hook boundary, compaction behavior,
+end-to-end effectiveness. Mid-flight crash recovery for every hook boundary, broader compaction behavior,
 production identity acceptance, aggregate paid-execution limits and
 cloud autonomous task intake still require acceptance. Production task execution
 also needs the native task-event permit at hook and provider-egress boundaries.
