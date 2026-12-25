@@ -110,7 +110,7 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
       await fixture(id, 'script', { steps: [null], slow: true })
       const initial = send('interrupted', prompt, fresh ? null : 'initial')
       await api(initial)
-      await until(v => !!v.conversation.turns.at(-1)?.state.partial || v.conversation.turns.at(-1)?.state.status !== 'running')
+      const interrupted = await until(v => !!v.conversation.turns.at(-1)?.state.partial || v.conversation.turns.at(-1)?.state.status !== 'running')
       const before = await requests()
       await restart()
       const recovered = (await api({ op: 'read' })).conversation.turns.at(-1).state
@@ -124,7 +124,8 @@ async function exercise(host: Host, provider: string, name: string, prompt: stri
       await fixture(id, 'script', { steps: [null] })
       const acknowledged = await resume('interrupted')
       const { conversation } = await until(v => v.conversation.turns.at(-1)?.state.status !== 'running')
-      return { before, recovered, duplicate, unacknowledged, acknowledged, conversation, requests: await requests() }
+      const observed = interrupted.conversation.turns.at(-1).state.partial
+      return { before, observed, recovered, duplicate, unacknowledged, acknowledged, conversation, requests: await requests() }
     }
     case 'procedure-context': {
       const catalog = {
