@@ -47,8 +47,9 @@ forwards `POST /api` to the running desk. It prints a private URL with the token
 
 Turns carry only reply text, so when a completed reply ends with a question and a
 numbered list of two to six options, the client shows them as a dismissible card
-above the box (not in spaces). A pick is sent as an ordinary `conversation_send`
-reply in that chat; it never approves anything.
+above the box for the person whose message the agent answered. A pick is sent as
+an ordinary reply in that chat, starting with @Agent in a space's main chat; it
+never approves anything.
 
 The client uses `snapshot`, `sessions`, `conversation`, `session_new`,
 `session_create`, `conversation_send` and `conversation_stop`. The desk returns

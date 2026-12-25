@@ -189,20 +189,21 @@ function choicesOf(text) {
   });
   return options.every(o => o.label) ? {question: asked, options} : null;
 }
-// The open chat's offer, if its last reply asked the person who wrote the turn to choose.
-// Spaces get no card: how the agent takes part in a space is not settled, so a pick there might reach no one.
+// The open chat's offer, if its last reply asked the person who wrote the turn to choose. In a space that is the person who asked the agent.
 function offerOf(blocked) {
   const last = lastTurn();
-  if (blocked || pending || currentSpace() || !last || last.state.status !== 'completed' || (last.sender && last.sender !== member) || dismissed.includes(`${current}/${last.request}`)) return null;
+  if (blocked || pending || !last || last.state.status !== 'completed' || (last.sender && last.sender !== member) || dismissed.includes(`${current}/${last.request}`)) return null;
   const found = choicesOf(last.state.answer);
   return found && {...found, session: current, request: last.request, key: `${current}/${last.request}`};
 }
 let dismissed = stored('chat-dismissed', []); // chat/turn IDs only
 function dismiss(offer) { dismissed = [...dismissed, offer.key].slice(-200); store('chat-dismissed', dismissed); render(); $('#message').focus(); }
 // A pick is a regular reply, sent like a typed one after the turn it was offered for, and only if that is still the chat's last turn.
+// A space's main chat reaches the agent only through @Agent, so the pick says it the way a person would.
+const addressed = () => currentSpace() && !chatOf(current)?.parent;
 function choose(offer, option) {
   if (pending || current !== offer.session || lastTurn()?.request !== offer.request) { render(); return; }
-  pending = {session: current, request: crypto.randomUUID(), prompt: option.label, choice: true, after: offer.request, acknowledge: null};
+  pending = {session: current, space: currentSpace()?.id, thread: !!chatOf(current)?.parent, request: crypto.randomUUID(), prompt: `${addressed() ? '@Agent ' : ''}${option.label}`, choice: true, after: offer.request, acknowledge: null};
   submit();
 }
 function renderChoices(offer) {
@@ -582,7 +583,7 @@ function render(jump = false) {
   const send = setIcon($('#send'), stops ? 'stop' : 'up');
   send.title = stops ? 'Stop' : 'Send'; send.setAttribute('aria-label', send.title);
   send.disabled = stops ? false : blocked || !typed;
-  if (offer) $('#message').placeholder = 'Type your own answer';
+  if (offer) $('#message').placeholder = addressed() ? 'Type your own answer, with @Agent' : 'Type your own answer';
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
 
