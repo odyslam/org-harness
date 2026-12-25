@@ -4,6 +4,7 @@ use nanocode_tool_host::{Tool, ToolContext, ToolInput};
 use org_harness::{
     ClaudePrompt, Error, PrincipalId, Scope, SessionBinding, SessionId, SessionRegistry, TaskId,
     brain::{Brain, BrainLimits},
+    evidence::github,
     history::remote::{self, HistoryRead, RemoteHistory},
     memory::{MemoryLimits, MemoryMutation, MemoryStore},
     organization::{Membership, OrganizationStore},
@@ -45,6 +46,11 @@ pub enum Command {
         scope: Scope,
         choices: Vec<org_harness::desk::hosted::Choice>,
         command: org_harness::desk::hosted::Command,
+    },
+    GithubCatalog {
+        scope: Scope,
+        source: Box<github::Source>,
+        execution: org_harness::catalog::ExecutionProfile,
     },
     CatalogRead {
         scope: Scope,
@@ -88,6 +94,7 @@ pub enum Command {
         command: Box<SessionCommand>,
         #[serde(default)]
         history: bool,
+        github: Option<Box<github::Source>>,
     },
 }
 
@@ -129,6 +136,9 @@ pub enum SessionCommand {
     Policy {
         available: PolicyHooks,
         invocation: PolicyInvocation,
+    },
+    GithubValidate {
+        revision: u64,
     },
     HistoryValidate {
         read: Box<HistoryRead>,
@@ -185,7 +195,8 @@ pub async fn execute(
 ) -> Result<Value, Error> {
     let requested_scope = match &command {
         Command::Initialize { owner } => owner,
-        Command::CatalogRead { scope, .. }
+        Command::GithubCatalog { scope, .. }
+        | Command::CatalogRead { scope, .. }
         | Command::Desk { scope, .. }
         | Command::CatalogReplace { scope, .. }
         | Command::ContextReview { scope, .. }
@@ -244,6 +255,14 @@ pub async fn execute(
             )?
             .execute(command)
             .await
+        }
+        Command::GithubCatalog {
+            scope,
+            source,
+            execution,
+        } => {
+            directory.load().await?.authorize_scope(&scope)?;
+            Ok(serde_json::to_value(source.catalog(&scope, execution)?)?)
         }
         Command::CatalogRead { scope, account } => {
             directory.load().await?.authorize_scope(&scope)?;
@@ -331,8 +350,10 @@ pub async fn execute(
             session,
             command,
             history,
+            github,
         } => {
-            directory.load().await?.authorize_scope(&scope)?;
+            let current = directory.load().await?;
+            current.authorize_scope(&scope)?;
             let binding = SessionRegistry::open(sql.clone())
                 .await?
                 .load(&scope, &session)
@@ -357,6 +378,29 @@ pub async fn execute(
                 Err(Error::NotFound) => {}
                 Err(error) => return Err(error),
             }
+            let issues =
+                match (github.as_deref(), brain.catalog()) {
+                    (Some(source), Some(record))
+                        if record.catalog.capabilities.iter().any(|c| {
+                            matches!(c.tool.name.as_str(), github::LIST | github::READ)
+                        }) =>
+                    {
+                        if SessionRegistry::open(sql.clone())
+                            .await?
+                            .start_state(&scope, &session)
+                            .await?
+                            .is_none()
+                            || !matches!(
+                                brain.tasks().read(binding.context().task()).await,
+                                Err(Error::NotFound)
+                            )
+                        {
+                            return Err(Error::AccessDenied);
+                        }
+                        Some((source, record, source.install(&binding, record)?))
+                    }
+                    _ => None,
+                };
             let prompt = ClaudePrompt::from(policy.clone());
             let remote = RemoteHistory::new(
                 binding.clone(),
@@ -515,6 +559,13 @@ pub async fn execute(
                             .map_err(Error::InvalidInput)?,
                     )?)
                 }
+                SessionCommand::GithubValidate { revision } => {
+                    if revision != current.revision || issues.is_none() {
+                        return Err(Error::AccessDenied);
+                    }
+                    brain.authorize().await?;
+                    Ok(json!({"authorized":true}))
+                }
                 SessionCommand::HistoryValidate { read } => {
                     remote.validate(&read).await?;
                     match policy
@@ -536,6 +587,9 @@ pub async fn execute(
                     if history {
                         names.extend(["history_sessions".to_owned(), "history_query".to_owned()]);
                     }
+                    if issues.is_some() {
+                        names.extend([github::LIST.to_owned(), github::READ.to_owned()]);
+                    }
                     let names = names.iter().map(String::as_str).collect::<Vec<_>>();
                     prompt.check_tools(&names)?;
                     let prompt = prompt.tools(&names);
@@ -546,6 +600,9 @@ pub async fn execute(
                     }).collect::<Vec<_>>();
                     if history {
                         definitions.extend(remote::definitions());
+                    }
+                    if let Some((_, _, catalog)) = issues {
+                        definitions.extend(catalog.capabilities.into_iter().map(|c| json!(c.tool)));
                     }
                     let lifecycle_events = [
                         ClaudeLifecycleEvent::UserPromptSubmit {
@@ -596,6 +653,20 @@ pub async fn execute(
                     input,
                 } => {
                     before(&policy, &root_session_id, &context).await?;
+                    if matches!(name.as_str(), github::LIST | github::READ) {
+                        let (source, record, _) = issues.ok_or(Error::AccessDenied)?;
+                        let read = github::Read::prepare(
+                            source,
+                            &binding,
+                            record,
+                            &name,
+                            input,
+                            limits.page_items,
+                        )?;
+                        return Ok(
+                            json!({"github_read":{"revision":current.revision,"read":read}}),
+                        );
+                    }
                     if history && name == "history_sessions" {
                         let page = remote
                             .page(input, limits.page_items, limits.state_bytes)

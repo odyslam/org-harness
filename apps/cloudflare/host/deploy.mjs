@@ -17,11 +17,14 @@ async function settings(file = Path.join(root, 'deploy.local.json')) {
   const value = JSON.parse(await Fs.readFile(file, 'utf8'))
   for (const key of required) if (typeof value[key] !== 'string' || !value[key]) throw new Error(`${Path.basename(file)}: "${key}" required`)
   if ('relaySecret' in value || 'RELAY_SECRET' in value) throw new Error('Put RELAY_SECRET in host/.secrets.json only')
+  if ('githubIssuesToken' in value || 'GITHUB_ISSUES_TOKEN' in value) throw new Error('Put GITHUB_ISSUES_TOKEN in host/.secrets.json only')
+  if (value.githubIssues && Object.keys(value.githubIssues).some(key => !['scope','account','configuration','login','viewer_id','repository','repository_id'].includes(key))) throw new Error('Unexpected GitHub Issues setting')
   return value
 }
 
 /** The Worker's plain settings. None of them is a secret. */
 const variables = value => ({
+  ...(value.githubIssues ? { GITHUB_ISSUES: JSON.stringify(value.githubIssues) } : {}),
   ...(value.modelProvider === 'codex' ? { RELAY_URL: value.relayUrl } : {}),
   ACCESS_ISSUER: value.accessIssuer, ACCESS_AUDIENCE: value.accessAudience, OWNER_EMAIL: value.ownerEmail, MEMBERS: JSON.stringify(value.members ?? {}),
   ORGANIZATION: value.organization, OWNER_PROJECT: value.ownerProject, READ_ACCOUNT: value.readAccount,
@@ -77,7 +80,8 @@ try {
 } catch (error) {
   if (error.code !== 'EEXIST') throw error
 }
-const { PLAN_SECRET, RELAY_SECRET } = JSON.parse(await Fs.readFile(secrets, 'utf8'))
+const { PLAN_SECRET, RELAY_SECRET, GITHUB_ISSUES_TOKEN } = JSON.parse(await Fs.readFile(secrets, 'utf8'))
+if (value.githubIssues && !GITHUB_ISSUES_TOKEN) throw new Error('GitHub Issues needs its own GITHUB_ISSUES_TOKEN secret')
 PlanTransport.route({ ...variables(value), PLAN_SECRET, RELAY_SECRET })
 ChildProcess.execFileSync(Path.join(harness, 'scripts/verify-cloudflare-sdk'), {
   cwd: harness,

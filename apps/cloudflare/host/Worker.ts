@@ -6,6 +6,7 @@ import * as Organization from '../src/Organization.ts'
 import * as Host from './Host.ts'
 import type { DeskReply, Env, Member, Setup } from './Host.ts'
 import * as Access from './Access.ts'
+import * as GitHub from './GitHub.ts'
 import * as Model from './Model.ts'
 import * as Settings from './Settings.ts'
 
@@ -67,6 +68,14 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   const organization = Host.organization(env)
   const desk = (request: unknown) => organization.desk({ policy, principal: who.principal, automatic: Host.taskMember, request })
   try {
+    if (op === 'github_catalog') {
+      const source = GitHub.source(env)
+      if (!source || Object.keys(operation).length !== 1) return json(409, { error: 'GitHub Issues source unavailable' })
+      await organization.execute({ op: 'initialize', owner: Host.owner(env) })
+      const scope = { organization: env.ORGANIZATION, principal: who.principal, project: who.project }
+      const execution = { provider: env.MODEL_PROVIDER, model: env.MODEL }
+      return json(200, await organization.execute({ op, scope, source, execution }))
+    }
     if (op.startsWith('settings')) {
       if (who.principal !== 'owner') return json(403, { error: 'Only the owner manages model sign-in.' })
       return json(200, await Settings.control(Model.account(env), { input: operation, provider: Model.configuration(env).provider }))

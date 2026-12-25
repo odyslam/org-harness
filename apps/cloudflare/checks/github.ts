@@ -1,0 +1,69 @@
+import * as Provider from './Provider.ts'
+
+const issue = { id: 'I_plan', number: 9, state: 'OPEN', url: 'https://github.com/example/product/issues/9', title: 'Release timing', updatedAt: '2026-01-01T12:00:00Z' }
+const update = '2026-01-02T12:00:00Z'
+let calls = 0
+
+export async function request(input: Request) {
+  if (input.method !== 'POST' || input.redirect !== 'manual' || input.headers.get('authorization') !== 'Bearer PRIVATE_ISSUES')
+    throw new Error('Invalid issue transport')
+  const { query, variables } = await input.json() as { query: string; variables: Record<string, unknown> }
+  const n = ++calls
+  if (variables.repo !== 'R_product' || !query.startsWith('query ') || query.includes('mutation') || !query.includes('viewer{id login}'))
+    throw new Error('Wrong repository or query')
+  const item = n >= 3 ? { ...issue, updatedAt: update } : issue
+  let result
+  if (n === 3 || n === 5) {
+    if (variables.number !== 9 || !query.includes('issue(number:$number)')) throw new Error('Unexpected issue')
+    result = { issue: { ...item, body: n === 3 ? 'STALE_BODY_WITHHOLD' : 'SOURCE_ONLY_SENTINEL Launch moved to Friday. Legal review unresolved.' } }
+  } else {
+    const page = n === 2
+    if (variables.first !== 1 || variables.after !== (page ? 'cursor-1' : null) || !query.includes('issues(first:') || query.includes(' body'))
+      throw new Error('Unexpected page')
+    const first = { ...item, id: 'I_other', number: 10, url: 'https://github.com/example/product/issues/10', title: 'Other issue' }
+    result = { issues: { totalCount: 2, pageInfo: { hasNextPage: !page, endCursor: page ? 'cursor-2' : 'cursor-1' }, nodes: [n === 1 ? first : item] } }
+  }
+  return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', ...result } } })
+}
+
+export function step(body: string, outputs: { output: string }[]) {
+  if (!body.includes('github_issue_read') || !body.includes('github_issues_list') || body.includes('STALE_BODY_WITHHOLD'))
+    throw new Error('Source installation or stale release')
+  const call = (name: string, input: unknown) => Provider.response({ name, input }, 'codex')
+  const last = outputs.at(-1)?.output ?? ''
+  const document = { title: 'Launch', summary: 'Launch timing', kind: 'markdown', body: 'Launch on Tuesday.', evidence: 'Earlier plan', uncertainty: 'Confirm schedule' }
+  const id = 'launch-decision'
+  switch (outputs.length) {
+    case 0: return call('memory_read', { id: 'shared-rule' })
+    case 1:
+      if (!last.includes('Tuesday')) throw new Error('Missing previous plan')
+      return call('artifacts_write', { id, expected: null, document })
+    case 2: return call('github_issues_list', { limit: 1 })
+    case 3: {
+      const page = JSON.parse(last)
+      if (page.coverage !== 'incomplete' || page.next !== 'cursor-1' || page.records[0].id !== 'I_other') throw new Error('Incomplete page missing')
+      return call('github_issues_list', { limit: 1, after: page.next })
+    }
+    case 4: {
+      const page = JSON.parse(last)
+      if (page.next !== null || page.coverage !== 'incomplete' || page.records[0].detail.source_id !== issue.id) throw new Error('Last page misrepresented')
+      return call('github_issue_read', page.detail_inputs[0])
+    }
+    case 5:
+      if (!last.includes('Issue changed')) throw new Error('Changed issue was not refused')
+      return call('github_issues_list', { limit: 1 })
+    case 6: return call('github_issue_read', JSON.parse(last).detail_inputs[0])
+    case 7: {
+      const page = JSON.parse(last)
+      const record = page.records[0]
+      if (page.account !== 'release' || page.configuration !== 'v1' || !page.observed_at_ms || record.id !== issue.id ||
+          !record.summary.includes('SOURCE_ONLY_SENTINEL') || record.provenance[1] !== update || calls !== 5) throw new Error('Missing fresh evidence')
+      return call('artifacts_write', { id, expected: 1, document: { ...document, body: 'Launch moved to Friday.', uncertainty: 'Legal review unresolved', evidence: record.provenance.join(' ') } })
+    }
+    case 8: return call('artifacts_read', { id, revision: 2 })
+    case 9:
+      if (!last.includes('Friday') || !last.includes(issue.url) || !last.includes('Legal review unresolved') || !last.includes(update)) throw new Error('Revision readback failed')
+      return Provider.response(null, 'codex')
+    default: throw new Error('Unexpected issue step')
+  }
+}

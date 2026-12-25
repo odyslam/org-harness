@@ -2,12 +2,15 @@
 mod contract;
 #[path = "desk-contract.rs"]
 mod desk_contract;
+#[path = "github-contract.rs"]
+mod github_contract;
 
 async fn verify(
     sql: std::sync::Arc<dyn nanocode_durability_core::Sql + Send + Sync>,
 ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
     let mut result = contract::verify(sql.clone()).await?;
     result["headless_controls"] = desk_contract::verify(sql).await?;
+    result["github_issues"] = github_contract::verify()?;
     Ok(result)
 }
 

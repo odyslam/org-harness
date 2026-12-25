@@ -6,7 +6,7 @@ export type Scope = { organization: string; principal: string; project: string }
 export type HistoryRead = { target_session: string; read: unknown }
 
 type ToolResult = { success: boolean; output: unknown }
-type ToolReply = ToolResult | { history_read: HistoryRead }
+type ToolReply = ToolResult | { github_read: { read: unknown; revision: number } } | { history_read: HistoryRead }
 
 export type Organization = { execute(command: unknown): Promise<unknown> }
 
@@ -21,9 +21,10 @@ type Manifest = {
 export async function connect(options: connect.Options): Promise<connect.ReturnType> {
   const scope = { ...options.scope }
   const session = options.session
+  let previous: unknown
   const execute = async (command: unknown, signal?: AbortSignal): Promise<unknown> => {
     signal?.throwIfAborted()
-    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}) })
+    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source } : {}) })
     signal?.throwIfAborted()
     return value
   }
@@ -62,7 +63,15 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
         call: async (name, input, signal, context) => {
           const reply = await execute({ op: 'tool', root_session_id: session, context, name, input }, signal) as ToolReply
           let result: ToolResult
-          if ('history_read' in reply) {
+          if ('github_read' in reply) {
+            if (!options.github) throw new Error('GitHub transport is not installed')
+            const { read, revision } = reply.github_read
+            const response = await options.github.read(read, previous, signal)
+            const check = await execute({ op: 'github_validate', revision }, signal) as { authorized?: boolean }
+            if (check.authorized !== true) throw new Error('GitHub authorization was not confirmed')
+            if ('continuation' in response) previous = response.continuation
+            result = response
+          } else if ('history_read' in reply) {
             if (!options.history) throw new Error('history transport is not installed')
             const read = reply.history_read
             result = await options.history.read(read, signal)
@@ -83,6 +92,10 @@ export declare namespace connect {
     provider?: string
     model?: string
     hand?: Pick<Hand.create.ReturnType, 'bind' | 'remote'>
+    github?: {
+      source: unknown
+      read(read: unknown, previous: unknown, signal: AbortSignal): Promise<ToolResult & { continuation?: unknown }>
+    }
     history?: {
       bind(binding: unknown): Promise<void>
       read(request: HistoryRead, signal: AbortSignal): Promise<{ success: boolean; output: unknown }>

@@ -89,6 +89,23 @@ impl<T: Clone> SourceReader<T> {
             },
         }
     }
+    pub fn page_coverage(page: SourcePage<T>) -> Result<SourceCoverage<T>, Error> {
+        let mut reader = Self::new(page.account.clone(), page.binding_revision.clone());
+        let suffix = page.requested_cursor.is_some();
+        if let Progress::Collecting { next, .. } = &mut reader.state {
+            *next = page.requested_cursor.clone();
+        }
+        reader.accept(page)?;
+        Ok(match reader.coverage() {
+            SourceCoverage::Complete { records, .. } if suffix => SourceCoverage::Incomplete {
+                records,
+                next: None,
+                reason: "last page only; earlier pages are outside this read".into(),
+            },
+            coverage => coverage,
+        })
+    }
+
     pub fn accept(&mut self, page: SourcePage<T>) -> Result<(), Error> {
         if page.account != self.account || page.binding_revision != self.binding_revision {
             return Err(Error::AccessDenied);

@@ -11,6 +11,8 @@ export type Env = {
   PLANS: DurableObjectNamespace
   /** Secret that seals the stored plan sign-in. */
   PLAN_SECRET: string
+  GITHUB_ISSUES?: string
+  GITHUB_ISSUES_TOKEN?: string
   RELAY_SECRET?: string
   RELAY_URL?: string
   /** For example `https://team.cloudflareaccess.com`. */

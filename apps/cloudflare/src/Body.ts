@@ -1,6 +1,6 @@
 type Result = { text: string } | { status: 400 | 413; error: string }
 
-export async function read(request: Request, options: read.Options): Promise<Result> {
+export async function read(request: Pick<Request, 'body'>, options: read.Options): Promise<Result> {
   const reader = request.body?.getReader()
   if (!reader) return { status: 400, error: 'Command required' }
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })

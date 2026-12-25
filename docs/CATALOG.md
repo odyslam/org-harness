@@ -156,9 +156,31 @@ An adapter calls `validate_compact_page(catalog, page)` before exposing a page,
 then feeds it through the existing coverage accumulator. Validation checks account
 configuration, health, identity, provenance and detail routing; it neither
 summarizes nor fetches data. A summary is still untrusted content, not authority.
-Legacy imported-source tools keep their existing document response shape. A real
-installed source adapter consuming this compact contract remains an integration
-gate; the portable fixture is not that acceptance.
+Legacy imported-source tools keep their existing document response shape.
+
+The [Worker GitHub Issues source](CLOUDFLARE.md#github-issues) installs this
+contract for a reviewed account. The [Rust adapter](../crates/runtime/harness/src/evidence/github.rs)
+compares the scope, account, configuration, viewer, repository and both tool
+contracts with the session's pinned catalog. It checks response identity
+on every page and detail read. The desk's `local-imports` catalog namespace
+is separate from the source account in each result.
+
+- A listing carries the account, configuration, repository, observation
+  time, issue node IDs, state, titles, URLs, update times and omitted fields.
+  `detail_inputs` binds the issue number, node ID and update time. Model text
+  cannot provide an arbitrary cursor or number for a network request.
+- A complete listing fits in one page, including a verified empty listing.
+  A page with more results is incomplete. A suffix is incomplete even at
+  the last cursor because it excludes earlier pages. Sorting by update time
+  allows entries to move between calls. Use fresh detail for a decision.
+- A detail result covers one issue. Its summary includes the body and
+  identifies the omitted comments and linked content. Changed identity or
+  update time withholds the body and requires a new listing.
+- HTTP and GraphQL errors withhold partial data and return incomplete
+  coverage with repair guidance. Check account access, wait for rate limits
+  or refresh the listing as indicated. Scope and catalog changes can stop
+  the session outright. A byte refusal requires a smaller page, and one
+  oversized issue can remain unreadable.
 
 ## Checking what the model sees
 
@@ -187,5 +209,7 @@ selected procedure never bypasses installation, drift or approval checks.
 
 These are credential-free scripted checks, not live connector health, semantic
 usefulness, prompt-injection immunity, cloud deployment or comparative model
-quality. The remaining source-adapter and useful-foreground acceptance gates stay
-visible in `docs/IDEAS.md`.
+quality. [Source checks](../checks/github-contract.rs) compare native and
+WASM requests, results and failures. [Worker checks](../apps/cloudflare/checks/host.ts)
+cover the account preview, stale detail, refreshed brief and catalog drift.
+Live access and human assessment remain separate gates in [the ledger](IDEAS.md).

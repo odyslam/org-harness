@@ -38,6 +38,10 @@ const bindings = [
   text('CONTEXT_REVISION', 'host-check-v1'), text('OPERATING_POLICY', 'Memory never grants permission. Drafts require review.'),
   text('MODEL_PROVIDER', codex ? 'codex' : 'claude'), text('MODEL', codex ? 'gpt-6.2-astra' : 'claude-haiku-5-5'), text('FIXTURE_JWKS', JSON.stringify(jwks)),
   ...(codex ? [text('RELAY_URL', 'https://relay.invalid'), text('RELAY_SECRET', 'synthetic-relay-secret-for-testing')] : []),
+  ...(codex ? [text('GITHUB_ISSUES_TOKEN', 'PRIVATE_ISSUES'), text('GITHUB_ISSUES', JSON.stringify({
+    scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'release', configuration: 'v1',
+    login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
+  }))] : []),
   text('MEMBERS', JSON.stringify({ 'member@example.test': { principal: 'member', project: 'engineering' } })),
   '(name = "ORGANIZATIONS", durableObjectNamespace = (className = "OrganizationObject"))',
   '(name = "SESSIONS", durableObjectNamespace = (className = "SessionObject"))',
@@ -198,7 +202,7 @@ try {
     Assert.equal(ready.account.signed_in, true)
     Assert.doesNotMatch(JSON.stringify(ready), /PRIVATE_|fixture-code/)
     const note = { op: 'memory_write', audience: 'organization', id: 'shared-rule', request: 'shared-rule-v1', at_ms: 100,
-      title: 'Shared rule', summary: 'Review before acting', document: 'CHECKED_ORGANIZATION_NOTE', kind: 'reference' }
+      title: 'Shared rule', summary: 'Review before acting', document: 'CHECKED_ORGANIZATION_NOTE Launch on Tuesday.', kind: 'reference' }
     await api(note, owner, 409)
     await api({ ...note, review: { evidence: 'Reviewed synthetic rule', uncertainty: 'Check current source' } })
     const { session, digest } = await api({ op: 'session_new', role: 'executive' })
@@ -312,6 +316,24 @@ try {
       const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
       Assert.equal(storage.includes('Inspect authorized context'), false)
     }
+    await api({ op: 'github_catalog' }, member, 409)
+    await api({ op: 'github_catalog', account: 'other' }, owner, 409)
+    const catalog = await api({ op: 'github_catalog' })
+    Assert.doesNotMatch(JSON.stringify(catalog), /PRIVATE_/)
+    Assert.equal(catalog.accounts[0].id, 'release')
+    await api({ op: 'catalog_replace', expected: null, catalog })
+    const source = await api({ op: 'session_new', role: 'executive' })
+    await api({ op: 'session_create', session: source.session, role: 'executive', digest: source.digest })
+    await api({ op: 'conversation_send', session: source.session, request: 'source', prompt: 'Reconcile the launch brief with current evidence' })
+    await completed(0, source.session)
+    Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Friday|SOURCE_ONLY_SENTINEL/)
+    for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
+      const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
+      for (const marker of ['SOURCE_ONLY_SENTINEL','STALE_BODY_WITHHOLD','PRIVATE_ISSUES']) Assert.equal(storage.includes(marker), false)
+    }
+    const drift = await fetch(base + '/__fixture/issue-drift', { method: 'POST', body: source.session })
+    Assert.deepEqual(await drift.json(), { withheld: true, reads: 1 })
+    console.log('PASS GitHub Issues: scoped catalog, stale detail refusal, refresh, private brief revision, readback and withheld result after drift')
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')

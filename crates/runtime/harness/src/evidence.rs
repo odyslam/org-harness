@@ -1,3 +1,4 @@
+pub mod github;
 use crate::Error;
 pub use org_harness_core::evidence::*;
 use std::future::Future;

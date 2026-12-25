@@ -119,6 +119,35 @@ pub extern "C" fn execute() {
     dispatch(crate::execute);
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Github {
+    Request {
+        read: Box<org_harness::evidence::github::Read>,
+        previous: Option<serde_json::Value>,
+    },
+    Project {
+        read: Box<org_harness::evidence::github::Read>,
+        status: u16,
+        body: String,
+    },
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn github_execute() {
+    dispatch(|_, limits, cmd: Github| async move {
+        match cmd {
+            Github::Request { read, previous } => read.request(previous.as_ref()),
+            Github::Project { read, status, body } => read.project(
+                status,
+                &body,
+                i64::try_from(nanocode_platform::unix_millis())
+                    .map_err(|_| Error::InvalidRecord)?,
+                limits.result_bytes,
+            ),
+        }
+    });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn history_execute() {
     dispatch(crate::history::execute);

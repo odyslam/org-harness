@@ -7,8 +7,9 @@ accounts and background work to enable.
 
 Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
 limits. The example Worker can [recover a private decision](docs/CLOUDFLARE.md#private-history)
-after restart. The [next step](docs/IDEAS.md#subsequent-deliveries) is to check
-that decision against a current, account-backed source. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
+after restart and check a current issue through an optional
+[read-only GitHub account](docs/CLOUDFLARE.md#github-issues). This source
+requires a reviewed foreground catalog. See the [live comparison](docs/IDEAS.md#live-codex-comparison)
 for earlier model results and costs.
 
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
@@ -527,7 +528,8 @@ call partial results complete. Query bounds are supplied by the host.
 cursor, and cursor progression on every page. Authentication, permission,
 rate-limit, availability, and schema failures remain incomplete coverage. Records
 already observed remain available with that caveat; failure is never an empty
-successful read. The fixture hand exercises these contracts. Completion describes
+successful read. The fixture hand and [GitHub Issues adapter](docs/CATALOG.md#compact-source-results)
+exercise these contracts. Completion describes
 the returned pages, not a provider-wide consistent snapshot or absence of late arrivals.
 The observation timestamp belongs to the final page, not to every collected record.
 
@@ -682,7 +684,7 @@ reconciliation or recovery during arbitrary mid-tool crashes and compaction.
 Explicit corrections and reviewed reference learning persist across tasks. The local
 review API, incremental imported-source index, deterministic attention, and reminders
 work without credentials. Live-model memory selection/quality, semantic learning and
-consolidation, real source connectors, provider effects, conversational question/reply
+consolidation, live connector access, provider effects, conversational question/reply
 routing, production wakeups and live compaction quality need separate acceptance.
 Cloud hosts must provide a `Sql + Send + Sync` store/bridge for tool handlers.
 The maintained Cloudflare adapter also has runtime checks in local workerd;

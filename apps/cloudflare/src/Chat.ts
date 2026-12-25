@@ -121,7 +121,7 @@ export declare namespace create {
     policy: Policy
     dispatch: Turn.ProviderDispatch
     cells?: Contracts.RuntimeOptions['cells']
-    connection?: Pick<Session.connect.Options, 'hand' | 'history'>
+    connection?: Pick<Session.connect.Options, 'hand' | 'history' | 'github'>
     waitUntil(promise: Promise<unknown>): void
     /** The admitted task event, for a session that is attached to a task. */
     event?: unknown

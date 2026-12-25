@@ -7,6 +7,7 @@ import * as History from '../src/History.ts'
 import * as Chat from '../src/Chat.ts'
 import * as Host from './Host.ts'
 import type { Admitted, Env, Setup } from './Host.ts'
+import * as GitHub from './GitHub.ts'
 import * as Model from './Model.ts'
 
 type Active = { request: string; abort: AbortController; chat?: Awaited<ReturnType<typeof Chat.create>> }
@@ -54,7 +55,7 @@ export class SessionObject extends DurableObject<Env> {
       const setup = await this.#setup()
       const local = this.#history()
       return Chat.create({ ...this.#options(setup),
-        connection: { history: {
+        connection: { ...GitHub.connection(this.env, this.ctx.storage), history: {
           bind: local.bind,
           read: async ({ target_session, read }, signal) => {
             signal.throwIfAborted()

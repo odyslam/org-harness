@@ -1,3 +1,7 @@
+import * as GitHub from './github.ts'
+import * as Issues from '../host/GitHub.ts'
+import * as Host from '../host/Host.ts'
+import * as Session from '../src/Session.ts'
 import { DurableObject } from 'cloudflare:workers'
 import * as Provider from './Provider.ts'
 import Worker, { SessionObject as HostedSession, type Env } from '../host/Worker.ts'
@@ -7,6 +11,33 @@ type FixtureEnv = Env & { FIXTURE_JWKS: string }
 type PlanFixture = { status: unknown; unavailable?: boolean }
 
 export class SessionObject extends HostedSession {
+  async issueDrift() {
+    const { binding } = (await this.ctx.storage.get<Host.Setup>('hostSetup'))!
+    const { session, context: { scope } } = binding
+    const organization = Host.organization(this.env)
+    const transport = Issues.connection(this.env, this.ctx.storage).github!
+    let reads = 0
+    const client = await Session.connect({ organization, scope, session, provider: this.env.MODEL_PROVIDER, model: this.env.MODEL,
+      github: { source: transport.source, async read(...args) {
+        const result = await transport.read(...args)
+        if (!result.success) throw new Error('Expected a successful issue read before drift')
+        reads++
+        const account = 'local-imports'
+        const { revision, catalog } = await organization.execute({ op: 'catalog_read', scope, account }) as { revision: number; catalog: unknown }
+        await organization.execute({ op: 'catalog_replace', scope, account, expected: revision, catalog })
+        return result
+      } } })
+    const call = (id: string) => client.options.tools!.call('github_issues_list', { limit: 1 }, new AbortController().signal,
+      { session_id: id, call_id: 'source', turn_id: 'turn', model: this.env.MODEL, instruction_revision: null, origin: null, subagent: null })
+    try { await call('other'); throw new Error('Foreign root accepted') }
+    catch (error) { if (reads || !/session|authorized|scope/i.test(String(error))) throw error }
+    try { await call(session) }
+    catch (error) {
+      if (reads === 1 && /catalog|review|session|authorized/i.test(String(error))) return { withheld: true, reads }
+      throw error
+    }
+    throw new Error('Released data after catalog drift')
+  }
   async pendingAck(seed: boolean) {
     const key = 'taskAck:fixture-previous-turn'
     if (seed) {
@@ -43,6 +74,7 @@ let blockedFetches = 0
 let relayed = 0, taskRequests = 0, reviewRequests = 0
 globalThis.fetch = async (input: RequestInfo | URL) => {
   const url = input instanceof Request ? input.url : String(input)
+  if (input instanceof Request && url === 'https://api.github.com/graphql') return GitHub.request(input)
   if (url === 'https://fixture-access.invalid/cdn-cgi/access/certs') {
     keyReads++
     return Response.json(JSON.parse(jwks))
@@ -108,6 +140,8 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     }
     if (!history) throw new Error('Missing foreground history tools')
     const outputs = payload.input.filter((item: { type: string }) => item.type === 'function_call_output')
+    if (body.includes('Reconcile the launch brief')) return GitHub.step(body, outputs)
+    if (body.includes('github_issues_list')) throw new Error('Unreviewed source installed')
     if (body.includes('Find the prior decision')) {
       if (!outputs.length) return Provider.response({ name: 'history_sessions', input: { limit: 1 } }, 'codex')
       const first = JSON.parse(outputs[0].output)
@@ -145,6 +179,11 @@ export default {
     jwks = env.FIXTURE_JWKS
     const url = new URL(request.url)
     const plans = env.PLANS.get(env.PLANS.idFromName(env.ORGANIZATION)) as unknown as MockPlans
+    if (url.pathname === '/__fixture/issue-drift') {
+      const id = await request.text()
+      const stub = env.SESSIONS.get(env.SESSIONS.idFromName(`${env.ORGANIZATION}/${id}`)) as unknown as SessionObject
+      return Response.json(await stub.issueDrift())
+    }
     if (url.pathname === '/__fixture/ack') {
       const { session, seed } = await request.json() as { session: string; seed: boolean }
       const stub = env.SESSIONS.get(env.SESSIONS.idFromName(`${env.ORGANIZATION}/${session}`)) as unknown as SessionObject

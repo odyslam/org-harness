@@ -1,0 +1,40 @@
+import organizationModule from './organization.wasm'
+import * as Body from '../src/Body.ts'
+import * as Engine from '../src/Engine.ts'
+import type * as Session from '../src/Session.ts'
+import * as Host from './Host.ts'
+
+export function source(env: Host.Env): unknown {
+  if (!env.GITHUB_ISSUES || !env.GITHUB_ISSUES_TOKEN) return undefined
+  try { return JSON.parse(env.GITHUB_ISSUES) }
+  catch { throw new Error('Invalid GitHub Issues configuration') }
+}
+
+export function connection(env: Host.Env, storage: DurableObjectStorage): Pick<Session.connect.Options, 'github'> {
+  const route = source(env)
+  if (!route) return {}
+  const { execute } = Engine.bind({ module: organizationModule, storage, limits: Host.limits, sqlValueBytes: Host.sqlValueBytes }, 'github')
+  return { github: {
+    source: route,
+    async read(read, previous, signal) {
+      const query = execute({ op: 'request', read, previous })
+      signal.throwIfAborted()
+      let status = 0, body = ''
+      try {
+        const response = await fetch(new Request('https://api.github.com/graphql', {
+          method: 'POST', redirect: 'manual', signal, cache: 'no-store',
+          headers: { authorization: 'Bearer ' + env.GITHUB_ISSUES_TOKEN, 'content-type': 'application/json', 'user-agent': 'org-harness' },
+          body: JSON.stringify(query),
+        }))
+        status = response.status
+        if (status === 200) {
+          const result = await Body.read(response, { limit: Host.limits.request_bytes, tooLarge: 'oversized', invalid: 'invalid' })
+          if ('text' in result) body = result.text
+          else status = result.status
+        } else await response.body?.cancel()
+      } catch { status = 0 }
+      signal.throwIfAborted()
+      return execute({ op: 'project', read, status, body }) as { success: boolean; output: unknown; continuation?: unknown }
+    },
+  } }
+}

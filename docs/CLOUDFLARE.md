@@ -14,6 +14,7 @@ task and approval decisions. The host supplies identity and transport.
 | Entry point | Example Worker commands | Verification boundary |
 | --- | --- | --- |
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
+| [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Scripted Codex in private foreground chat, with synthetic GitHub responses. |
 | Team `tasks` | Record, start or explicitly delegate, answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. External event intake, aggregate quotas and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `revise`, `endorse`, `dismiss_action`, private artifacts, `morning` planning and attributed space messages | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The full edit and endorsement flow and private planning still need Worker HTTP acceptance. No hosted agent turns in spaces. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
@@ -758,6 +759,70 @@ The separate mocked
 `host-tasks.mjs` contract checks lost/denied settlement, exact handoff, sent restart,
 acknowledgments and withdrawal without replay. It does not run task inference.
 No real Access, plan, provider-backed task turn or deployed service is established.
+
+## GitHub Issues
+
+The optional source gives **one member in one project** read access to issues
+in one repository during private foreground chat. It starts disabled.
+The host fixes the route and holds a separate read credential. Neither model
+sign-in nor catalog edits can select a different repository or grant access.
+
+**Check the task impact before enabling it.** The Team catalog applies to the
+member's tasks too. A task pinned to a catalog requiring these tools fails
+the existing installation check because automatic tasks have no GitHub
+transport. Use a separate member scope from the automatic task owner when
+both workflows are needed. Changing a catalog also invalidates previous pins.
+No shared space or scheduled review receives this transport.
+
+1. In `apps/cloudflare/host/deploy.local.json` add `githubIssues` with the
+   following shape. Use the actual scope, GitHub login, viewer node ID,
+   canonical repository name and repository node ID. Assign a stable catalog
+   account ID and change `configuration` when routing or access changes.
+
+```json
+{
+  "githubIssues": {
+    "scope": {"organization":"example","principal":"teammate","project":"work"},
+    "account": "product-issues",
+    "configuration": "v1",
+    "login": "example-reader",
+    "viewer_id": "USER_NODE_ID",
+    "repository": "example/product",
+    "repository_id": "REPOSITORY_NODE_ID"
+  }
+}
+```
+
+2. Set `GITHUB_ISSUES_TOKEN` in the host's ignored `.secrets.json`. Use a
+   dedicated credential with read access only to the intended repository
+   and issues. Keep the token out of deployment variables, prompts and
+   catalog JSON. The corresponding nonsecret Worker variable is
+   `GITHUB_ISSUES`, the serialized object above.
+3. As that member, call `POST /api` with `{"op":"github_catalog"}` to preview
+   the exact account and tool schemas. This checks scope and configuration
+   shape. GitHub verifies the actual identity on reads. Inspect
+   `{"op":"catalog_read"}` before applying changes. For a first catalog,
+   send `{"op":"catalog_replace","expected":null,"catalog":C}` with `C`
+   replaced by the preview. For an existing catalog, preserve its other
+   entries, procedures and selections, maintain sorted IDs and use its
+   current revision as `expected`. Review and create a new private session.
+4. Ask the agent to verify a decision against the current issue. It can
+   call `github_issues_list` with `{"limit":5}`, then `github_issue_read`
+   with one exact `detail_inputs` entry. Inspect detail before paging on.
+   Use `{"after":"…"}` only with `next` from the latest page in this turn.
+   Relist after restart or a changed issue. The [result contract](CATALOG.md#compact-source-results)
+   explains gaps, failures and repair.
+
+The [transport](../apps/cloudflare/host/GitHub.ts) sends only the two Rust
+queries to `https://api.github.com/graphql` with redirects disabled. Pages
+use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).
+Each read checks the returned viewer and repository. The organization
+rechecks membership, directory revision and the catalog before release.
+Raw responses stay in the private object during processing. Projected text
+can reach the selected provider and persist in the caller's private tool
+history. An agent can copy evidence into a work product. Existing memory
+publication and action approval rules still apply. This integration has
+no issue mutation, comment, automatic retry or polling operation.
 
 ## Private history
 
