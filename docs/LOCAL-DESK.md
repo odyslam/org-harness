@@ -42,7 +42,7 @@ there is no clickable invitation or sign-in page.
 ## Preview the chat UI
 
 `apps/ui` holds a static chat client for this API. The desk does not serve it.
-`node apps/ui/serve.mjs STATE_DIR [PORT]` serves the three files on loopback and
+`node apps/ui/serve.mjs STATE_DIR [PORT]` serves its files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 
 Turns carry only reply text, so when a completed reply ends with a question and a
@@ -112,6 +112,20 @@ It needs foreground chat enabled (`DESK_CHAT_AUTHORIZE` and a model) and shares
 that process's turn budget. A picked suggestion sends `after` with the `seq` of the
 message it answers; the post is refused only when a newer message has asked the
 agent since, not when colleagues have kept talking.
+
+## Activity
+
+The Activity view (`activity.js`) shows the work agents started. It reads the
+`activity` operation, which returns the caller's private tasks and the tasks of
+each space they belong to now, grouped by place. Membership is rechecked on every
+read, so a member removed from a space stops seeing its tasks and a revoked member
+gets nothing. Each entry has the task's details, lifecycle state, latest run
+receipt and `origin`: the session that recorded it with `create_task`, or null for
+tasks recorded by hand, delegated by a host or recorded before origins were kept.
+The view nests a task under its origin chat, or under the task whose own session
+recorded it, and draws no other parent. It shows no transcripts or model reasoning
+and is read-only. Open it from the rail, or from a chat or space header, which
+filters it to that chat or space. A space task's origin opens the space's chat.
 
 ## Where the pieces live
 
