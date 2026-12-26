@@ -1,13 +1,17 @@
 import * as Native from 'nanocode-ts/cloudflare/session'
 import agentModule from './agent.wasm'
 import * as Turn from '../src/Turn.ts'
+import * as Engine from '../src/Engine.ts'
+import organizationModule from './organization.wasm'
 import * as Host from './Host.ts'
 import * as GitHub from './GitHub.ts'
 import * as Model from './Model.ts'
 
+export type Target = { session: string; binding: string }
+type Receipt = { target: Target; revision: number }
 type Work = { attempt: string; deadline_ms: number } & (
   | { kind: 'read'; query: unknown; sweep?: unknown }
-  | { kind: 'infer'; prompt: string; instructions: string; titles?: string[] }
+  | { kind: 'infer'; prompt: string; instructions: string; titles?: string[]; targets?: Target[] }
 )
 export type Reply = { revision: number; status: string; alarm_ms?: number | null; work?: Work | null }
 
@@ -41,19 +45,45 @@ async function step(storage: DurableObjectStorage, env: Host.Env, command: Comma
     const page = await GitHub.fetchPage(env, work.query, signal)
     return command({ op: 'page', attempt, ...(work.sweep ? { sweep: work.sweep } : {}), ...page })
   }
+  let prompt = work.prompt
+  let recent: Receipt[] | undefined
+  if (work.targets) {
+    const digests = []
+    for (const target of work.targets) {
+      signal.throwIfAborted()
+      digests.push(await Host.session(env, target.session).attentionDigest(attempt, target))
+    }
+    const { execute } = Engine.bind({ storage, module: organizationModule, limits: Host.limits, sqlValueBytes: Host.sqlValueBytes }, 'chat')
+    const input = execute({ op: 'attention_prompt', prompt, targets: work.targets, digests }) as { prompt: string; recent: Receipt[] }
+    prompt = input.prompt
+    recent = input.recent
+    await check()
+  }
+  const verify = async () => {
+    for (const { target, revision } of recent ?? []) {
+      signal.throwIfAborted()
+      const answer = await Host.session(env, target.session).attentionDigest(attempt, target, revision) as { verified?: boolean }
+      if (answer.verified !== true) throw new Error('Attention context changed')
+    }
+  }
+  const send = Model.dispatch(env)
   const report = await Native.run({
     module: agentModule, sql: Native.Sql.create(storage, { valueLimit: Host.sqlValueBytes }),
-    session: attempt, request: attempt, metadata: {}, recover: null, prompt: work.prompt, signal, check,
+    session: attempt, request: attempt, metadata: {}, recover: null, prompt, signal, check,
     configuration: { ...Turn.configuration({ scope: attempt, session_id: attempt, ...Model.configuration(env) }, attempt), tools: [] },
     runtime: {
       instructions: work.instructions,
       tools: { call: async () => { throw new Error('No source turn tools') } },
-      dispatch: Turn.dispatch({ send: Model.dispatch(env), signal, check, charge: async bytes => {
-        const reply = await command({ op: 'dispatch', attempt, bytes })
+      dispatch: Turn.dispatch({ send: (request, abort, timing, before) => send(request, abort, timing, async () => {
+        await verify()
+        await before()
+      }), signal, check, charge: async bytes => {
+        const reply = await command({ op: 'dispatch', attempt, bytes, ...(recent ? { recent } : {}) })
         if (reply.status !== 'running') throw new Error('Dispatch refused')
       } }),
     },
   })
+  await verify()
   await check()
   return command({ op: 'finish', attempt, report, ...(work.titles ? { titles: work.titles } : {}) })
 }

@@ -5,6 +5,8 @@ import * as Alarm from '../src/Alarm.ts'
 import * as Review from '../src/Review.ts'
 import * as History from '../src/History.ts'
 import * as Chat from '../src/Chat.ts'
+import * as Engine from '../src/Engine.ts'
+import * as SourceTurn from './SourceTurn.ts'
 import * as Host from './Host.ts'
 import type { Admitted, Env, Setup } from './Host.ts'
 import * as GitHub from './GitHub.ts'
@@ -43,6 +45,20 @@ export class SessionObject extends DurableObject<Env> {
   #history() {
     return History.create({ module: organizationModule, storage: this.ctx.storage, organization: Host.organization(this.env),
       chat: true, limits: Host.limits, sqlValueBytes: Host.sqlValueBytes })
+  }
+  async attentionDigest(attempt: string, target: SourceTurn.Target, revision?: number) {
+    const command = SourceTurn.bind(this.env, 'attention', Host.taskMember)
+    const check = async () => {
+      const reply = await command<{ authorized?: boolean }>({ op: 'check', attempt, target })
+      if (reply.authorized !== true) throw new Error('Attention read refused')
+    }
+    await check()
+    const setup = await this.#setup()
+    const { execute } = Engine.bind(this.#options(setup), 'chat')
+    const { binding, provider, model } = setup
+    const result = execute({ op: 'attention_digest', target, binding, selection: { provider, model }, revision })
+    await check()
+    return result
   }
   async readHistory(read: unknown) {
     const setup = await this.#setup()

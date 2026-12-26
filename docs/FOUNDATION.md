@@ -119,7 +119,11 @@ Hosted foreground inference and private memory review have authenticated backend
 [Connection learning](CLOUDFLARE.md#connection-learning) uses an independent
 one-time grant. Only the reviewed member can sample assignments and approve a
 personal note or a versioned procedure. [Scheduled attention](CLOUDFLARE.md#scheduled-attention)
-has separate consent, coverage and task handoff. The preview client runs separately.
+has separate consent, coverage and task handoff. For an issue check the owner
+can [select private sessions](CLOUDFLARE.md#selected-private-sessions). The
+session object projects visible turns from SQL. The private attention object
+assembles the model input. The organization stores coverage receipts and any
+proposed task. The preview client runs separately.
 The workspace now prepares reviewed immutable sessions and returns verified bindings
 to the host's private-object provisioner. The full portable control RPC retains
 action/task commands and human answers; the narrower workspace/chat APIs do not

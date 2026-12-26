@@ -1,3 +1,5 @@
+#[path = "attention-recent-contract.rs"]
+pub mod recent;
 use super::*;
 use org_harness::evidence::github::Source;
 
@@ -50,11 +52,14 @@ impl Fixture {
     }
 }
 
-pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+async fn fixture(
+    sql: Arc<dyn Sql + Send + Sync>,
+    org: &str,
+) -> Result<(Fixture, Policy, catalog::CatalogStore, Catalog)> {
     let mut policy = Policy::local()?;
     let owner = PrincipalId::new("owner")?;
     let scope = Scope::new(
-        OrganizationId::new("attention")?,
+        OrganizationId::new(org)?,
         owner.clone(),
         ProjectId::new("private")?,
     );
@@ -80,12 +85,21 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     let catalog = source.catalog(&scope, execution.clone())?;
     let pin = json!(store.replace(None, catalog.clone()).await?.pin()?);
     let host = json!({"source":source,"execution":execution,"timeout_ms":5000});
-    let mut f = Fixture {
-        team,
-        owner,
-        host,
-        pin,
-    };
+    Ok((
+        Fixture {
+            team,
+            owner,
+            host,
+            pin,
+        },
+        policy,
+        store,
+        catalog,
+    ))
+}
+
+pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+    let (mut f, policy, store, catalog) = fixture(sql.clone(), "attention").await?;
     assert_eq!(f.read().await?["status"], "paused");
     assert!(
         f.run(1, json!({"op":"control","control":{"op":"finish"}}))
@@ -227,7 +241,13 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
             .is_err()
     );
     let read = f.start(13000, 1).await?;
-    let desk = desk::DeskStore::open(sql.clone(), scope, account, policy.workspace_bytes).await?;
+    let desk = desk::DeskStore::open(
+        sql.clone(),
+        policy.scope.clone(),
+        AccountId::new("local-imports")?,
+        policy.workspace_bytes,
+    )
+    .await?;
     for enabled in [false, true] {
         let mut state = desk.load().await?;
         state.apply(

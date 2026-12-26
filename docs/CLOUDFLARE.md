@@ -27,7 +27,7 @@ task and approval decisions. The host supplies identity and transport.
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
 | [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
-| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Two sweeps, one proposed task, separate human start and current evidence readback. |
+| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Unchanged sweep, proposed task, separate human start, selected chat, quiet decision and stale result refusal. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), [resume on readback](#verified-writer-results), [watch a direct reply](TASKS.md#direct-reply-watches), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. [Space agent replies](#hosted-workspace-api) run on the host Worker. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
@@ -1400,8 +1400,8 @@ success. The organization keeps fingerprints, compact receipts and any
 recorded tasks. Changed open issues can reach a fresh tool-free nanocode
 turn with the account map, last handoff, private task titles and statuses,
 attempt times, suppression IDs and action statuses. This private object
-can retain native gates. No member transcript, message body or source
-credential enters the attention prompt. Treat titles as untrusted.
+can retain native gates. By default the prompt omits all conversations.
+The issue reader supplies metadata only. Treat titles as untrusted.
 An unchanged issue or one with an active proposal requires no model call.
 After completion or cancellation, a changed issue can produce a new
 recorded task. The earlier task stays closed.
@@ -1420,6 +1420,48 @@ not distinguish title collisions from quiet decisions.
 `execution.actions` lists separate action states. A finished turn, a
 reviewable task, an accepted action and verified readback are different
 observations. No check can approve its own proposal.
+
+### Selected private sessions
+
+Suppose a staging issue just changed and you already reviewed the checklist
+in chat. To give the check that context, add this field inside the enable
+request’s `policy`, using the session ID from your private session list.
+
+```json
+{"recent_sessions":["01a29970-b4fd-7569-bbcb-214eb1e7e612"]}
+```
+
+Choose up to ten distinct private chats you own under the reviewed catalog
+pin. Task sessions, spaces and other members’ chats are ineligible. This
+authorizes the **latest visible turns**, including future replies in those
+chats, for the duration of this series. Pause and enable a new series to
+change the selection. Omit the field or pass `[]` for issue checks without
+chat access. Existing grants keep that default.
+
+Only a changed issue eligible for triage triggers a read. In each selected
+session, Rust reads the SQL conversation and pairs user messages with final
+answers or waiting questions. It skips interrupted turns, tool calls, tool
+results and reasoning. Visible messages can themselves quote private material, including
+source text. Each excerpt draws from the newest 5,000 UTF-16 units of trimmed
+messages, taking a prefix at the boundary and preserving conversation
+order. Joined text under 100 units is omitted. Longer excerpts stop after
+2,000 Unicode code points with an ellipsis. The private attention object
+orders excerpts by the latest included turn time, newest first. The existing
+request byte limit covers the complete provider request.
+
+The selected model receives these excerpts as untrusted history. Native
+request records can retain them in the private attention object. The
+organization receives `last.recent_sessions` with session and binding IDs,
+revision, time, inclusion, clipping and interrupted-turn count. The excerpts
+stay out of that receipt and shared memory. A proposed task is private model
+output and can reflect this context. Inspect it before starting or sharing it.
+The check has no tools and grants no permission to act.
+
+An active or unavailable chat stops the attempt. The host rechecks the grant
+around each read and checks revisions again before sending and before
+accepting the result. A detected change leaves the attempt incomplete.
+These checks span separate objects and cannot lock all chats at once or
+withdraw a request already sent. Chat activity alone never starts a check.
 
 ## Private history
 

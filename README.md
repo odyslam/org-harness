@@ -90,7 +90,9 @@ one change through those boundaries.
 The [example Worker](docs/CLOUDFLARE.md#worker-and-adapter-coverage) authenticates
 Cloudflare Access requests to `POST /api`. Its plan routes are Claude and
 Codex. It supports private foreground recall, scheduled review, owner task
-execution and optional GitHub evidence. Hosted spaces support people,
+execution and optional GitHub evidence. When scheduling issue checks,
+the owner can [select private conversations](docs/CLOUDFLARE.md#selected-private-sessions)
+to help the agent recognize work already handled. Hosted spaces support people,
 shared documents, proposal review and task decisions. Agent mentions run
 only locally. The Worker leaves the optional hand disconnected.
 

@@ -25,6 +25,11 @@ export async function request(input: Request) {
     return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
   }
   if (variables.first === 2) return new Response('DENIED_BODY_WITHHOLD', { status: 403 })
+  if (variables.first === 6 || variables.first === 7) {
+    const item = { ...issue, id: variables.first === 6 ? 'I_confirmed' : 'I_changing', title: 'Confirm the staging checklist' }
+    const issues = { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [item] }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
+  }
   if (variables.first === 4) {
     const interrupted = { ...issue, id: 'I_interrupted', number: 12, url: 'https://github.com/example/product/issues/12' }
     const issues = { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [interrupted] }

@@ -1,4 +1,5 @@
 mod context;
+pub mod recent;
 use super::*;
 use org_harness_runtime::{
     catalog::{CatalogPin, CatalogRecord},
@@ -23,6 +24,8 @@ pub struct Policy {
     pages: NonZeroU32,
     page_items: NonZeroU32,
     request_bytes: NonZeroU32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent_sessions: Vec<SessionId>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +51,7 @@ pub enum Command {
     Poll,
     Check {
         attempt: SessionId,
+        target: Option<recent::Target>,
     },
     Page {
         attempt: SessionId,
@@ -58,6 +62,8 @@ pub enum Command {
     Dispatch {
         attempt: SessionId,
         bytes: NonZeroU32,
+        #[serde(default)]
+        recent: Vec<recent::Receipt>,
     },
     Finish {
         attempt: SessionId,
@@ -104,6 +110,10 @@ enum Stage {
 
 #[derive(Serialize, Deserialize)]
 struct Pending {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    targets: Vec<recent::Target>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<recent::Receipt>,
     context: String,
     candidates: BTreeMap<String, Candidate>,
 }
@@ -324,6 +334,7 @@ impl Team {
                     )
                     .into());
                 }
+                self.attention_targets(&scope, &pin, &policy).await?;
                 if state.route.as_ref() != Some(&authority.route) {
                     state.coverage = None;
                     state.reviewed.clear();
@@ -389,7 +400,7 @@ impl Team {
                     return Err(Error::RevisionConflict.into());
                 };
                 let id = match &other {
-                    Command::Check { attempt }
+                    Command::Check { attempt, .. }
                     | Command::Page { attempt, .. }
                     | Command::Dispatch { attempt, .. }
                     | Command::Finish { attempt, .. }
@@ -405,7 +416,12 @@ impl Team {
                     let authority = self.attention_authority(&scope, &host).await?;
                     authority.check(&grant)?;
                     match (other, stage) {
-                        (Command::Check { .. }, stage) => {
+                        (Command::Check { target, .. }, stage) => {
+                            if let Some(target) = target
+                                && !matches!(&stage, Stage::Ready(pending) | Stage::Sent(pending) if pending.targets.contains(&target))
+                            {
+                                return Err(Error::AccessDenied.into());
+                            }
                             if let Stage::Ready(pending) | Stage::Sent(pending) = stage
                                 && digest(&self.attention_context(&scope, now).await?)?
                                     != pending.context
@@ -459,10 +475,22 @@ impl Team {
                                         now,
                                         deadline,
                                     };
-                                    if let Some((pending, dispatch)) = self
+                                    if let Some((mut pending, mut dispatch)) = self
                                         .prepare_attention(&mut state, &pass, sweep, records)
                                         .await?
                                     {
+                                        if !grant.policy.recent_sessions.is_empty() {
+                                            pending.targets = self
+                                                .attention_targets(
+                                                    &scope,
+                                                    &grant.pin,
+                                                    &grant.policy,
+                                                )
+                                                .await?;
+                                            dispatch["targets"] = json!(pending.targets);
+                                            dispatch["instructions"] =
+                                                json!(context::with_recent_sessions());
+                                        }
                                         work = Some(dispatch);
                                         state.phase = Phase::Running {
                                             grant,
@@ -476,7 +504,7 @@ impl Team {
                                 }
                             }
                         }
-                        (Command::Dispatch { bytes, .. }, Stage::Ready(pending))
+                        (Command::Dispatch { bytes, recent, .. }, Stage::Ready(mut pending))
                             if bytes <= grant.policy.request_bytes =>
                         {
                             if digest(&self.attention_context(&scope, now).await?)?
@@ -484,6 +512,8 @@ impl Team {
                             {
                                 return Err(Error::RevisionConflict.into());
                             }
+                            recent::check_receipts(&pending.targets, &recent)?;
+                            pending.recent = recent;
                             state.requests =
                                 state.requests.checked_add(1).ok_or(Error::InvalidRecord)?;
                             state.phase = Phase::Running {
@@ -493,7 +523,7 @@ impl Team {
                                 stage: Stage::Sent(pending),
                             };
                         }
-                        (Command::Finish { report, .. }, Stage::Sent(pending)) => {
+                        (Command::Finish { report, .. }, Stage::Sent(mut pending)) => {
                             let pass = Pass {
                                 scope: &scope,
                                 authority: &authority,
@@ -501,8 +531,13 @@ impl Team {
                                 now,
                                 deadline,
                             };
+                            let recent = std::mem::take(&mut pending.recent);
                             self.finish_attention(&mut state, &pass, grant, pending, report)
                                 .await?;
+                            if !recent.is_empty() {
+                                state.last.as_mut().ok_or(Error::InvalidRecord)?["recent_sessions"] =
+                                    json!(recent);
+                            }
                         }
                         _ => return Err(Error::AccessDenied.into()),
                     }

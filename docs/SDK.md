@@ -172,6 +172,10 @@ file. Only build a capability here when these foundations cannot express it.
   directory object for the owner's series. Rust issues the source queries,
   checks the returned pages with `SourceReader` and reserves one model
   request at most. It stores the series and checkpoint through nanocode SQL.
+  With [selected chats](CLOUDFLARE.md#selected-private-sessions), each
+  session projects visible turns from its own SQL log. Rust assembles the
+  prompt inside the attention object. The transport checks each revision
+  before physical dispatch and before accepting the result.
   The object relays the Rust deadline to a platform alarm and submits only
   the admitted attempt to `Session.run`. A disconnected object can settle
   an expired occurrence without recovering or replaying inference.

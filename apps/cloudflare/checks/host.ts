@@ -825,7 +825,7 @@ async function verify() {
     const bound = await api({ ...recovery, session: source.session })
     Assert.deepEqual(bound.session, { id: source.session, catalog_drift: false })
     await api({ ...recovery, session: files.session }, owner, 409)
-    await api({ op: 'conversation_send', session: source.session, request: 'source', prompt: 'Reconcile the launch brief with current evidence' })
+    await api({ op: 'conversation_send', session: source.session, request: 'source', prompt: 'Reconcile the launch brief with current evidence. STAGING_REVIEW_DONE The staging checklist was already reviewed. No duplicate task please.' })
     await completed(0, source.session)
     Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Friday|SOURCE_ONLY_SENTINEL/)
     for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
@@ -895,12 +895,53 @@ async function verify() {
     Assert.deepEqual(attentionResult.execution.actions, [])
     Assert.deepEqual(attentionResult.coverage, receipt.coverage)
     console.log('PASS approved attention task: fresh issue metadata, quota and reviewable result without acceptance')
+    const withHistory = (revision: number, recent_sessions: string[], page_items = 6) => ({ ...enable, revision,
+      policy: { ...enable.policy, attempts: 1, page_items, recent_sessions } })
+    for (const ids of [[files.session], [delegated.binding.session], [session], [source.session, source.session]])
+      await attention(withHistory(attentionResult.revision, ids), 409)
+    const waitAttention = async () => {
+      const end = Date.now() + 30000
+      for (;;) {
+        const result = await attention(readAttention)
+        if (!['running', 'scheduled'].includes(result.status)) return result
+        if (Date.now() > end) throw new Error('Attention digest timeout')
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+    }
+    await attention(withHistory(attentionResult.revision, [source.session]))
+    const quietDigest = await waitAttention()
+    Assert.equal(quietDigest.status, 'exhausted', JSON.stringify(quietDigest))
+    Assert.equal(quietDigest.last.outcome, 'quiet')
+    Assert.equal(quietDigest.requests, attentionResult.requests + 1)
+    Assert.equal(quietDigest.last.recent_sessions.length, 1)
+    Assert.equal(quietDigest.last.recent_sessions[0].target.session, source.session)
+    Assert.equal(quietDigest.last.recent_sessions[0].included, true)
+    Assert.doesNotMatch(JSON.stringify(quietDigest), /STAGING_REVIEW_DONE|SOURCE_ONLY_SENTINEL/)
+    await attention(withHistory(quietDigest.revision, [source.session], 7))
+    const changedDeadline = Date.now() + 30000
+    while (!(await (await fetch(base + '/__fixture/in-flight')).json() as { waiting: boolean }).waiting) {
+      if (Date.now() > changedDeadline) throw new Error('No digest dispatch ' + JSON.stringify(await attention(readAttention)))
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    await api({ op: 'conversation_send', session: source.session, request: 'changed', after: 'source', prompt: 'STAGING_CHANGED_AGAIN' })
+    await completed(1, source.session)
+    await fetch(base + '/__fixture/in-flight', { method: 'POST' })
+    const changedDigest = await waitAttention()
+    Assert.equal(changedDigest.status, 'incomplete')
+    Assert.equal(changedDigest.requests, quietDigest.requests + 1)
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
+    for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
+      const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
+      Assert.equal(storage.includes('STAGING_REVIEW_DONE'), false)
+    }
+    console.log('PASS attention digest: scoped opt-in, visible chat only, quiet with no task, changed source withholds late proposal')
     const drift = await fetch(base + '/__fixture/issue-drift', { method: 'POST', body: source.session })
     Assert.deepEqual(await drift.json(), { withheld: true, reads: 1 })
     console.log('PASS GitHub Issues: scoped catalog, invalid arguments, unavailable tool, stale detail, refresh, 403 without retry, private readback and drift refusal')
     const updated = (await api(diagnostic)).catalog.pin
-    await attention({ ...enable, revision: attentionResult.revision }, 409)
-    await attention({ ...enable, revision: attentionResult.revision, pin: updated,
+    await attention({ ...withHistory(changedDigest.revision, [source.session]), pin: updated }, 409)
+    await attention({ ...enable, revision: changedDigest.revision }, 409)
+    await attention({ ...enable, revision: changedDigest.revision, pin: updated,
       policy: { ...enable.policy, timeout_ms: 5000, page_items: 4 } })
     const recoveryDeadline = Date.now() + 30000
     while (!(await (await fetch(base + '/__fixture/in-flight')).json() as { waiting: boolean }).waiting) {

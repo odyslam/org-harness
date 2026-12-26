@@ -6,6 +6,7 @@ use org_harness::{
     Error, RequestId, Scope, SessionBinding, SessionId, SessionRegistry, SessionStart,
     conversation::{ConversationLog, ReceiptWindow, Stage, StopReason, TurnState},
 };
+use org_harness_desk::desk::attention::recent;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{num::NonZeroU32, sync::Arc};
@@ -67,6 +68,17 @@ pub enum Input {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    AttentionDigest {
+        target: recent::Target,
+        binding: Box<SessionBinding>,
+        selection: Selection,
+        revision: Option<u64>,
+    },
+    AttentionPrompt {
+        prompt: String,
+        targets: Vec<recent::Target>,
+        digests: Vec<recent::Digest>,
+    },
     Bind {
         binding: Box<SessionBinding>,
         selection: Selection,
@@ -193,6 +205,14 @@ pub async fn execute(
     limits: Limits,
     command: Command,
 ) -> Result<Value, Error> {
+    if let Command::AttentionPrompt {
+        prompt,
+        targets,
+        digests,
+    } = command
+    {
+        return recent::compose(&prompt, &targets, digests);
+    }
     sql.run(SqlAccess::Schema, "chat.schema", &[SqlStatement {
         sql: "CREATE TABLE IF NOT EXISTS org_chat_host (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL)", params: vec![],
     }]).await?;
@@ -241,7 +261,21 @@ pub async fn execute(
     let mut state = load(&*sql).await?.ok_or(Error::NotFound)?;
     let log = ConversationLog::open(sql.clone(), state.binding.clone(), limits.state_bytes).await?;
     match command {
-        Command::Bind { .. } => unreachable!(),
+        Command::Bind { .. } | Command::AttentionPrompt { .. } => unreachable!(),
+        Command::AttentionDigest {
+            target,
+            binding,
+            selection,
+            revision,
+        } => {
+            if *binding != state.binding
+                || selection != state.selection
+                || state.execution.is_some()
+            {
+                return Err(Error::BindingConflict);
+            }
+            target.project(&log.load().await?, revision)
+        }
         Command::Authorization { identity, event } => {
             identity_check(&state, &identity)?;
             // A task turn is authorized for its admitted event only. Any other use of the session is a conversation.

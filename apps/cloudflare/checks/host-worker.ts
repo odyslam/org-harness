@@ -148,6 +148,17 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       }))
     }
     if (body.includes('Triage this private work queue')) {
+      if (body.includes('I_confirmed') || body.includes('I_changing')) {
+        if (!body.includes('STAGING_REVIEW_DONE') || !body.includes('recent_sessions') || !body.includes('historical context') ||
+            payload.tools?.length || /SOURCE_ONLY_SENTINEL|Inspect authorized context|PRIVATE_|STALE_BODY_WITHHOLD|Check a different member/.test(body))
+          throw new Error('Attention digest missing or out of scope')
+        if (body.includes('I_confirmed')) return Provider.response(null, 'codex', JSON.stringify({ decision: 'quiet' }))
+        await new Promise<void>(resolve => { release = resolve })
+        release = undefined
+        return Provider.response(null, 'codex', JSON.stringify({ decision: 'propose', source_id: 'I_changing',
+          details: { title: 'Stale proposal', rationale: 'Old evidence', description: 'Should be withheld' } }))
+      }
+      if (body.includes('STAGING_REVIEW_DONE') || body.includes('recent_sessions')) throw new Error('Unexpected digest without a grant')
       if (body.includes('I_interrupted')) {
         await new Promise<void>(resolve => { release = resolve })
         throw new Error('Interrupted attention was replayed')
@@ -251,6 +262,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     if (!history) throw new Error('Missing foreground history tools')
     const outputs = payload.input.filter((item: { type: string }) => item.type === 'function_call_output')
+    if (body.includes('STAGING_CHANGED_AGAIN')) return Provider.response(null, 'codex')
     if (body.includes('Reconcile the launch brief')) return GitHub.step(body, outputs)
     if (body.includes('Exercise the reviewed release guide')) {
       if (!body.includes('REVIEWED_GUIDE') || !body.includes('github_issues_list') || /EARLY_CONTROL_|BODY_LEAK/.test(body))
