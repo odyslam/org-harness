@@ -401,8 +401,9 @@ which reads each trigger's own store and schedules nothing itself.
 | `{"op":"workflows"}` | any member | `workflows` for this member, and `now_ms` |
 | `{"op":"workflow_set","id","enabled","revision"}` | any member, own desk | the `change` reply; `revision` is the toggle's `control.revision` |
 
-Each workflow has a `status` of `on`, `paused`, `off` (not started), `failing` or
-`template`, and a `control`. Only `toggle` controls persist a change: learning
+Each workflow has a `status` of `on`, `paused` (switched off), `off` (the desk
+started without it), `failing` or `template`, and a `control`. The page labels
+both `paused` and `off` as Off; the details say why. Only `toggle` controls persist a change: learning
 and follow-ups from imported sources, stored as the member's desk settings. A
 stale revision is refused. The task worker and periodic memory review show
 `launch`: the desk's start command decides them. Runs come from task attempts

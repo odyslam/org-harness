@@ -5,7 +5,7 @@
   ICONS.flow = '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a3 3 0 0 1 3 3v6.5M15.5 18H10a3 3 0 0 1-3-3V8.5"/>';
   ICONS.arrow = '<path d="M5 12h14M13 6l6 6-6 6"/>';
   ICONS.chevron = '<path d="m9 6 6 6-6 6"/>';
-  const STATUS = {on: 'On', paused: 'Paused', off: 'Not started', failing: 'Failing', template: 'Template'};
+  const STATUS = {on: 'On', paused: 'Off', off: 'Off', failing: 'Failing', template: 'Template'};
   const OUTCOME = {succeeded: 'Done', failed: 'Failed', running: 'Running', skipped: 'Skipped'};
   const HISTORY = {latest_only: 'Only the latest pass is kept.', not_recorded: 'This desk keeps no run history for it.'};
   let list = null, problem = null, busy = null, timer = null, open = false;
