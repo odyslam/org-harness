@@ -287,6 +287,22 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let enable=command(&sql,json!({"op":"control","identity":who,"command":{"op":"enable","revision":0,"policy":policy}})).await?;
     assert_eq!(enable["state"]["phase"]["status"], "scheduled");
     let start = command(&sql, json!({"op":"alarm","process":"host-one"})).await?;
+    let parameters = |name: &str| {
+        &start["dispatch"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap()["parameters"]["properties"]
+    };
+    let spaces = &parameters("memory_read")["space"];
+    assert!(spaces.get("enum").is_none());
+    assert_eq!(spaces["oneOf"].as_array().unwrap().len(), 3);
+    assert_eq!(&parameters("memory_search")["space"], spaces);
+    assert_eq!(
+        &parameters("org_learning_propose")["correction"]["properties"]["target"]["properties"]["space"],
+        spaces
+    );
     let attempt = start["dispatch"]["attempt"].clone();
     let session = start["dispatch"]["session"].clone();
     assert_eq!(

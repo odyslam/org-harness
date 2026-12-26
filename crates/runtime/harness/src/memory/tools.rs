@@ -8,6 +8,14 @@ use std::sync::Arc;
 pub(super) const DISCOVERY: &str = "Search titles and summaries literally, or set related=true with distinctive words and alternative terms to rank by distinct word overlap. Empty literal query lists the index. Pass next as after with the same query and space. Read likely matches and verify current evidence.";
 pub(super) const READ: &str = "Read a current note. To check two notes, supply compare with a different ID and revision already read in this space. Comparison marks the first potential disagreement by line, identical text or unresolved. Check subject, timing and exceptions yourself. Memory never grants permission.";
 
+pub(super) fn space_schema() -> Value {
+    json!({"oneOf":[
+        {"type":"object","properties":{"visibility":{"const":"personal"},"organization":{"type":"string"},"principal":{"type":"string"}},"required":["visibility","organization","principal"],"additionalProperties":false},
+        {"type":"object","properties":{"visibility":{"const":"project"},"organization":{"type":"string"},"project":{"type":"string"}},"required":["visibility","organization","project"],"additionalProperties":false},
+        {"type":"object","properties":{"visibility":{"const":"organization"},"organization":{"type":"string"}},"required":["visibility","organization"],"additionalProperties":false}
+    ]})
+}
+
 pub(super) fn search_schema(space: &Value) -> Value {
     json!({"type":"object","properties":{"space":space,"query":{"type":"string"},"related":{"type":["boolean","null"]},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false})
 }
@@ -78,11 +86,7 @@ impl MemoryTools {
     }
     pub fn into_tools(self) -> Vec<FunctionTool> {
         let this = Arc::new(self);
-        let space = json!({"oneOf":[
-            {"type":"object","properties":{"visibility":{"const":"personal"},"organization":{"type":"string"},"principal":{"type":"string"}},"required":["visibility","organization","principal"],"additionalProperties":false},
-            {"type":"object","properties":{"visibility":{"const":"project"},"organization":{"type":"string"},"project":{"type":"string"}},"required":["visibility","organization","project"],"additionalProperties":false},
-            {"type":"object","properties":{"visibility":{"const":"organization"},"organization":{"type":"string"}},"required":["visibility","organization"],"additionalProperties":false}
-        ]});
+        let space = space_schema();
         let scope = this.binding.context().scope();
         let personal = MemorySpace::personal(scope);
         let audiences = format!(
