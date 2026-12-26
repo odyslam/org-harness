@@ -7,7 +7,7 @@ use crate::{
     ActionId, Error, PrincipalId, Scope, SessionBinding,
     actions::{AccountAuthority, Action, ScopedActions},
     desk::{Command, DeskState, DeskStore, LearningState},
-    memory::MemoryStore,
+    memory::{MemoryAccess, MemoryStore, NoteState, Provenance},
     organization::{Organization, OrganizationStore},
     tasks::{ScopedTasks, Task, TaskChange},
 };
@@ -34,6 +34,28 @@ impl SpaceMember {
         Ok(organization)
     }
 
+    async fn review_queue(
+        &self,
+        desk: &DeskStore,
+        revision: u64,
+    ) -> Result<(DeskState, MemoryAccess), Error> {
+        let state = desk.load().await?;
+        let organization = self.directory.load().await?;
+        let access = organization.space_reviewer(&self.space, &self.member)?;
+        let account = &organization
+            .space_of(&self.space)
+            .ok_or(Error::AccessDenied)?
+            .1
+            .account;
+        if state.scope != self.space || &state.account != account {
+            return Err(Error::AccessDenied);
+        }
+        if state.revision != revision {
+            return Err(Error::RevisionConflict);
+        }
+        Ok((state, access))
+    }
+
     /// Accepts or dismisses a proposal in the space's review queue. Accepted notes
     /// go to the space's own notes (the `project` audience) or to organization
     /// memory under the member's own grant, and record the member as reviewer.
@@ -56,28 +78,50 @@ impl SpaceMember {
                 ));
             }
         };
-        let organization = self.contributor().await?;
-        let mut state = desk.load().await?;
-        if state.scope != self.space {
+        let (mut state, access) = self.review_queue(desk, revision).await?;
+        state.apply_as(command, &self.member, now_ms)?;
+        let candidate = state.candidates.get(&id).ok_or(Error::NotFound)?;
+        if let LearningState::Writing { mutation } = &candidate.state {
+            access.check(&mutation.space, true)?;
+        } else {
+            return desk.save(&state).await;
+        }
+        let saved = desk.save(&state).await?;
+        self.finish_learning(desk, memory, saved.revision, &id)
+            .await
+    }
+
+    pub async fn finish_learning(
+        &self,
+        desk: &DeskStore,
+        memory: &MemoryStore,
+        revision: u64,
+        id: &str,
+    ) -> Result<DeskState, Error> {
+        let (mut state, access) = self.review_queue(desk, revision).await?;
+        let candidate = state.candidates.get_mut(id).ok_or(Error::NotFound)?;
+        let LearningState::Writing { mutation } = &candidate.state else {
+            return Err(Error::RevisionConflict);
+        };
+        let NoteState::Active { note } = &mutation.replacement else {
+            return Err(Error::InvalidRecord);
+        };
+        if !matches!(&note.provenance, Provenance::MemberReview { principal, request, .. }
+            if principal == &self.member && request == &mutation.request)
+        {
             return Err(Error::AccessDenied);
         }
-        if state.revision != revision {
-            return Err(Error::RevisionConflict);
-        }
-        state.apply_as(command, &self.member, now_ms)?;
-        let mut state = desk.save(&state).await?;
-        let candidate = state.candidates.get_mut(&id).ok_or(Error::NotFound)?;
-        let LearningState::Writing { mutation } = &candidate.state else {
-            return Ok(state);
+        access.check(&mutation.space, true)?;
+        let memory = memory.scoped(access);
+        let result = match memory.receipt(mutation).await {
+            Ok(Some(receipt)) => Ok(receipt),
+            Ok(None) => memory.commit(mutation).await,
+            Err(error) => Err(error),
         };
-        let memory = memory.scoped(organization.space_reviewer(&self.space, &self.member)?);
-        candidate.state = match memory.commit(mutation).await {
+        candidate.state = match result {
             Ok(receipt) => LearningState::Saved { receipt },
             Err(Error::RevisionConflict | Error::RequestConflict) => LearningState::Blocked {
-                reason: "A conflicting memory already exists; nothing was overwritten.".into(),
-            },
-            Err(Error::AccessDenied | Error::NotFound) => LearningState::Blocked {
-                reason: "The reviewer cannot write that memory audience.".into(),
+                reason: "A conflicting memory already exists. Nothing was overwritten.".into(),
             },
             Err(error) => return Err(error),
         };

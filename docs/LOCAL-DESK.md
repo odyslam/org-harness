@@ -142,6 +142,62 @@ space even after a lost purge response. These IDs cannot be rebound. They
 identify native records requiring host cleanup and provide no proof of
 transcript deletion. Earlier purges cannot be reconstructed from this index.
 
+### Space learning
+
+Only contributors in an open space can use `space_learning` on the local or
+hosted Team API. Use the **queue revision** from `read` for each change.
+The directory and note revisions are separate.
+
+1. Select a human post from `space_messages` by sequence and request ID.
+   Rust loads the text and sender from that space. Posting alone runs no
+   review. Selection retains the text in the space and creates a candidate
+   for each nonempty Markdown section.
+
+   ```json
+   {"op":"space_learning","space":"planning","command":{"op":"read"}}
+   ```
+   ```json
+   {"op":"space_learning","space":"planning","command":{"op":"propose","revision":0,"seq":3,"request":"release-date"}}
+   ```
+
+2. Read the queue again. Inspect the excerpt, source post and current
+   evidence. Repeating the selection at the current revision returns
+   `duplicate: true` and preserves prior decisions. A stale revision fails.
+   The queue is a bounded snapshot. New proposals must fit the desk state
+   budget. No other proposal is dropped to make room.
+
+3. Any contributor may dismiss or accept a pending proposal. Supply an edited
+   copy, including evidence and uncertainty suitable for the chosen audience.
+   Use `project` for the space’s own notes or `organization` with the
+   reviewer’s organization write grant. The server records the authenticated
+   reviewer. A refused audience leaves the proposal pending.
+
+   ```json
+   {"op":"space_learning","space":"planning","command":{"op":"review","revision":1,"decision":{"op":"accept_shared_learning","id":"candidate-id","audience":"project","title":"Release dependency","summary":"Legal review pending","document":"Wait for legal sign-off before confirming the release.","evidence":"Launch planning discussion","uncertainty":"Check the latest sign-off"}}}
+   ```
+
+   To decline instead, supply `{"op":"dismiss_learning","id":"candidate-id","reason":"Temporary status"}`
+   as the decision. An existing correction with a pinned target takes
+   `accept_correction` and the reviewed copy fields without `audience`.
+   A newly selected post never chooses an existing note to overwrite.
+
+4. Inspect `read` after a decision or lost response. For `saved`, use
+   the candidate ID to read the receipt and current note. A later correction
+   or forgotten note invalidates this readback.
+
+   ```json
+   {"op":"space_learning","space":"planning","command":{"op":"saved","id":"candidate-id"}}
+   ```
+
+   For `writing`, inspect the recorded intent. Only the original reviewer
+   with current write access may explicitly reconcile that unchanged intent.
+   Rust looks up the receipt before committing a missing write. A conflict
+   blocks the candidate and preserves the existing note.
+
+   ```json
+   {"op":"space_learning","space":"planning","command":{"op":"reconcile","revision":2,"id":"candidate-id"}}
+   ```
+
 ### Space writers
 
 Only contributors can use `space_writer`. Archived spaces allow list access only. The Team handler

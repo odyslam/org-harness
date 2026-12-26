@@ -28,6 +28,28 @@ pub struct Backend {
     pub background_error: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SpaceLearning {
+    Read {},
+    Propose {
+        revision: u64,
+        seq: std::num::NonZeroU64,
+        request: RequestId,
+    },
+    Review {
+        revision: u64,
+        decision: Box<Command>,
+    },
+    Reconcile {
+        revision: u64,
+        id: String,
+    },
+    Saved {
+        id: String,
+    },
+}
+
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Audience {
@@ -246,6 +268,10 @@ pub enum Operation {
         space: SpaceId,
         after: Option<super::spaces::HistoryCursor>,
         limit: Option<std::num::NonZeroU32>,
+    },
+    SpaceLearning {
+        space: SpaceId,
+        command: Box<SpaceLearning>,
     },
     SpaceTaskChange {
         space: SpaceId,
@@ -500,6 +526,7 @@ impl Backend {
             | Operation::ArchiveSpace { .. }
             | Operation::SpaceWriter { .. }
             | Operation::SpaceHistory { .. }
+            | Operation::SpaceLearning { .. }
             | Operation::SpaceTaskChange { .. }
             | Operation::SpaceArtifact { .. }
             | Operation::SpaceMessages { .. }

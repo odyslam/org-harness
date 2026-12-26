@@ -55,6 +55,79 @@ impl DeskState {
     }
 }
 
+fn propose_sections(
+    candidates: &mut std::collections::BTreeMap<String, LearningCandidate>,
+    source: &Source,
+) -> Result<usize, Error> {
+    let mut new_candidates = 0;
+    for (title, excerpt) in sections(source) {
+        let id = key(&[&source.id, &title, &excerpt])?;
+        if let Some(candidate) = candidates.get_mut(&id) {
+            candidate.current = true;
+        } else {
+            candidates.insert(
+                id.clone(),
+                LearningCandidate {
+                    id,
+                    source: source.id.clone(),
+                    source_revision: source.revision,
+                    title,
+                    excerpt,
+                    observed_at_ms: source.imported_at_ms,
+                    current: true,
+                    inference: None,
+                    target: None,
+                    state: LearningState::Proposed,
+                },
+            );
+            new_candidates += 1;
+        }
+    }
+    Ok(new_candidates)
+}
+
+impl DeskState {
+    pub fn propose_space_message(
+        &mut self,
+        message: &crate::spaces::SpaceMessage,
+    ) -> Result<bool, Error> {
+        if !self.scope.principal().as_str().starts_with("space:") || !self.learning_enabled {
+            return Err(Error::AccessDenied);
+        }
+        let id = format!(
+            "message-{}-{}",
+            message.seq,
+            key(&[
+                &serde_json::to_string(&self.scope)?,
+                message.request.as_str()
+            ])?
+        );
+        let title = format!("Message {} from {}", message.seq, message.sender.as_str());
+        if let Some(existing) = self.sources.get(&id) {
+            if existing.content != message.text
+                || existing.title != title
+                || existing.origin.is_some()
+            {
+                return Err(Error::RequestConflict);
+            }
+            return Ok(false);
+        }
+        let source = Source {
+            id: id.clone(),
+            title,
+            content: message.text.clone(),
+            revision: 1,
+            imported_at_ms: message.at_ms,
+            origin: None,
+        };
+        if propose_sections(&mut self.candidates, &source)? == 0 {
+            return Err(invalid("the selected post has no reviewable text"));
+        }
+        self.sources.insert(id, source);
+        Ok(true)
+    }
+}
+
 pub(super) fn sweep(state: &mut DeskState, now: i64) -> Result<(), Error> {
     let mut new_candidates = 0;
     let mut new_attention = 0;
@@ -73,29 +146,7 @@ pub(super) fn sweep(state: &mut DeskState, now: i64) -> Result<(), Error> {
             continue;
         }
         if state.learning_enabled {
-            for (title, excerpt) in sections(source) {
-                let id = key(&[&source.id, &title, &excerpt])?;
-                if let Some(candidate) = state.candidates.get_mut(&id) {
-                    candidate.current = true;
-                } else {
-                    state.candidates.insert(
-                        id.clone(),
-                        LearningCandidate {
-                            id,
-                            source: source.id.clone(),
-                            source_revision: source.revision,
-                            title,
-                            excerpt,
-                            observed_at_ms: source.imported_at_ms,
-                            current: true,
-                            inference: None,
-                            target: None,
-                            state: LearningState::Proposed,
-                        },
-                    );
-                    new_candidates += 1;
-                }
-            }
+            new_candidates += propose_sections(&mut state.candidates, source)?;
         }
         if state.attention_enabled {
             for (line, title) in tasks(&source.content) {

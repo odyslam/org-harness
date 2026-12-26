@@ -232,6 +232,33 @@ async function verify() {
   const history = (await api({ op: 'space_messages', space }, member)).messages as Message[]
   Assert.deepEqual(history.map(m => [m.sender, m.text]), [['member', hello.text], ['owner', 'Reviewing now']])
   Assert.deepEqual((await api({ op: 'space_messages', space, after: first.seq })).messages, [reply])
+  const learning = (command: object) => ({ op: 'space_learning', space, command })
+  const queue = learning({ op: 'read' })
+  Assert.deepEqual(await api(queue, member), { revision: 0, candidates: {} })
+  const nomination = { op: 'propose', revision: 0, seq: first.seq, request: hello.request }
+  await api(learning({ ...nomination, request: 'h2' }), owner, 409)
+  Assert.deepEqual(await api(learning(nomination), member), { revision: 1, duplicate: false })
+  const proposed = await api(queue)
+  const ids = Object.keys(proposed.candidates)
+  Assert.equal(ids.length, 1)
+  const id = ids[0]!
+  Assert.equal(proposed.candidates[id].excerpt, hello.text)
+  Assert.doesNotMatch(JSON.stringify(proposed), /MEMBER_FILE_|Reviewing now/)
+  const decide = (audience: string) => learning({ op: 'review', revision: proposed.revision, decision: {
+    op: 'accept_shared_learning', id, audience, title: 'Launch status', summary: 'Review pending',
+    document: 'The draft awaits review.', evidence: 'Launch discussion', uncertainty: 'No decision yet',
+  } })
+  await api(decide('organization'), member, 409)
+  Assert.deepEqual(await api(queue), proposed)
+  await api(decide('project'), owner)
+  await api(decide('project'), member, 409)
+  const confirmed = learning({ op: 'saved', id })
+  const reviewed = await api(confirmed, member)
+  Assert.equal(reviewed.note.provenance.principal, 'owner')
+  Assert.equal(reviewed.note.document, 'The draft awaits review.')
+  Assert.doesNotMatch(JSON.stringify(reviewed), /Draft is in|MEMBER_FILE_/)
+  await api({ op: 'memory_read', audience: 'project', id: reviewed.receipt.id }, member, 409)
+  console.log('PASS space learning: selected shared post, denied organization grant, attributed space-only approval and readback')
   // The host Worker runs no agent in spaces yet, so a mention posts and says so.
   const asked = await api({ op: 'space_send', space, request: 'h3', text: '@agent summarize' }, member)
   Assert.equal(asked.mention, true)
@@ -243,6 +270,7 @@ async function verify() {
   const archive = { op: 'archive_space', id: space, revision: (await api({ op: 'snapshot' }, member)).spaces[0].revision, archived: true }
   const archived = await api(archive, member)
   await api(archive, member, 409)
+  await api(queue, member, 409)
   Assert.equal((await api(readOriginal, owner)).contributor, 'owner')
   await api({ op: 'space_send', space, request: 'blocked', text: 'closed' }, owner, 409)
   await api(spaceWriter({ ...draftCommand, id: 'blocked' }), member, 409)
@@ -251,12 +279,14 @@ async function verify() {
   await api({ op: 'team_set', revision: team.revision, principal: 'member', membership: { status: 'revoked' } })
   await api({ op: 'space_messages', space }, member, 401)
   await api(readShared, member, 401)
+  await api(confirmed, member, 401)
   await api({ op: 'team_set', revision: (await api({ op: 'team' })).revision, principal: 'member', membership: team.members.member })
   await api({ op: 'space_member', space, principal: 'owner', role: null }, member)
   await api({ op: 'space_messages', space }, owner, 409)
   Assert.deepEqual((await api({ op: 'snapshot' })).spaces, [])
   await api(readShared, owner, 409)
   await api(spaceCatalog, owner, 409)
+  await api(confirmed, owner, 409)
   Assert.equal((await api(readShared, member)).contributor, 'member')
   Assert.equal(((await api({ op: 'space_messages', space }, member)).messages as Message[]).length, 3)
   console.log('PASS hosted spaces: two Access identities, attributed shared history, nonmember, removal and revocation refused, no model call')

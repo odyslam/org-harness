@@ -551,6 +551,11 @@ no credential or network-transport choices for its host.
 
 ## Memory contracts
 
+A contributor can [select one shared message](docs/LOCAL-DESK.md#space-learning)
+for review on either Team API. Another contributor can save an edited
+copy to that space. Publishing it to the organization requires the
+reviewer’s own write grant. Posting a message alone publishes nothing.
+
 - Personal memory is organization/principal scoped and can span that principal's projects.
 - Project and organization memory require explicit host-issued read/write grants.
 - Markdown is stored verbatim, including absent types, unknown frontmatter, and links.

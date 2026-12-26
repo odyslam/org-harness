@@ -1,3 +1,5 @@
+#[path = "space-learning-contract.rs"]
+mod space_learning_contract;
 #[path = "action-wait-contract.rs"]
 mod action_wait_contract;
 #[path = "attention-contract.rs"]
@@ -889,6 +891,7 @@ async fn document_contract(
     let original = call(team, peer, read.clone()).await?;
     assert_eq!(original["artifact"]["document"], document);
     assert_eq!(original["contributor"], owner.as_str());
+    Box::pin(space_learning_contract::verify(sql.clone(), team, directory, owner, peer)).await?;
     let org = directory.load().await?;
     Box::pin(space_writer_contract(team,owner,peer,&org)).await?;
     let next=Box::pin(space_history_contract(sql.clone(),team,peer,Scope::space(org.organization.clone(),&space))).await?;

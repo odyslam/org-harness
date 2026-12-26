@@ -833,6 +833,17 @@ impl Team {
                 ))
                 .await
             }
+            Operation::SpaceLearning { space, command } => {
+                Box::pin(super::spaces::learning(
+                    self.sql.clone(),
+                    &self.policy,
+                    &self.directory,
+                    principal,
+                    space,
+                    *command,
+                ))
+                .await
+            }
             Operation::SpaceTaskChange {
                 space,
                 id,

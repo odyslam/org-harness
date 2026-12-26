@@ -3,8 +3,10 @@
 //! A message that mentions `@agent` asks the space's agent, which a host with a
 //! model answers in the space's own session; its reply rides on that message.
 //! The organization's existing space rules decide every operation.
+mod learning;
 use super::Policy;
 use crate::Result;
+pub use learning::learning;
 use nanocode_durability_core::Sql;
 use org_harness_runtime::{
     AccountId, Error, PrincipalId, RequestId, Scope, SessionRegistry, SpaceId,

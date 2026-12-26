@@ -36,7 +36,8 @@ member within the organization; imports/attention/actions remain project-scoped.
 | Organization memory | Reviewed knowledge visible to every active organization member |
 | Native session context/history | Separately scoped; no history pooling or retroactive prompt rewrite |
 | Action state | Canonical proposal/execution state, not inferred from notes or attention |
-| Shared space sessions, notes, proposals, drafts, tasks and documents | Owned by the space, readable by its members; never personal memory |
+| Shared space sessions, notes, drafts, tasks and documents | The space owns these records. Member access depends on the operation. |
+| Space proposal queue | Open-space contributors can select and review a shared message. Personal memory is excluded. |
 
 Shared memory is discoverable reference material, not a new system prompt or
 permission grant. Search the index, read relevant notes, inspect age/provenance,
@@ -92,7 +93,8 @@ notes (its project memory). Space IDs never reuse a member or project ID.
   open and that the turn's sender and every steer's sender are still contributors.
   A turn with no recorded sender does not run. Call `finish` after the result.
 - **Context:** each turn's context names the space, its goal and the turn's sender.
-- **Review:** proposals from a space session wait in the space's queue.
+- **Review:** the [shared queue](LOCAL-DESK.md#space-learning) accepts an
+  explicit selection of one space post. It never sweeps private transcripts.
   `SpaceMember` lets any contributor accept them into the space's notes, or into
   organization memory under their own grant, approve the space's drafts, and start,
   answer, follow up, accept or cancel its tasks. Each records that member: the
@@ -223,8 +225,9 @@ writing-style inference and the quality of suggestions need separate evidence.
 
 Shared spaces are core organizational composition. The
 [hosted workspace](CLOUDFLARE.md#hosted-workspace-api) supports creation, member changes
-and archive/reopen through Rust rules. Shared agent turns and space learning
-review require separate hosted admission, grants and history routing.
+and archive/reopen through Rust rules. The Team API handles shared message
+review separately. Hosted agent turns in spaces still need sender admission,
+grants and history routing.
 
 The [frozen recall checks](IDEAS.md#offline-evaluation-coverage) exercise
 sharing and correction separately. The [combined Worker check](CLOUDFLARE.md#release-decision-check)
