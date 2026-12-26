@@ -569,6 +569,10 @@ The observation timestamp belongs to the final page, not to every collected reco
 
 ## Reviewable actions and continuation
 
+[Space writers](docs/LOCAL-DESK.md#space-writers) use a host-supplied
+space account grant for exact draft approval. The authenticated local and
+Worker APIs record the contributor and have no space send route.
+
 The canonical action belongs to an organization/principal/project and retains its
 originating session and task. It survives a change of session within that scope.
 

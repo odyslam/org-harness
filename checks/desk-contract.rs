@@ -485,6 +485,46 @@ async fn task_decision_contract(
     Ok(())
 }
 
+async fn space_writer_contract(
+    team: &mut Team, owner:&PrincipalId, peer:&PrincipalId, org:&organization::Organization
+) -> Result<()> {
+    let command=|command:Value|json!({"op":"space_writer","space":"shared-work","command":command});
+    let draft=command(json!({"op":"draft","id":"notice","destination":{"kind":"new_message","recipient":"team@example.test"},"body":"Check the proposed date"}));
+    assert!(call(team,peer,draft.clone()).await.is_err());
+    let saved=call(team,owner,draft).await?;
+    assert_eq!(saved["revision"],1);
+    let preview=command(json!({"op":"preview","id":"notice","revision":1}));
+    let grant=json!({"organization":org.organization,"space":"shared-work","account":"shared-source","connection_revision":"grant-v1","send_enabled":true,"expires_at_ms":i64::MAX});
+    let grants=json!([grant]).to_string();
+    let mut spoofed=preview.clone();
+    spoofed["space_writers"]=json!([grant]);
+    assert!(serde_json::from_value::<Operation>(spoofed).is_err());
+    assert!(call(team,owner,preview.clone()).await.is_err());
+    for (key,wrong) in [("organization",json!("other-org")),("space",json!("different")),("account",json!("private")),("send_enabled",json!(false)),("expires_at_ms",json!(1))] {
+        let mut invalid=grant.clone();
+        invalid[key]=wrong;
+        assert!(Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(preview.clone())?,Some(&json!([invalid]).to_string()))).await.is_err());
+    }
+    assert!(Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(preview.clone())?,Some(&json!([grant,grant]).to_string()))).await.is_err());
+    let value=Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(preview)?,Some(&grants))).await?;
+    let approve=command(json!({"op":"approve","preview":value["preview"],"expires_at_ms":i64::MAX-1}));
+    let mut changed=approve.clone();
+    changed["command"]["preview"]["message"]["body"]="Altered".into();
+    let mut rotated=grant.clone();
+    rotated["connection_revision"]="grant-v2".into();
+    assert!(Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(approve.clone())?,Some(&json!([rotated]).to_string()))).await.is_err());
+    assert!(Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(changed)?,Some(&grants))).await.is_err());
+    assert!(Box::pin(team.handle_with_space_writers(peer,serde_json::from_value(approve.clone())?,Some(&grants))).await.is_err());
+    assert!(call(team,owner,approve.clone()).await.is_err());
+    let decision=Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(approve.clone())?,Some(&grants))).await?;
+    assert_eq!(decision["approved_by"],owner.as_str());
+    assert_eq!(decision["dispatched"],false);
+    assert!(Box::pin(team.handle_with_space_writers(owner,serde_json::from_value(approve)?,Some(&grants))).await.is_err());
+    let listed=call(team,owner,command(json!({"op":"list"}))).await?;
+    assert_eq!(listed["actions"][0]["state"]["review"]["actor"],owner.as_str());
+    Ok(())
+}
+
 async fn space_history_contract(
     sql: Arc<dyn Sql + Send + Sync>,
     team: &mut Team,
@@ -544,6 +584,7 @@ async fn document_contract(
     assert_eq!(original["artifact"]["document"], document);
     assert_eq!(original["contributor"], owner.as_str());
     let mut org = directory.load().await?;
+    Box::pin(space_writer_contract(team,owner,peer,&org)).await?;
     let next=Box::pin(space_history_contract(sql.clone(),team,peer,Scope::space(org.organization.clone(),&space))).await?;
     Box::pin(task_decision_contract(team, sql, Scope::space(org.organization.clone(), &space), owner, peer)).await?;
     org.archive_space(owner, &space, true)?;

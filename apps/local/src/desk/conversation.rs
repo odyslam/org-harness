@@ -363,7 +363,13 @@ impl Chat {
             .into_iter()
             .next()
         {
-            return Ok(registry.load(scope, &session).await?);
+            let binding = registry.load(scope, &session).await?;
+            if binding.context().read_account() != account
+                || registry.start_state(scope, &session).await?.is_none()
+            {
+                return Err(org_harness::Error::BindingConflict.into());
+            }
+            return Ok(binding);
         }
         let roles = crate::roles::open(self.sql.clone(), &self.policy).await?;
         let role = crate::roles::latest(&roles, &RoleId::new("executive")?).await?;

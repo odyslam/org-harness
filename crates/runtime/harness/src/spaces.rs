@@ -95,8 +95,15 @@ impl SpaceMember {
         now_ms: i64,
         expires_ms: i64,
     ) -> Result<Action, Error> {
-        self.contributor().await?;
-        if actions.scope() != &self.space {
+        let org = self.contributor().await?;
+        if actions.scope() != &self.space
+            || org
+                .space_of(&self.space)
+                .ok_or(Error::AccessDenied)?
+                .1
+                .account
+                != authority.account
+        {
             return Err(Error::AccessDenied);
         }
         actions
@@ -134,8 +141,15 @@ impl SpaceMember {
                 "members start, answer, follow up, accept, edit or cancel space tasks".into(),
             ));
         }
-        self.contributor().await?;
-        if tasks.scope() != &self.space {
+        let org = self.contributor().await?;
+        if tasks.scope() != &self.space
+            || &org
+                .space_of(&self.space)
+                .ok_or(Error::AccessDenied)?
+                .1
+                .account
+                != binding.context().read_account()
+        {
             return Err(Error::AccessDenied);
         }
         tasks

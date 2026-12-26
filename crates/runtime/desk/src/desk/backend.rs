@@ -54,6 +54,36 @@ pub struct SharedReview {
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SpaceWriter {
+    List {},
+    Draft {
+        id: ActionId,
+        destination: Destination,
+        body: String,
+    },
+    Revise {
+        id: ActionId,
+        revision: u64,
+        destination: Destination,
+        body: String,
+    },
+    Preview {
+        id: ActionId,
+        revision: u64,
+    },
+    Approve {
+        preview: Box<WriterPreview>,
+        expires_at_ms: i64,
+    },
+    Dismiss {
+        id: ActionId,
+        revision: u64,
+        reason: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SpaceArtifact {
     List {
         after: Option<ArtifactId>,
@@ -202,6 +232,10 @@ pub enum Operation {
         space: SpaceId,
         principal: PrincipalId,
         role: Option<SpaceRole>,
+    },
+    SpaceWriter {
+        space: SpaceId,
+        command: Box<SpaceWriter>,
     },
     SpaceHistory {
         space: SpaceId,
@@ -468,6 +502,7 @@ impl Backend {
             | Operation::TeamInvite { .. }
             | Operation::SpaceCreate { .. }
             | Operation::SpaceMember { .. }
+            | Operation::SpaceWriter { .. }
             | Operation::SpaceHistory { .. }
             | Operation::SpaceTaskChange { .. }
             | Operation::SpaceArtifact { .. }

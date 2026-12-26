@@ -138,6 +138,10 @@ pub(crate) async fn run_with_chat(
                                     | Operation::ConversationStop { .. }
                             ) {
                                 chat.handle(&principal, op).await
+                            } else if matches!(&op, Operation::SpaceWriter { .. }) {
+                                let grants = std::env::var("SPACE_WRITERS").ok();
+                                team.handle_with_space_writers(&principal, op, grants.as_deref())
+                                    .await
                             } else if let Operation::SpaceStop { space, request } = &op {
                                 chat.space_stop(&principal, space, request).await
                             } else if let Operation::SpaceSend { space, .. } = &op {

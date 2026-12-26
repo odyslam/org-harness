@@ -119,6 +119,40 @@ To try it with two people, the owner adds a member with `team_set` and issues
 their link with `team_invite`, then each person opens the preview URL with their
 own `#token=`.
 
+### Space writers
+
+Only contributors in an open space can use `space_writer`. The Team handler
+derives the account and reviewer. The caller cannot supply a connection,
+grant, impersonated principal or send command.
+
+1. Create a draft with the example below. Use `{"op":"list"}` as the inner
+   command to inspect existing space drafts and their states.
+2. Use `{"op":"preview","id":"notice","revision":1}` to see the connected
+   writer, exact destination, account, body, digest and grant expiry.
+3. After human review, submit `{"op":"approve","preview":…,"expires_at_ms":…}`
+   with the complete preview unchanged and an expiry no later than the grant's.
+   The stored decision identifies the contributor. The response reports
+   `dispatched: false`. The desk has no space delivery endpoint.
+4. To edit, use `revise` with `id`, `revision`, `destination` and `body`.
+   Any edit cancels approval. Use `dismiss` with `id`, `revision` and `reason`
+   to withdraw an undispatched draft.
+
+```json
+{"op":"space_writer","space":"planning","command":{"op":"draft","id":"notice","destination":{"kind":"new_message","recipient":"team@example.test"},"body":"Please review the proposed date."}}
+```
+
+Drafting works without a grant. To enable connected previews and approvals,
+the host sets `SPACE_WRITERS` to a JSON array of grants from its connection
+registry. Each entry has `organization`, `space`, `account`, `connection_revision`,
+`expires_at_ms` and `send_enabled`. Use a space-owned account, a distinct
+connection revision for every rebind and an absolute Unix millisecond expiry.
+Include no credential or message. Missing, ambiguous, expired, disabled and
+wrong-account grants fail closed. Remove a grant and restart the desk to revoke
+it, or replace the Worker binding. The host must keep this configuration
+current. It is an assertion by the host and makes no live provider check.
+A future dispatcher must recheck the account, connection, current contributor
+and approval before claiming any effect.
+
 ### Space history
 
 Call `{"op":"space_history","space":"planning","limit":10}` through the Team

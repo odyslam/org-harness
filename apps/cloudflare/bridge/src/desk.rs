@@ -26,6 +26,7 @@ pub struct Command {
 pub enum Request {
     Operation {
         operation: Box<Operation>,
+        space_writers: Option<String>,
     },
     /// The binding of a foreground session. The host runs that conversation in its own session object.
     Binding {
@@ -71,9 +72,13 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
     team.automatic_tasks(command.automatic);
     let mut snapshot = false;
     let result = match command.request {
-        Request::Operation { operation } => {
+        Request::Operation {
+            operation,
+            space_writers,
+        } => {
             snapshot = matches!(*operation, Operation::Snapshot {});
-            team.handle(&command.principal, *operation).await
+            team.handle_with_space_writers(&command.principal, *operation, space_writers.as_deref())
+                .await
         }
         Request::Binding { session } => team
             .foreground_binding(&command.principal, &session)

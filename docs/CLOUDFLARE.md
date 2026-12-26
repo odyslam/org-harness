@@ -301,8 +301,13 @@ runs through the full desk handler on the host Worker's `/api`, not this adapter
 see [Spaces](LOCAL-DESK.md#spaces). The host Worker does not run agents in spaces yet:
 an `@agent` mention posts and reports `reply.status = "unavailable"`, and
 `space_stop` is refused. A client cannot choose a member's private account. Shared
-conversation admission, per-turn sender records, space-owned grants/execution,
+conversation admission, per-turn sender records, space worker execution,
 shared proposal review and native-transcript deletion remain unavailable.
+For [space draft review](LOCAL-DESK.md#space-writers), bind `SPACE_WRITERS`
+as host configuration. The Worker forwards the configuration separately from
+the public operation. Rust validates each grant on preview and approval.
+No credential or external dispatch is involved.
+
 The Team API exposes the [space session catalog](LOCAL-DESK.md#space-history).
 The hosted desk does not create space agent sessions. A space containing only
 human messages has no session IDs. Read the messages with `space_messages`. The

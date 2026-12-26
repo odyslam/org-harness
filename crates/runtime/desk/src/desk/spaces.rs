@@ -160,6 +160,178 @@ pub async fn history(
     Ok(reply)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriterGrant {
+    organization: org_harness_runtime::OrganizationId,
+    space: SpaceId,
+    account: AccountId,
+    connection_revision: org_harness_runtime::Revision,
+    expires_at_ms: i64,
+    send_enabled: bool,
+}
+
+fn writer_authority(
+    writers: Option<&str>,
+    scope: &Scope,
+    space: &SpaceId,
+    account: &AccountId,
+    now: i64,
+) -> Result<org_harness_runtime::actions::AccountAuthority> {
+    let unavailable = || {
+        Error::InvalidInput("A current writer grant for this space and account is required".into())
+    };
+    let grants: Vec<WriterGrant> =
+        serde_json::from_str(writers.ok_or_else(unavailable)?).map_err(|_| unavailable())?;
+    let mut matching = grants
+        .into_iter()
+        .filter(|g| &g.organization == scope.organization() && &g.space == space);
+    let grant = matching.next().ok_or_else(unavailable)?;
+    if matching.next().is_some()
+        || &grant.account != account
+        || !grant.send_enabled
+        || grant.expires_at_ms <= now
+    {
+        return Err(unavailable().into());
+    }
+    Ok(org_harness_runtime::actions::AccountAuthority {
+        scope: scope.clone(),
+        account: grant.account,
+        connection_revision: grant.connection_revision,
+        expires_at_ms: grant.expires_at_ms,
+        send_enabled: grant.send_enabled,
+    })
+}
+
+pub async fn writer(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    directory: &OrganizationStore,
+    principal: &PrincipalId,
+    space: SpaceId,
+    command: super::backend::SpaceWriter,
+    writers: Option<&str>,
+) -> Result<Value> {
+    use super::backend::SpaceWriter;
+    use org_harness_runtime::{
+        SessionId, TaskId,
+        actions::{ActionStore, MessageDraft},
+        spaces::SpaceMember,
+    };
+    let actions = ActionStore::open(sql).await?;
+    let org = directory.load().await?;
+    let scope = Scope::space(org.organization.clone(), &space);
+    org.space_contributor(&scope, principal).map_err(refused)?;
+    let account = &org.space_of(&scope).ok_or(Error::InvalidRecord)?.1.account;
+    let actions = actions.scoped(scope.clone());
+    let message = |destination, body| MessageDraft {
+        account: account.clone(),
+        destination,
+        body,
+    };
+    let now = super::now()?;
+    let grant = || writer_authority(writers, &scope, &space, account, now);
+    let value = match command {
+        SpaceWriter::List {} => {
+            let drafts = actions.list(policy.workspace_bytes).await?;
+            if drafts.iter().any(|a| &a.message.account != account) {
+                return Err(Error::BindingConflict.into());
+            }
+            json!({"actions":drafts})
+        }
+        SpaceWriter::Draft {
+            id,
+            destination,
+            body,
+        } => {
+            let task = TaskId::new(id.as_str())?;
+            let action = actions
+                .prepare(
+                    id,
+                    SessionId::new("space-review")?,
+                    task,
+                    message(destination, body),
+                )
+                .await?;
+            json!({"id":action.id,"revision":action.revision})
+        }
+        SpaceWriter::Revise {
+            id,
+            revision,
+            destination,
+            body,
+        } => {
+            if &actions.read(&id).await?.message.account != account {
+                return Err(Error::BindingConflict.into());
+            }
+            let action = actions
+                .revise(&id, revision, message(destination, body))
+                .await?;
+            json!({"id":action.id,"revision":action.revision})
+        }
+        SpaceWriter::Preview { id, revision } => {
+            let authority = grant()?;
+            let preview = actions
+                .writer_preview(&id, revision, &authority, now)
+                .await
+                .map_err(refused)?;
+            json!({"preview":preview,"grant_expires_at_ms":authority.expires_at_ms})
+        }
+        SpaceWriter::Approve {
+            preview,
+            expires_at_ms,
+        } => {
+            let authority = grant()?;
+            let current = actions
+                .writer_preview(&preview.id, preview.revision, &authority, now)
+                .await
+                .map_err(refused)?;
+            if current != *preview {
+                return Err(Error::RevisionConflict.into());
+            }
+            let member = SpaceMember::new(directory.clone(), scope.clone(), principal.clone());
+            let action = member
+                .approve_draft(
+                    &actions,
+                    &preview.id,
+                    preview.revision,
+                    &authority,
+                    super::now()?,
+                    expires_at_ms,
+                )
+                .await
+                .map_err(refused)?;
+            json!({"id":action.id,"revision":action.revision,"approved_by":principal,"dispatched":false})
+        }
+        SpaceWriter::Dismiss {
+            id,
+            revision,
+            reason,
+        } => {
+            if &actions.read(&id).await?.message.account != account {
+                return Err(Error::BindingConflict.into());
+            }
+            let action = actions.dismiss(&id, revision, reason).await?;
+            json!({"id":action.id,"revision":action.revision})
+        }
+    };
+    let current = directory.load().await?;
+    current
+        .space_contributor(&scope, principal)
+        .map_err(refused)?;
+    if &current
+        .space_of(&scope)
+        .ok_or(Error::InvalidRecord)?
+        .1
+        .account
+        != account
+    {
+        return Err(Error::BindingConflict.into());
+    }
+    bounded(&value, policy)?;
+    Ok(value)
+}
+
 pub struct TaskDecision {
     pub space: SpaceId,
     pub id: org_harness_runtime::TaskId,

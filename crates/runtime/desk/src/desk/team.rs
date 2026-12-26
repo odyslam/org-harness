@@ -324,6 +324,15 @@ impl Team {
     }
 
     pub async fn handle(&mut self, principal: &PrincipalId, op: Operation) -> Result<Value> {
+        Box::pin(self.handle_with_space_writers(principal, op, None)).await
+    }
+
+    pub async fn handle_with_space_writers(
+        &mut self,
+        principal: &PrincipalId,
+        op: Operation,
+        writers: Option<&str>,
+    ) -> Result<Value> {
         let mut org = self.directory.load().await?;
         org.access(principal)?;
         let owner = principal == &org.owner;
@@ -620,6 +629,18 @@ impl Team {
                 principal: target,
                 role,
             } => super::spaces::member(&self.directory, org, principal, space, target, role).await,
+            Operation::SpaceWriter { space, command } => {
+                Box::pin(super::spaces::writer(
+                    self.sql.clone(),
+                    &self.policy,
+                    &self.directory,
+                    principal,
+                    space,
+                    *command,
+                    writers,
+                ))
+                .await
+            }
             Operation::SpaceHistory {
                 space,
                 after,

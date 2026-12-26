@@ -19,13 +19,13 @@ url = None
 token = None
 
 
-def start():
+def start(writers=()):
     global process, log, url, token
     marker = state / 'desk-url.txt'
     if marker.exists():
         marker.unlink()
     log = (output / (state.name + '-server.log')).open('a')
-    process = subprocess.Popen([str(root/'target/debug/org-harness-local'), 'desk', str(state)], stdout=log, stderr=log, env={k:v for k,v in os.environ.items() if not k.startswith('DESK_CHAT_') and k not in ['ANTHROPIC_API_KEY','LIVE_AUTHORIZE']})
+    process = subprocess.Popen([str(root/'target/debug/org-harness-local'), 'desk', str(state)], stdout=log, stderr=log, env={k:v for k,v in os.environ.items() if not k.startswith('DESK_CHAT_') and k not in ['ANTHROPIC_API_KEY','LIVE_AUTHORIZE']} | {'SPACE_WRITERS':json.dumps(writers)})
     deadline = time.monotonic() + 30
     while not marker.exists():
         if process.poll() is not None or time.monotonic() >= deadline:
@@ -266,6 +266,13 @@ try:
     as_member(writer2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'},409)
     as_member(other2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'})
     as_member(other2,{'op':'space_member','space':space,'principal':'reader','role':'viewer'})
+    def space_writer(op,**args):
+        return {'op':'space_writer','space':space,'command':{'op':op,**args}}
+    msg={'destination':{'kind':'new_message','recipient':'review@example.test'},'body':'Check the schedule'}
+    assert as_member(writer2,space_writer('draft',id='update',**msg))['revision']==1
+    preview=space_writer('preview',id='update',revision=1)
+    as_member(other2,preview,409)
+    as_member(reader3,space_writer('list'),409)
     def shared_file(command):
         return {'op':'space_artifact','space':space,'command':command}
     doc={'title':'Terms','summary':'Review','body':'First draft','kind':'text','evidence':'Team input','uncertainty':'Check dates'}
@@ -318,8 +325,23 @@ try:
     assert as_member(writer2,{'op':'snapshot'})['spaces']==[]
     set_member('reader',{'status':'revoked'})
     as_member(reader3,{'op':'space_messages','space':space},401)
+    until=int(time.time()*1000)+60000
+    grant={'organization':'personal','space':space,'account':'space-'+space,'connection_revision':'writer-v1','expires_at_ms':until,'send_enabled':True}
+    stop();start([grant])
+    other3=invite('other')
+    current=as_member(other3,preview)['preview']
+    assert current['message']['account']==grant['account']
+    approve=space_writer('approve',preview=current,expires_at_ms=until)
+    saved=as_member(other3,approve)
+    assert saved['approved_by']=='other' and saved['dispatched'] is False
+    as_member(other3,approve,409)
+    revised=as_member(other3,space_writer('revise',id='update',revision=saved['revision'],**dict(msg,body='Changed')))
+    assert as_member(other3,space_writer('list'))['actions'][0]['state']['status']=='pending_review'
+    as_member(other3,approve,409)
     stop();start()
     other3=invite('other')
+    as_member(other3,space_writer('preview',id='update',revision=revised['revision']),409)
+    print('PASS space writer: host-only grant, attributed approval, edit invalidation and revocation without dispatch')
     assert as_member(other3,read_head)['contributor']=='other'
     assert as_member(other3,read_one)['contributor']=='writer'
     print('PASS space files: attributed revisions, member isolation, stale edits, removal and restart')

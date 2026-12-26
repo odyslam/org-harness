@@ -8,7 +8,7 @@ M08 still requires human assessment of learning quality.
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Foundation | 63 | 24 | 10 | 3 | 3 | 103 |
-| Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
+| Shared spaces | 5 | 3 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
 
@@ -27,7 +27,7 @@ the [verification map](#verification-map) for the checks and the
 | The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
 | Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | Linked private sessions compare suggestions for the same note. A member resolves conflicts and approves a separate copy. Semantic matches across different note IDs remain unverified. |
 | The example Worker routes owner task delegation, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. External intake, aggregate quotas and production recovery remain open. |
-| Members can post attributed space messages, edit versioned documents and answer or accept existing tasks. The local desk can answer an explicit mention. | Hosted space agents, space account grants, draft approval and deletion of native transcripts remain gated. |
+| Members can post attributed space messages, edit versioned documents and answer or accept existing tasks. The local desk can answer an explicit mention. | Hosted space agents, dispatch and deletion of native transcripts remain gated. Space draft review requires an explicit host grant. |
 | The example Worker can check a GitHub issue, refresh changed evidence and revise a private artifact by ID. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
 
 Rust applies organizational policy inside nanocode’s inference loop.
@@ -71,7 +71,7 @@ implementations stay with their adapters.
 | Planned Open | 2 | M09, M18 |
 
 The [scope decisions](#adjacent-open-items-scope-decisions) explain the
-remaining Open and SDK rows. Space work S04–S07, optional workflow gaps
+remaining Open and SDK rows. Space work S04, S05 and S07, optional workflow gaps
 W02/W09, upstream qualification G04/G05 and G08 deployment stay outside this queue.
 
 ## Architecture rule
@@ -199,9 +199,9 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | S01 | A member can create a space and assign viewers or contributors while retaining private sessions. | `organization::Space`, `Scope::space`, scope-keyed stores; authenticated hosted workspace create/member/archive controls through Rust `desk::hosted` | Checked | Renaming and hosted agent admission remain separate. Members can already exchange attributed messages through S08. No account or private transcript access follows from creation. |
 | S02 | Each turn and each steered message records its sender; the guard rechecks all of them. | `spaces::SpaceTurns`, `Brain::authorize`, `HarnessPolicy` | Checked | Exact-request `Brain::for_space_turn`, composed catalog checks and pre-dispatch authorization tested natively/WASM, including a revoked queued sender and no-tool request. The local desk admits `@agent` mentions from authenticated contributors; Cloudflare space admission remains disabled. |
 | S03 | Space proposals wait in a shared queue any contributor can accept, recording the reviewer. | `runtime::spaces::SpaceMember`, `DeskState::apply_as` | Checked | The Rust command checks current contributor status. Exposing the shared queue through authenticated host routes remains open. |
-| S04 | Space-owned drafts, tasks and documents record the contributor who approved, answered or accepted. | Local and hosted [document revisions](DELIVERABLES.md#space-documents) retain authors across edits and restart. [Task decisions](TASKS.md#space-task-decisions) use `SpaceMember`. [Portable checks](../checks/desk-contract.rs) verify answer and acceptance identity, stale and viewer denial and read-only archive. | Partial | Space draft approval requires host grants (S06). Task worker admission remains disabled pending space authority and S4 execution checks. |
+| S04 | Space-owned drafts, tasks and documents record the contributor who approved, answered or accepted. | Local and hosted [document revisions](DELIVERABLES.md#space-documents) retain authors across edits and restart. [Task decisions](TASKS.md#space-task-decisions) use `SpaceMember`. [Portable checks](../checks/desk-contract.rs) verify answer and acceptance identity, stale and viewer denial and read-only archive. | Partial | [Draft approval](LOCAL-DESK.md#space-writers) records the contributor. Worker admission still requires space authority and S4 execution checks. |
 | S05 | Space sessions see organization memory and the space's notes only; members find space sessions in history. | `MemoryAccess::shared` and `member_history_tool`. The [Team catalog](LOCAL-DESK.md#space-history) pages exact space/account foreground IDs on both hosts. [Desk checks](../checks/desk-contract.rs) cover stale cursors, archive access and background exclusion. | Partial | Cloudflare space agent admission remains disabled. The Worker HTTP check covers an empty space catalog and removal. Local mentions verify actual reply/session linkage. |
-| S06 | A space never uses a member's private connected account. | Space account binding, space-scoped `AccountAuthority` | Partial | Host-side connected-account grants for spaces |
+| S06 | A space never uses a member's private connected account. | [Space writer controls](LOCAL-DESK.md#space-writers) require one exact host grant for connected review. [Native/WASM](../checks/desk-contract.rs), [local HTTP](../scripts/check-team) and [Worker](../apps/cloudflare/checks/host.ts) cover account, scope, expiry, revocation, connection changes and attributed approval. | Checked | Host-configured authority only. No provider probe or dispatch. Execution requires fresh checks against the live connection and reviewer at claim time. |
 | S07 | Archive keeps history readable; delete removes the space's stored work. | `archive_space`, `delete_space`, `spaces::purge`; hosted archive/reopen controls | Partial | Core purge returns session IDs for the host to clean up. Keep host deletion disabled until native transcripts are also removed. |
 | S08 | Members can post attributed messages. Only the local desk can run an explicit agent mention. | `spaces::SpaceMessages`; desk `space_create`/`space_member`/`space_messages`/`space_send`/`space_stop` in the shared `Team` handler; local desk runs mentions through `SpaceTurns` and `Brain::for_space_turn` in the space's own session | Checked | The Worker reports mentions as unavailable. A local second mention cannot steer a running reply. |
 
@@ -452,7 +452,7 @@ The narrower Workspace adapter reserves a space account ID. The full
 Team controls, private-session adapters and transports that require explicit
 composition. The host checks cover synthetic Access identities, cross-member
 denial, stale selection and owner task continuation. They do not exercise a
-deployed identity service. Hosted agent turns in spaces, account grants,
+deployed identity service. Hosted agent turns in spaces, provider dispatch,
 shared review, native transcript deletion, transient binary inputs and
 paging for Workspace management lists remain open.
 
@@ -687,7 +687,7 @@ if a gate requires external access and continue with the next eligible item.
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
 | 2 | **S3 transient inputs** (P12) | Verify disposable hosted file handling without transcript or learning writes. Validate F08 and A10. |
-| 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
+| 3 | **Shared spaces** (S04, S05, S07) | Check contributors at dispatch, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |
 | 6 | **Helper validation** (B18) | Demonstrate a quality or cost problem before expanding helpers. |

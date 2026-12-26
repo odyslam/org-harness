@@ -86,20 +86,21 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
     return json(409, { error: error instanceof Error ? error.message.slice(0, 300) : 'The desk refused this operation.' })
   }
+  const control = { kind: 'operation', operation, space_writers: op === 'space_writer' ? env.SPACE_WRITERS : undefined }
   let reply: DeskReply
   try {
     if (op === 'tasks' && who.principal === Host.taskMember) {
       const directory = Host.directory(env)
       await directory.wake()
-      try { reply = await desk({ kind: 'operation', operation }) }
+      try { reply = await desk(control) }
       finally { await directory.wake() }
-    } else reply = await desk({ kind: 'operation', operation })
+    } else reply = await desk(control)
   }
   catch (error) {
     console.error('desk operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
     return json(409, { error: 'The desk refused this operation.' })
   }
-  if (!('ok' in reply) && reply.denied && who.principal !== 'owner' && await admit(who, { organization, policy })) reply = await desk({ kind: 'operation', operation })
+  if (!('ok' in reply) && reply.denied && who.principal !== 'owner' && await admit(who, { organization, policy })) reply = await desk(control)
   if (!('ok' in reply)) return json(reply.denied ? 401 : 409, { error: reply.error })
   // Chat runs on this host for every member, so the snapshot says so.
   if (op === 'snapshot') (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
