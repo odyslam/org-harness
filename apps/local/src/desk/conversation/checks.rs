@@ -551,6 +551,13 @@ fn space_agent_answers_only_mentions_from_current_contributors() -> Result<()> {
         assert_eq!(asked["mention"], true);
         let answered = reply(url, owner, &space, "m2", "completed").await?;
         assert_eq!(answered["reply"]["answer"], "Check the liquidation preference first.");
+        let history=json!({"op":"space_history","space":space});
+        let catalog=api(url,&maya,history.clone(),StatusCode::OK).await?;
+        assert!(answered["reply_session"].is_string());
+        assert_eq!(catalog["sessions"],json!([answered["reply_session"]]));
+        assert_eq!(catalog,api(url,owner,history.clone(),StatusCode::OK).await?);
+        assert!(!catalog.to_string().contains("term sheet"));
+        api(url,&dave,history.clone(),StatusCode::CONFLICT).await?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         let page = api(url, &maya, json!({"op":"space_messages","space":space}), StatusCode::OK).await?;
         assert!(page["messages"][0].get("reply").is_none(), "{page}");
@@ -570,6 +577,7 @@ fn space_agent_answers_only_mentions_from_current_contributors() -> Result<()> {
         api(url, &maya, json!({"op":"space_send","space":space,"request":"stale","text":"Liquidation preference","after":asked["seq"]}), StatusCode::CONFLICT).await?;
         api(url, owner, json!({"op":"space_member","space":space,"principal":"maya","role":null}), StatusCode::OK).await?;
         release.store(true, Ordering::SeqCst);
+        api(url,&maya,history,StatusCode::CONFLICT).await?;
         let stopped = reply(url, owner, &space, "m4", "interrupted").await?;
         assert_ne!(stopped["reply"].get("answer"), Some(&json!("Late answer")), "{held}");
         api(url, &maya, json!({"op":"space_send","space":space,"request":"m5","text":"@agent still there?"}), StatusCode::CONFLICT).await?;

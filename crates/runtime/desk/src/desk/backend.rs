@@ -203,6 +203,11 @@ pub enum Operation {
         principal: PrincipalId,
         role: Option<SpaceRole>,
     },
+    SpaceHistory {
+        space: SpaceId,
+        after: Option<super::spaces::HistoryCursor>,
+        limit: Option<std::num::NonZeroU32>,
+    },
     SpaceTaskChange {
         space: SpaceId,
         id: TaskId,
@@ -463,6 +468,7 @@ impl Backend {
             | Operation::TeamInvite { .. }
             | Operation::SpaceCreate { .. }
             | Operation::SpaceMember { .. }
+            | Operation::SpaceHistory { .. }
             | Operation::SpaceTaskChange { .. }
             | Operation::SpaceArtifact { .. }
             | Operation::SpaceMessages { .. }

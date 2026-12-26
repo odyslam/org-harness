@@ -162,7 +162,8 @@ compares suggestions from explicitly linked sessions against that note.
 A member must edit and approve a separate copy before publication.
 The example Worker enables bounded recall in foreground chat within the same
 organization, member, project and read account. It leaves the optional hand
-disconnected. Members can exchange attributed space messages. Only the
+disconnected. Members can exchange attributed space messages and page the
+[space history catalog](docs/LOCAL-DESK.md#space-history). Only the
 [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.
 
 For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)

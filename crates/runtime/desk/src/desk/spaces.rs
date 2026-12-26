@@ -94,6 +94,72 @@ pub async fn member(
     Ok(json!({"ok":true,"revision":saved.revision}))
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryCursor {
+    space: SpaceId,
+    revision: u64,
+    last: org_harness_runtime::SessionId,
+}
+
+pub async fn history(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    directory: &OrganizationStore,
+    principal: &PrincipalId,
+    space: SpaceId,
+    after: Option<HistoryCursor>,
+    limit: Option<std::num::NonZeroU32>,
+) -> Result<Value> {
+    use org_harness_runtime::RecallPage;
+    let org = directory.load().await?;
+    let scope = Scope::space(org.organization.clone(), &space);
+    org.space_member(&scope, principal).map_err(refused)?;
+    let limit = limit.unwrap_or(policy.memory_page_items);
+    if limit > policy.memory_page_items {
+        return Err(Error::InvalidInput("history page exceeds host limit".into()).into());
+    }
+    if after
+        .as_ref()
+        .is_some_and(|c| c.revision != org.revision || c.space != space)
+    {
+        return Err(Error::RevisionConflict.into());
+    }
+    let registry = SessionRegistry::open(sql).await?;
+    let page = registry
+        .space_foreground_page(
+            &org,
+            principal,
+            &space,
+            after.as_ref().map(|c| &c.last),
+            limit,
+            policy.workspace_bytes,
+        )
+        .await?;
+    let reply = match page {
+        RecallPage::Indexing => json!({"sessions":[],"incomplete":"indexing"}),
+        RecallPage::Ready { sessions, more } => {
+            let next = if more {
+                Some(HistoryCursor {
+                    space,
+                    revision: org.revision,
+                    last: sessions.last().ok_or(Error::InvalidRecord)?.clone(),
+                })
+            } else {
+                None
+            };
+            json!({"sessions":sessions,"next":next})
+        }
+    };
+    let current = directory.load().await?;
+    current.space_member(&scope, principal).map_err(refused)?;
+    if current.revision != org.revision {
+        return Err(Error::RevisionConflict.into());
+    }
+    bounded(&reply, policy)?;
+    Ok(reply)
+}
+
 pub struct TaskDecision {
     pub space: SpaceId,
     pub id: org_harness_runtime::TaskId,
@@ -272,7 +338,8 @@ pub async fn messages(
         )
         .await
         .map_err(refused)?;
-    let replies = replies(sql, policy, &scope).await?;
+    let account = &org.space_of(&scope).ok_or(Error::InvalidRecord)?.1.account;
+    let replies = replies(sql, policy, &scope, account).await?;
     let mut value = serde_json::to_value(&page)?;
     for (message, item) in page.messages.iter().zip(
         value["messages"]
@@ -280,7 +347,11 @@ pub async fn messages(
             .ok_or(Error::InvalidRecord)?,
     ) {
         if message.mention {
-            item["reply"] = match replies.get(&message.request) {
+            let reply = replies.get(&message.request);
+            if let Some((session, _)) = reply {
+                item["reply_session"] = json!(session);
+            }
+            item["reply"] = match reply.map(|(_, state)| state) {
                 Some(TurnState::Running { stage, partial, .. }) => {
                     json!({"status":"running","stage":stage,"partial":partial})
                 }
@@ -291,6 +362,7 @@ pub async fn messages(
             };
         }
     }
+    bounded(&value, policy)?;
     Ok(value)
 }
 
@@ -300,14 +372,25 @@ async fn replies(
     sql: Arc<dyn Sql + Send + Sync>,
     policy: &Policy,
     scope: &Scope,
-) -> Result<std::collections::BTreeMap<RequestId, TurnState>> {
+    account: &AccountId,
+) -> Result<std::collections::BTreeMap<RequestId, (org_harness_runtime::SessionId, TurnState)>> {
     let registry = SessionRegistry::open(sql.clone()).await?;
     let mut replies = std::collections::BTreeMap::new();
     for session in registry.sessions(scope, policy.workspace_bytes).await? {
         let binding = registry.load(scope, &session).await?;
+        if binding.context().read_account() != account
+            || registry.start_state(scope, &session).await?.is_none()
+        {
+            continue;
+        }
         let log = ConversationLog::open(sql.clone(), binding, policy.workspace_bytes).await?;
         for turn in log.load().await?.turns {
-            replies.insert(turn.request, turn.state);
+            if replies
+                .insert(turn.request, (session.clone(), turn.state))
+                .is_some()
+            {
+                return Err(Error::InvalidRecord.into());
+            }
         }
     }
     Ok(replies)

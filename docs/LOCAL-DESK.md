@@ -119,6 +119,21 @@ To try it with two people, the owner adds a member with `team_set` and issues
 their link with `team_invite`, then each person opens the preview URL with their
 own `#token=`.
 
+### Space history
+
+Call `{"op":"space_history","space":"planning","limit":10}` through the Team
+API. A page contains foreground session IDs under `sessions`. Pass `next`
+unchanged as `after` until it is null. A directory revision change requires a
+fresh first page. If the service reports `incomplete: "indexing"`, repeat the
+same request while it indexes old bindings. An incomplete page cannot establish
+that the space has no sessions.
+
+The catalog checks membership before lookup and before returning IDs. It
+includes archived spaces the member can still read. It excludes other accounts
+and background sessions. Match the ID to `reply_session` on a mention in
+`space_messages` to find its visible answer. The catalog never returns the
+agent's prompt, transcript or private memory.
+
 ### The agent in a space
 
 A contributor's message that names `@agent` as a word asks the space's agent.

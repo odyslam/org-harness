@@ -161,6 +161,8 @@ try {
   await api({ op: 'space_send', space, request: 'outsider', text: 'Let me in' }, owner, 409)
   await api({ op: 'space_member', space, principal: 'owner', role: 'contributor' }, member)
   await api({ op: 'space_task_change', space, id: 'plan', revision: 1, change: { command: 'start' } }, member, 409)
+  const spaceCatalog = { op: 'space_history', space }
+  Assert.deepEqual(await api(spaceCatalog, owner), { sessions: [], next: null })
   const spaceFile = { op: 'space_artifact', space }
   const readOriginal = { ...spaceFile, command: { op: 'read', id: binary.id, revision: 1 } }
   const createShared = { ...spaceFile, command: { op: 'write', write: binary } }
@@ -200,6 +202,7 @@ try {
   await api({ op: 'space_messages', space }, owner, 409)
   Assert.deepEqual((await api({ op: 'snapshot' })).spaces, [])
   await api(readShared, owner, 409)
+  await api(spaceCatalog, owner, 409)
   Assert.equal((await api(readShared, member)).contributor, 'member')
   Assert.equal(((await api({ op: 'space_messages', space }, member)).messages as Message[]).length, 3)
   console.log('PASS hosted spaces: two Access identities, attributed shared history, nonmember, removal and revocation refused, no model call')

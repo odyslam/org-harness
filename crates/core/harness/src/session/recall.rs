@@ -45,17 +45,53 @@ impl SessionRegistry {
         migration_rows: NonZeroU32,
         bytes: NonZeroUsize,
     ) -> Result<RecallPage, Error> {
-        let scope = serde_json::to_string(caller.context().scope())?;
-        let account = caller.context().read_account().as_str();
-        let prepared = if self
+        let prepared = self
             .start_state(caller.context().scope(), caller.session())
             .await?
-            .is_some()
-        {
-            "1"
-        } else {
-            "0"
-        };
+            .is_some();
+        self.indexed_page(
+            (caller.context().scope(), caller.context().read_account()),
+            prepared,
+            after,
+            limit,
+            migration_rows,
+            bytes,
+        )
+        .await
+    }
+
+    pub async fn space_foreground_page(
+        &self,
+        organization: &crate::organization::Organization,
+        member: &crate::PrincipalId,
+        space: &crate::SpaceId,
+        after: Option<&SessionId>,
+        limit: NonZeroU32,
+        bytes: NonZeroUsize,
+    ) -> Result<RecallPage, Error> {
+        let scope = crate::Scope::space(organization.organization.clone(), space);
+        organization.space_member(&scope, member)?;
+        let account = &organization
+            .space_of(&scope)
+            .ok_or(Error::AccessDenied)?
+            .1
+            .account;
+        self.indexed_page((&scope, account), true, after, limit, limit, bytes)
+            .await
+    }
+
+    async fn indexed_page(
+        &self,
+        (scope, account): (&crate::Scope, &crate::AccountId),
+        prepared: bool,
+        after: Option<&SessionId>,
+        limit: NonZeroU32,
+        migration_rows: NonZeroU32,
+        bytes: NonZeroUsize,
+    ) -> Result<RecallPage, Error> {
+        let scope = serde_json::to_string(scope)?;
+        let account = account.as_str();
+        let prepared = if prepared { "1" } else { "0" };
         if !self.backfill(migration_rows, bytes).await? {
             return Ok(RecallPage::Indexing);
         }

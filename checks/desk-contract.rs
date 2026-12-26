@@ -485,6 +485,42 @@ async fn task_decision_contract(
     Ok(())
 }
 
+async fn space_history_contract(
+    sql: Arc<dyn Sql + Send + Sync>,
+    team: &mut Team,
+    peer: &PrincipalId,
+    scope: Scope,
+) -> Result<Value> {
+    let registry = SessionRegistry::open(sql).await?;
+    for (id,account,prepared) in [
+        ("space-a","shared-source",true),
+        ("space-b","shared-source",true),
+        ("space-other","other-account",true),
+        ("space-background","shared-source",false),
+    ] {
+        let binding=SessionBinding::new(
+            SessionId::new(id)?,
+            ContextSnapshot::new(scope.clone(), TaskId::new(id)?, AccountId::new(account)?,
+                Revision::new("fixture-v1")?, vec![], "Never release the context".into())?,
+        );
+        if prepared {
+            registry.prepare(&binding).await?;
+        } else {
+            registry.register(&binding).await?;
+        }
+    }
+    let first=json!({"op":"space_history","space":"shared-work","limit":1});
+    let page=call(team,peer,first.clone()).await?;
+    assert_eq!(page["sessions"],json!(["space-a"]));
+    let mut second=first;
+    second["after"]=page["next"].clone();
+    assert_eq!(call(team,peer,second.clone()).await?,json!({"sessions":["space-b"],"next":null}));
+    let mut wrong=second.clone();
+    wrong["after"]["space"]="different".into();
+    assert!(call(team,peer,wrong).await.is_err());
+    Ok(second)
+}
+
 async fn document_contract(
     sql: Arc<dyn Sql + Send + Sync>,
     team: &mut Team,
@@ -508,12 +544,16 @@ async fn document_contract(
     assert_eq!(original["artifact"]["document"], document);
     assert_eq!(original["contributor"], owner.as_str());
     let mut org = directory.load().await?;
+    let next=Box::pin(space_history_contract(sql.clone(),team,peer,Scope::space(org.organization.clone(),&space))).await?;
     Box::pin(task_decision_contract(team, sql, Scope::space(org.organization.clone(), &space), owner, peer)).await?;
     org.archive_space(owner, &space, true)?;
     directory.save(&org).await?;
     write["command"]["write"]["expected"] = 1.into();
     assert!(call(team, owner, write).await.is_err());
     assert_eq!(call(team, peer, read).await?, original);
+    assert!(call(team,peer,next).await.is_err());
+    let list=json!({"op":"space_history","space":space});
+    assert_eq!(call(team,peer,list).await?,json!({"sessions":["space-a","space-b"],"next":null}));
     Ok(())
 }
 

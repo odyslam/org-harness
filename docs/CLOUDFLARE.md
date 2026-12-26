@@ -302,7 +302,10 @@ see [Spaces](LOCAL-DESK.md#spaces). The host Worker does not run agents in space
 an `@agent` mention posts and reports `reply.status = "unavailable"`, and
 `space_stop` is refused. A client cannot choose a member's private account. Shared
 conversation admission, per-turn sender records, space-owned grants/execution,
-shared review/history and native-transcript deletion are **not installed**. The
+shared proposal review and native-transcript deletion remain unavailable.
+The Team API exposes the [space session catalog](LOCAL-DESK.md#space-history).
+The hosted desk does not create space agent sessions. A space containing only
+human messages has no session IDs. Read the messages with `space_messages`. The
 service's space-scope execution refusal stays in place. Management controls do not
 grant organization-memory publication or access to private transcripts.
 

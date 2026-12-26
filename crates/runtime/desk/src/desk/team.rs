@@ -620,6 +620,22 @@ impl Team {
                 principal: target,
                 role,
             } => super::spaces::member(&self.directory, org, principal, space, target, role).await,
+            Operation::SpaceHistory {
+                space,
+                after,
+                limit,
+            } => {
+                Box::pin(super::spaces::history(
+                    self.sql.clone(),
+                    &self.policy,
+                    &self.directory,
+                    principal,
+                    space,
+                    after,
+                    limit,
+                ))
+                .await
+            }
             Operation::SpaceTaskChange {
                 space,
                 id,
