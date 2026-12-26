@@ -1,0 +1,80 @@
+# Builds the host Worker without secrets, then deploys that build from the
+# `production` environment. Deploys run only after DEPLOY_LOCAL_JSON is set.
+name: Deploy Cloudflare host
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - run: rustup show
+      - run: scripts/bootstrap-cloudflare && cargo fetch --locked
+      - run: scripts/build-cloudflare
+      - run: >-
+          cargo build --release --locked --offline -p org-harness-cloudflare
+          --config 'profile.release.build-override.strip=false' --target wasm32-unknown-unknown
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-wasm
+          path: |
+            target/wasm32-unknown-unknown/release/org_harness_cloudflare.wasm
+            output/cloudflare-sdk/agent.wasm
+            output/cloudflare-sdk/artifact.json
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.DEPLOY_LOCAL_JSON != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: cloudflare-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - run: scripts/bootstrap-cloudflare && (cd .deps/nanocode-ts && npm run build:ts)
+      - uses: actions/download-artifact@v4
+        with:
+          name: worker-wasm
+      - run: npm install --global cf@1.4.0
+      # Reuse the live vault key: deploy.mjs would otherwise create a new PLAN_SECRET.
+      - name: Write private deployment files
+        env:
+          DEPLOY_LOCAL_JSON: ${{ vars.DEPLOY_LOCAL_JSON }}
+          PLAN_SECRET: ${{ secrets.PLAN_SECRET }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+          GITHUB_ISSUES_TOKEN: ${{ secrets.GITHUB_ISSUES_TOKEN }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const env = process.env
+            if (!env.PLAN_SECRET) throw new Error("PLAN_SECRET secret is required; copy the existing value")
+            fs.writeFileSync("apps/cloudflare/host/deploy.local.json", env.DEPLOY_LOCAL_JSON)
+            const secrets = {}
+            for (const name of ["PLAN_SECRET", "RELAY_SECRET", "GITHUB_ISSUES_TOKEN"]) if (env[name]) secrets[name] = env[name]
+            fs.writeFileSync("apps/cloudflare/host/.secrets.json", JSON.stringify(secrets), { mode: 0o600 })
+          '
+      - name: Deploy
+        working-directory: apps/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: "false"
+        run: node host/deploy.mjs --message "${GITHUB_SHA}"

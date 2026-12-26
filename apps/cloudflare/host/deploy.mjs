@@ -54,9 +54,9 @@ async function bundle(dir, { profile = 'release' } = {}) {
   await Fs.copyFile(Path.join(harness, 'output/cloudflare-sdk/agent.wasm'), Path.join(dir, 'agent.wasm'))
 }
 
-/** Writes the deployable tree under `.cloudflare/output/v0`. */
+/** Writes the deployable tree under `.cloudflare/output/v1`. */
 async function pack(value, options = {}) {
-  const out = Path.join(root, '.cloudflare/output/v0')
+  const out = Path.join(root, '.cloudflare/output/v1')
   await Fs.rm(out, { recursive: true, force: true })
   const dir = Path.join(out, 'workers/default')
   await bundle(Path.join(dir, 'bundle'), options)

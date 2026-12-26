@@ -987,9 +987,20 @@ ASCII characters without spaces. Preserve an existing vault key. Keep secrets
 out of `deploy.local.json`. A missing relay, a non-HTTPS origin, a mismatched
 plan family or a stale agent receipt blocks packaging.
 
-With the `cf` CLI installed, `node host/deploy.mjs --dry-run` checks the bundle
-without upload. Omitting `--dry-run` deploys it. The script creates a local
+With the `cf` CLI 1.0 or later installed, `node host/deploy.mjs --dry-run` checks
+the bundle without upload. Omitting `--dry-run` deploys it. The script creates a local
 secrets file with a vault key if absent. It never invents a shared relay secret.
+
+The [deploy workflow](../.github/workflows/deploy-cloudflare.yml) builds both
+WASM modules without secrets on every pull request and master push. A master push
+or manual run then deploys that build from the `production` environment, but only
+after the repository variable `DEPLOY_LOCAL_JSON` holds the deployment file. The
+deploy step requires the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
+and the deployment's existing `PLAN_SECRET`, plus `RELAY_SECRET` and
+`GITHUB_ISSUES_TOKEN` when the deployment uses them. It fails rather than create
+a vault key. A token with Editor access to only this Worker can deploy while the
+hostname stays the same. Add required reviewers to `production` to approve each
+release.
 
 Use authenticated, same-origin JSON POST `/api` as the owner.
 
