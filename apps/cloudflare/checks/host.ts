@@ -126,7 +126,22 @@ async function verify() {
   Assert.equal(snapshot.member.principal, 'owner')
   Assert.equal(snapshot.member.owner, true)
   Assert.deepEqual(await api(diagnostic), { catalog: { status: 'unconfigured' }, hand: { status: 'unsupported' } })
+  // Teammate sign-ins: configured but unseen is null, never a guess; the owner's own requests are not listed.
+  const today = new Date().toISOString().slice(0, 10)
+  const signIns = async (seen: string | null) => {
+    const result = await api({ op: 'teammate_sign_ins' })
+    Assert.equal(result.observed_since, today)
+    Assert.deepEqual(result.teammates.find((t: { email: string }) => t.email === 'member@example.test'),
+      { email: 'member@example.test', principal: 'member', first_seen: seen, last_seen: seen })
+    Assert.ok(result.teammates.every((t: { principal: string; email: string; last_seen: string | null }) => t.principal !== 'owner' && (t.email === 'member@example.test' || t.last_seen === null)))
+  }
+  await signIns(null)
+  await api({ op: 'settings' }, token('stranger@example.test'), 403)
+  await api({ op: 'teammate_sign_ins', email: 'member@example.test' }, owner, 400)
   const memberSnapshot = await api({ op: 'snapshot' }, member)
+  await signIns(today)
+  await api({ op: 'teammate_sign_ins' }, member, 403)
+  Assert.ok(!JSON.stringify(await api({ op: 'teammate_sign_ins' })).includes('stranger'))
   Assert.deepEqual(memberSnapshot.foreground, snapshot.foreground)
   Assert.equal(memberSnapshot.member.principal, 'member')
   Assert.equal(memberSnapshot.member.owner, false)
