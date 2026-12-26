@@ -14,8 +14,13 @@ import * as Result from '../.deps/nanoeval/src/Result.ts'
 import * as Sql from '../.deps/nanoeval/src/Sql.ts'
 import * as Task from '../.deps/nanoeval/src/Task.ts'
 import * as Verdict from '../.deps/nanoeval/src/Verdict.ts'
-import { controls } from './eval-controls.mjs'
-import { observe } from '../apps/cloudflare/checks/eval.ts'
+import { controls as original } from './eval-controls.mjs'
+import { observe as frozen } from '../apps/cloudflare/checks/eval.ts'
+
+const workflows = process.argv.includes('--workflows-v1')
+const suite = workflows ? 'workflows-v1' : 'evals'
+const controls = workflows ? (await import('./workflow-controls.mjs')).controls : original
+const observe = workflows ? (await import('../apps/cloudflare/checks/workflows.ts')).observe : frozen
 
 const root = resolve(import.meta.dirname, '..')
 const output = mkdtempSync(resolve(root, 'output/nanoeval-'))
@@ -38,7 +43,7 @@ const sql = {
 Sql.setup(sql, Ledger.tables)
 
 const cases = new Map()
-for (const directory of await Import.taskDirectories(resolve(root, 'evals'))) {
+for (const directory of await Import.taskDirectories(resolve(root, suite))) {
   const source = await Import.readDirectory(directory)
   const task = await Task.load(source)
   assert.equal(task.name, source.id)
@@ -61,7 +66,12 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const digest = path => Bytes.sha256(readFileSync(resolve(root, path)))
 const adapter = ['checks/nanoeval.mjs', 'checks/eval-controls.mjs', 'apps/cloudflare/checks/eval.ts',
   'apps/cloudflare/checks/chat-fixture.ts', 'apps/cloudflare/checks/chat-worker.ts', 'apps/cloudflare/checks/Provider.ts']
+if (workflows) adapter.push('apps/cloudflare/checks/workflows.ts', 'checks/workflow-controls.mjs')
 if (live) {
+  if (workflows) {
+    assert.equal(git('status', '--porcelain'), '')
+    assert.equal(git('rev-parse', 'HEAD:workflows-v1'), '29c9a25c9def5dc314f2ed47990f24603ef62385')
+  }
   assert.equal(git('rev-parse', 'HEAD:evals'), '2043cbdc7cb43bf417c33e49a237734cc44aa58f')
   assert.equal(git('status', '--porcelain', '--untracked-files=all', '--', 'evals'), '')
   assert.equal(pin('nanoeval'), 'e6180b8ab86b78a77760545524cea34925d9c53a')
