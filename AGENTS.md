@@ -11,8 +11,11 @@ the actual consumer, license and installed pin before adding a primitive.
 - Memory, reviewed learning, context, task outcomes and explicit approvals stay
   in the Rust harness. Keep native/WASM behavior aligned. TypeScript owns host
   authentication, routing and marshaling. Keep one inference loop in nanocode.
-- Keep the desk and Worker headless. The optional `apps/ui` preview is a separate
-  client. It consumes authenticated commands and canonical receipts.
+- Everything runs on Cloudflare. The host Worker is the only deployment, and
+  `apps/ui` is hosted only there. The local desk runs the same Rust handler for
+  development and credential-free checks, not as a second product or deployment.
+- Keep the Rust desk handler headless. `apps/ui` is a separate client. It consumes
+  authenticated commands and canonical receipts.
 - Preserve public APIs, native provider prompts/tool shapes and existing work.
   Use explicit lifecycle states, caller policy bounds and SDK ownership/actor
   primitives. Surface unsupported, incomplete and uncertain results. Never silently
