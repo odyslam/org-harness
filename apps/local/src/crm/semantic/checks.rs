@@ -226,6 +226,7 @@ fn semantic_rejects_tool_attempt_and_oversized_wire_reply_without_retry() -> Res
 }
 
 struct MediaFixture {
+    instructions: &'static str,
     backend: String,
     mime: media::Format,
     calls: Arc<AtomicU64>,
@@ -239,7 +240,7 @@ impl Layer for MediaFixture {
         Box::pin(async move {
             let value: Value = serde_json::from_slice(&request.body.collect().await?).unwrap();
             let body = value.to_string();
-            assert!(body.contains(media::INSTRUCTIONS.split('.').next().unwrap()));
+            assert!(body.contains(self.instructions.split('.').next().unwrap()));
             assert!(!body.contains("Summarize the supplied observed messages"));
             assert!(
                 value["tools"].is_null() || value["tools"].as_array().is_some_and(Vec::is_empty)
@@ -298,9 +299,48 @@ fn media_uses_existing_native_inline_primitives_and_fails_unsupported_combinatio
                 model.settings.media=Some(policy.clone());
                 let attachment=media::Attachment::read(&json!({"format":1,"kind":"attachment","id":"88","media_kind":kind,"mime":mime,"bytes":bytes,"data":data}),&policy)?;
                 let input=model.media_input(&attachment)?;let calls=Arc::new(AtomicU64::new(0));
-                let client=model.client()?.with_http_layer(MediaWire{mime}).with_http_layer(MediaFixture{backend:backend.into(),mime,calls:calls.clone()});
+                let client=model.client()?.with_http_layer(MediaWire{mime}).with_http_layer(MediaFixture{instructions:media::INSTRUCTIONS,backend:backend.into(),mime,calls:calls.clone()});
                 let output=model.infer(client,input).await?;
                 assert_eq!(calls.load(Ordering::SeqCst),1);assert_eq!(media::extraction(&output,&policy)?,"PRIVATE_EXTRACTED_TEXT_CANARY");
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn standalone_attachment_inspection_uses_the_disposable_loop() -> Result<()> {
+    nanocode_executor::Builder::new_current_thread().enable_all().build()?.block_on(async {
+        let png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        for backend in ["claude","codex","antigravity","pi"] {
+            let model = fixture(backend);
+            let config = crate::operator::Config {
+                model: model.selection(), requests: 3.try_into()?,
+                output_tokens: model.settings.output_tokens, request_bytes: model.settings.policy.input_bytes,
+                timeout_ms: model.settings.timeout_ms, credentials: model.credentials,
+            };
+            let input = json!({"prompt":"Inspect this file","attachment":{"mime":"image/png","bytes":70,"data":png}});
+            let mut prepared = crate::attachment::Inspection::prepare(config.clone(), serde_json::from_value(input)?)?;
+            let calls = Arc::new(AtomicU64::new(0));
+            prepared.client = prepared.client.with_http_layer(MediaFixture {
+                instructions: org_harness::evidence::INSPECT, backend:backend.into(), mime:media::Format::Png,calls:calls.clone(),
+            });
+            assert!(prepared.answer().await?.contains("PRIVATE_EXTRACTED_TEXT_CANARY"));
+            assert_eq!(calls.load(Ordering::SeqCst),1);
+            for mode in ["success","error"] {
+                let input = json!({"prompt":"Inspect this file","attachment":{"mime":"text/plain","bytes":25,"data":"RVBIRU1FUkFMX1JBV19CT0RZX0NBTkFSWQ=="}});
+                let mut prepared = crate::attachment::Inspection::prepare(config.clone(), serde_json::from_value(input)?)?;
+                let calls = Arc::new(AtomicU64::new(0));
+                prepared.client = prepared.client.with_http_layer(Fixture {
+                    kind: backend.into(), calls:calls.clone(), mode, released:Arc::new(AtomicBool::new(false)),
+                });
+                let answer = prepared.answer().await;
+                assert_eq!(calls.load(Ordering::SeqCst),1);
+                if mode == "success" {
+                    assert!(answer?.contains("engineering discussion"));
+                } else {
+                    assert!(!answer.unwrap_err().to_string().contains("EPHEMERAL_RAW_BODY_CANARY"));
+                }
             }
         }
         Ok(())

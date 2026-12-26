@@ -762,8 +762,10 @@ The organization object receives authorized tool intents, never the chat receipt
 
 The conversation API opens an already-provisioned private session. Workspace
 commands support reviewed creation/replacement and host-configured backend choices;
-the host still provisions the object. The complete private projection is byte-bounded,
-not paginated; overflow is explicit. Binary attachment transport remains open.
+the host still provisions the object. The full private projection has a byte limit.
+Use [receipt pages](#private-receipts-and-waits) for bounded reads.
+One-turn file inspection is [local only](PROMPTS.md#disposable-attachment-inspection).
+The hosted session adapter uses durable gates and must keep transient bytes out.
 These are embeddable backend adapters, not a deployed identity service or UI.
 
 ## Host Worker

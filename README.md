@@ -200,8 +200,9 @@ The configured workspace byte budget bounds each conversation receipt log; overf
 fails explicitly. Use `conversation_page` for bounded reads. A `waiting` receipt
 keeps the question private while the model is idle. Reply with a fresh request
 and `after` set to the waiting request ID. See [receipt paging and waits](docs/CLOUDFLARE.md#private-receipts-and-waits).
-One-turn binary attachments remain open. Selected private documents must already
-be approved for retention.
+For a single question about a file, use [`inspect-attachment`](docs/PROMPTS.md#disposable-attachment-inspection)
+in an isolated local turn. Durable conversations still require approved retained
+documents. The hosted Worker has no disposable attachment endpoint.
 
 ## Opt-in foreground operator
 

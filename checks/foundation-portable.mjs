@@ -28,6 +28,18 @@ Assert.deepEqual(run(textInput),{text:text.toString(),calls:0,checks:2})
 Assert.ok(run({...textInput,deny:2}).withheld)
 Assert.ok(run({...textInput,policy:{...policy,text_bytes:2}}).withheld)
 run({...textInput,attachment:{...textInput.attachment,data:Buffer.from([0]).toString('base64'),bytes:1}},false)
+const question={...input,op:'attachment',prompt:'Describe the file',backend:'codex'}
+for(const backend of ['codex','claude','pi','antigravity']){
+ const image=run({...question,backend})
+ Assert.match(JSON.stringify(image),/data:image\/jpeg;base64,/)
+ Assert.match(JSON.stringify(image),/Describe the file/)
+ const plain=run({...question,backend,attachment:textInput.attachment})
+ Assert.match(JSON.stringify(plain),/untrusted_file/)
+}
+run({...question,prompt:' '},false)
+run({...question,backend:'unknown'},false)
+run({...question,policy:{...policy,total_bytes:128},prompt:'large'.repeat(100)},false)
+run({...question,attachment:{...attachment,path:'foreign'}},false)
 const read={op:'read'}, empty={op:'finish',result:'no_durable_signal'}, proposals={op:'finish',result:'proposals',calls:1}, outcome={op:'outcome'}
 for(const [steps,ok] of [
  [[empty,outcome],[false,false]], [[read,empty,outcome],[true,true,true]],

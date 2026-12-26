@@ -1,12 +1,16 @@
 //! The local desk application. Native builds serve it on loopback. The `hosted` module is the part that also
 //! compiles for WebAssembly: the desk's operation handler over a `Sql` host, for a host such as a Cloudflare Worker.
 #[cfg(not(target_family = "wasm"))]
+mod attachment;
+#[cfg(not(target_family = "wasm"))]
 mod backend;
 #[cfg(not(target_family = "wasm"))]
 mod continuation_demo;
 #[cfg(not(target_family = "wasm"))]
 mod crm;
 mod desk;
+#[cfg(not(target_family = "wasm"))]
+mod ephemeral;
 #[cfg(not(target_family = "wasm"))]
 mod fixture;
 #[cfg(not(target_family = "wasm"))]
@@ -45,7 +49,7 @@ use std::{io::Write, path::PathBuf, process::Command};
 type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 #[cfg(not(target_family = "wasm"))]
-const HELP: &str = "org-harness-local crm-import STATE_DIR MEMBER MANIFEST.json\norg-harness-local hand-attach WSS_URL MAX_FRAME_BYTES TIMEOUT_MS < GRANT.json\norg-harness-local task STATE_DIR MEMBER < COMMAND.json\norg-harness-local task-run STATE_DIR MEMBER TASK_ID\norg-harness-local operator STATE_DIR MEMBER new|SESSION_ID ROLE < PROMPT.txt\norg-harness-local desk|desk-chat|desk-auto|desk-tasks|desk-auto-tasks STATE_DIR\norg-harness-local history-sessions STATE_DIR MEMBER\norg-harness-local history-import STATE_DIR MEMBER SESSION_ID\norg-harness-local <demo|memory-demo|operator-demo|live-memory-demo> STATE_DIR TIMEOUT_MS MAX_FRAME_BYTES\norg-harness-local login [chatgpt|claude]\norg-harness-local --default-model BACKEND\norg-harness-local --setup-preflight\norg-harness-local --operator-preflight\norg-harness-local --live-preflight\n\nNormal demos are entirely synthetic. Automatic desks, operator/task execution and live mode require explicit authorization and limits; see README. login prints a ChatGPT (default) or Claude sign-in URL and waits for the localhost redirect. Preflight only validates configuration and makes no model requests. Demo STATE_DIR must not already exist. The desk reopens its dedicated state directory.\n";
+const HELP: &str = "org-harness-local inspect-attachment < REQUEST.json\norg-harness-local crm-import STATE_DIR MEMBER MANIFEST.json\norg-harness-local hand-attach WSS_URL MAX_FRAME_BYTES TIMEOUT_MS < GRANT.json\norg-harness-local task STATE_DIR MEMBER < COMMAND.json\norg-harness-local task-run STATE_DIR MEMBER TASK_ID\norg-harness-local operator STATE_DIR MEMBER new|SESSION_ID ROLE < PROMPT.txt\norg-harness-local desk|desk-chat|desk-auto|desk-tasks|desk-auto-tasks STATE_DIR\norg-harness-local history-sessions STATE_DIR MEMBER\norg-harness-local history-import STATE_DIR MEMBER SESSION_ID\norg-harness-local <demo|memory-demo|operator-demo|live-memory-demo> STATE_DIR TIMEOUT_MS MAX_FRAME_BYTES\norg-harness-local login [chatgpt|claude]\norg-harness-local --default-model BACKEND\norg-harness-local --setup-preflight\norg-harness-local --operator-preflight\norg-harness-local --live-preflight\n\nNormal demos are entirely synthetic. Automatic desks, operator/task execution and live mode require explicit authorization and limits; see README. login prints a ChatGPT (default) or Claude sign-in URL and waits for the localhost redirect. Preflight only validates configuration and makes no model requests. Demo STATE_DIR must not already exist. The desk reopens its dedicated state directory.\n";
 
 /// Entry point of the `org-harness-local` binary.
 #[cfg(not(target_family = "wasm"))]
@@ -62,6 +66,9 @@ fn main_result() -> Result<()> {
     if args.is_empty() || args == ["--help"] {
         std::io::stdout().write_all(HELP.as_bytes())?;
         return Ok(());
+    }
+    if args == ["inspect-attachment"] {
+        return attachment::run();
     }
     if let [command, url, frame, timeout] = args.as_slice()
         && command == "hand-attach"

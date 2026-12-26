@@ -31,21 +31,7 @@ impl Policy {
         self.foundation().validate()
     }
     pub fn backend(&self, backend: &str) -> Result<(), Error> {
-        self.validate()?;
-        for format in &self.formats {
-            let supported = match format {
-                Format::Ogg => backend == "antigravity",
-                Format::Pdf => matches!(backend, "claude" | "antigravity"),
-                _ => matches!(backend, "claude" | "codex" | "pi" | "antigravity"),
-            };
-            if !supported {
-                return Err(Error::InvalidInput(format!(
-                    "ephemeral media format {} is not supported by the enabled {backend} Rust loop; remove it from the media policy or select a supported backend",
-                    format.mime()
-                )));
-            }
-        }
-        Ok(())
+        self.foundation().backend(backend)
     }
 }
 #[derive(Serialize, Deserialize)]

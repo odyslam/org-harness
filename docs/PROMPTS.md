@@ -66,6 +66,35 @@ native compaction. Current account metadata and health still come from
 the checked turn context or a fresh catalog read. Catalog drift blocks use.
 No capability, approval or memory publication follows from an identity.
 
+### Disposable attachment inspection
+
+For a single question about one external file, configure the same provider,
+model, time, request-byte and output-token limits as the local operator.
+Set `OPERATOR_AUTHORIZE` and `ATTACHMENT_AUTHORIZE` for this invocation only.
+Both use the selected provider's disclosure value, for example
+`workspace-data-to-openai` for Codex. This sends the attachment and question
+to that provider. Its retention rules apply.
+
+Pipe one JSON request to `target/debug/org-harness-local inspect-attachment`.
+The example contains the five UTF-8 bytes of `hello`.
+
+```json
+{"prompt":"What does this file say?","attachment":{"mime":"text/plain","bytes":5,"data":"aGVsbG8="}}
+```
+
+Use canonical base64 and the decoded length. Text, JPEG and still PNG work on
+all four native backends. PDF requires Claude or Antigravity. Ogg Opus requires
+Antigravity. The command refuses unsupported combinations, invalid framing and
+oversized inputs before inference. It never follows a file path or URL.
+The Rust adapter admits at most one model request and returns `{"answer":"…"}`
+on stdout. Treat this answer as private and potentially verbatim.
+
+The disposable nanocode session has no durable desk, tools, prior conversation,
+organization memory, learnable history or effect authority. The input and answer
+are absent from the harness database. The caller controls stdin and stdout.
+The Worker currently submits through a durable gate log. Do not route transient
+file bytes through that path.
+
 ### Selected documents
 
 A [session selection](LOCAL-DESK.md#select-private-documents) pins each imported

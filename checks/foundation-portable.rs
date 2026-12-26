@@ -39,6 +39,14 @@ fn evaluate(input: Value) -> Result<Value, Error> {
     let policy: media::Policy = serde_json::from_value(input["policy"].clone())?;
     policy.validate()?;
     let attachment = media::Attachment::read(&input["attachment"], &policy)?;
+    if input["op"] == "attachment" {
+        let content = evidence::attachment_input(
+            input["backend"].as_str().ok_or(Error::InvalidRecord)?,
+            &policy, &attachment, input["prompt"].as_str().ok_or(Error::InvalidRecord)?,
+            policy.total_bytes,
+        )?;
+        return Ok(serde_json::to_value(content)?);
+    }
     let calls = Cell::new(0);
     let checks = Cell::new(0);
     let mut future = Box::pin(evidence::extract(
