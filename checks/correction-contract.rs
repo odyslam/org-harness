@@ -210,17 +210,49 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     }
     run(json!({"op":"control","control":{"op":"acknowledge","revision":recovered["revision"]}}))
         .await?;
-    let fresh = run(propose).await?;
-    let recheck = json!({"op":"recheck","revision":fresh["revision"]});
-    assert!(run(json!({"op":"control","control":recheck})).await?["query"].is_object());
-    let mut other = Team::open_hosted(sql, policy, "other".into()).await?;
-    let mut updated = note;
-    updated["expected"] = json!(2);
-    updated["request"] = json!("method-three");
-    call(&mut other, &owner, updated).await?;
-    let blocked = run(verify(&recheck, 200, &body)).await?;
-    assert_eq!(blocked["status"], "blocked");
-    assert!(blocked.get("query").is_none() && blocked.get("pending").is_none());
-    assert_eq!(run(get).await?["status"], "blocked");
+    let mut copy = edit;
+    copy["copy"]["target"]["revision"] = json!(2);
+    copy["copy"]["document"] = json!("Verify the record first.");
+    for pause in [true, false] {
+        propose["proof"]["epoch"] = json!(desk.load().await?.learning_epoch);
+        propose["proof"]["note"]["epoch"] = propose["proof"]["epoch"].clone();
+        copy["revision"] = run(propose.clone()).await?["revision"].clone();
+        let ready = run(verify(&copy, 200, &body)).await?;
+        let approval = json!({"op":"approve","revision":ready["revision"]});
+        let recheck = json!({"op":"recheck","revision":ready["revision"]});
+        for control in [&approval, &recheck] {
+            assert!(run(json!({"op":"control","control":control})).await?["query"].is_object());
+        }
+        if pause {
+            for enabled in [false, true] {
+                let mut state = desk.load().await?;
+                state.apply(
+                    desk::Command::Settings {
+                        learning_enabled: enabled,
+                        attention_enabled: true,
+                    },
+                    21,
+                )?;
+                desk.save(&state).await?;
+                assert!(run(verify(&approval, 200, &body)).await.is_err());
+                let blocked = run(verify(&recheck, 200, &body)).await?;
+                assert_eq!(blocked["status"], "blocked");
+                assert!(blocked.get("query").is_none() && blocked.get("pending").is_none());
+            }
+            run(json!({"op":"control","control":{"op":"discard","revision":ready["revision"]}}))
+                .await?;
+            continue;
+        }
+        let mut other = Team::open_hosted(sql.clone(), policy.clone(), "other".into()).await?;
+        let mut updated = note.clone();
+        updated["expected"] = json!(2);
+        updated["request"] = json!("method-three");
+        call(&mut other, &owner, updated).await?;
+        let blocked = run(verify(&recheck, 200, &body)).await?;
+        assert_eq!(blocked["status"], "blocked");
+        assert!(blocked.get("query").is_none() && blocked.get("pending").is_none());
+        assert!(run(verify(&approval, 200, &body)).await.is_err());
+        assert_eq!(run(get.clone()).await?["status"], "blocked");
+    }
     Ok(())
 }
