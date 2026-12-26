@@ -196,6 +196,11 @@ On screens up to 640px wide the rail and sidebar become one drawer over the open
 page, with the views at its foot; choosing a chat, page or the dimmed edge closes it.
 The app fills the visible viewport and never scrolls or widens as a page.
 A click or tap outside a dialog closes it the same way Escape does.
+Both hosts serve these files uncached, so an open page rereads `index.html` and the
+scripts and styles it lists as it opens, then every five minutes while visible and
+when it becomes visible again after a minute or more. If any file differs, a "New version" notice
+with an Update button that reloads the page appears at the bottom left, clear of
+the composer. A failed read, such as an expired Access session, shows nothing.
 Typing @ in the box lists whom the message can mention, filtered as you type:
 the agent, and in a space's main chat its other members from `snapshot`.
 Arrow keys move, Enter or Tab inserts, Escape closes, and a click or tap inserts.

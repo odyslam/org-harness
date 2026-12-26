@@ -2,6 +2,7 @@
 // Usage: node apps/ui/test/mock.mjs [PORT]. Open the printed URL; `#token=maya` signs in as a member instead of the owner.
 // Requests must match the desk's Rust `Operation` enum (contract.mjs): anything else gets the desk's own 400 and is logged.
 // Test hooks: POST /__mock/reset, POST /__mock/fail {op, status, error, times}, GET /__mock/refusals.
+// control.deploy() changes the served app.js, as a new release would.
 import http from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -14,8 +15,8 @@ const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
 // Replies take this long, so "Working…" shows. Tests may shorten it with REPLY_MS.
 const REPLY_MS = Number(process.env.REPLY_MS || 1500)
 
-let state, refusals, faults
-function reset() { state = scenario(Date.now()); refusals = []; faults = [] }
+let state, refusals, faults, deploys
+function reset() { state = scenario(Date.now()); refusals = []; faults = []; deploys = 0 }
 reset()
 
 class Refused extends Error { constructor(status, message) { super(message); this.status = status } }
@@ -202,7 +203,7 @@ export async function answer(principal, request) {
   if (!handler) return [409, { error: `The mock does not implement ${request.op}.` }]
   try { return [200, handler(principal, request)] } catch (error) { if (error instanceof Refused) return [error.status, { error: error.message }]; throw error }
 }
-export const control = { reset, refusals: () => refusals, fail: f => faults.push({ times: 1, ...f }) }
+export const control = { reset, refusals: () => refusals, fail: f => faults.push({ times: 1, ...f }), deploy: () => { deploys++ } }
 
 const json = (response, status, body) => response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
 const body = request => new Promise(resolve => { let data = ''; request.on('data', c => { data += c }); request.on('end', () => resolve(data)) })
@@ -229,7 +230,7 @@ export function serve(port = 0) {
     if (request.method !== 'GET' || !/^[a-z0-9-]+\.(html|css|js)$/.test(name) || !(await readdir(ui)).includes(name)) return response.writeHead(404).end()
     response.writeHead(200, { 'content-type': `${TYPES[name.split('.').pop()]}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })
-    response.end(await readFile(new URL(name, ui)))
+    response.end((await readFile(new URL(name, ui), 'utf8')) + (name === 'app.js' && deploys ? `\n// deploy ${deploys}\n` : ''))
   })
   return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve(server)))
 }

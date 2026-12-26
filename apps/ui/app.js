@@ -898,6 +898,32 @@ setInterval(async () => {
   polling = false; if (shape() !== before) render();
 }, 1000);
 
+// New version: both hosts serve the page and its files uncached, so the page reads them once as it opens and again every
+// few minutes while visible. Any difference offers a reload. A failed or signed-out read (Access redirects) changes nothing.
+{
+  const read = async path => {
+    const response = await fetch(path, {cache: 'no-store', redirect: 'manual', credentials: 'same-origin'});
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    return response.text();
+  };
+  const files = async () => {
+    const page = await read(location.pathname), doc = new DOMParser().parseFromString(page, 'text/html');
+    const paths = [...doc.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(e => e.getAttribute('src') || e.getAttribute('href'));
+    return [page, ...await Promise.all(paths.map(read))].join('\0');
+  };
+  let opened = null, checking = false, checked = 0;
+  const check = async () => {
+    if (checking || !$('#update').hidden || (opened !== null && document.hidden)) return;
+    checking = true; checked = Date.now();
+    try { const now = await files(); if (opened === null) opened = now; else if (now !== opened) $('#update').hidden = false; } catch (_) { /* try again next time */ }
+    checking = false;
+  };
+  $('#update-now').addEventListener('click', () => location.reload());
+  setInterval(check, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (Date.now() - checked > 60 * 1000) check(); });
+  check();
+}
+
 for (const e of document.querySelectorAll('[data-icon]')) setIcon(e, e.dataset.icon);
 $('#view-team').addEventListener('click', showTeam);
 $('#me').addEventListener('click', showSettings);

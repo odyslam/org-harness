@@ -251,3 +251,33 @@ test.describe('on a phone', () => {
     await expect(page.locator('#title')).toHaveText('Board prep')
   })
 })
+
+test('a new version offers an update that reloads into it', async ({ page, open }) => {
+  await page.clock.install()
+  await open('/?chat=01900000-0000-7000-8000-000000000001')
+  await page.waitForLoadState('networkidle')
+  const update = page.locator('#update'), clear = async () => {
+    const [a, b] = [await update.boundingBox(), await page.locator('.foot .card').boundingBox()]
+    return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+  }
+  // Nothing shows while the page is current.
+  await page.clock.fastForward('05:01'); await page.waitForLoadState('networkidle')
+  await expect(update).toBeHidden()
+  control.deploy()
+  await page.clock.fastForward('05:01')
+  await expect(update).toBeVisible()
+  await expect(update).toHaveText(/^New version\s*Update$/)
+  expect(await clear(), 'clear of the composer').toBe(true)
+  await shot(page, 'update')
+  await page.click('#hide-side')
+  expect(await clear(), 'clear of the composer without the sidebar').toBe(true)
+  await shot(page, 'update-no-sidebar')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot(page, 'phone-update')
+  expect(await clear(), 'clear of the composer on a phone').toBe(true)
+  expect((await update.boundingBox()).x).toBeLessThan(20)
+  await Promise.all([page.waitForEvent('load'), update.getByRole('button', { name: 'Update' }).click()])
+  await expect(page.locator('#me')).not.toBeEmpty()
+  await page.waitForLoadState('networkidle')
+  await expect(update).toBeHidden()
+})
