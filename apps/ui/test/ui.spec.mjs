@@ -207,11 +207,18 @@ test('activity lists tasks by state', async ({ page, open }) => {
 
 test('the owner sees teammates; sign-in status per person', async ({ page, open }) => {
   await open('/')
+  await page.click('#me')
+  await page.locator('#dialog').getByLabel('Name').fill('Olivia Park')
+  await page.locator('#dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('#dialog')).toBeHidden()
   await page.click('#view-team')
   const people = page.locator('#dialog .person')
-  await expect(people).toHaveCount(3)
+  await expect(people).toHaveCount(4)
+  await expect(people.nth(0).locator('.name')).toHaveText('Olivia Park (you)')
+  await expect(people.nth(0)).toContainText('owner@example.test')
   await expect(people.nth(0)).toContainText('Active today')
-  await expect(people.nth(2)).toContainText('Not seen yet')
+  await expect(people.nth(1)).toContainText('Active today')
+  await expect(people.nth(3)).toContainText('Not seen yet')
   await shot(page, 'teammates')
 })
 
@@ -239,7 +246,7 @@ test('a member renames themselves and everyone sees the new name', async ({ page
   await page.keyboard.press('Enter')
   await expect(page.locator('#message')).toHaveValue('@maya ')
   await page.click('#view-team')
-  await expect(page.locator('#dialog .person .name').first()).toHaveText('Ada Chen')
+  await expect(page.locator('#dialog .person .name').nth(1)).toHaveText('Ada Chen')
 })
 
 test('a newcomer sees empty states', async ({ page, open }) => {

@@ -477,12 +477,13 @@ async function showTeam() {
   try { result = await api({op: 'teammate_sign_ins'}); }
   catch (error) { openDialog('Teammates', node('div', 'status error', error.message)); return; }
   const people = node('div', 'people');
-  for (const {email, principal, last_seen} of result.teammates) {
-    const line = node('div', 'person'), who = node('span', 'who');
-    who.append(node('span', 'name', nameOf(principal)), node('span', 'hint', email));
+  // The signed-in owner comes first; opening this list means they are active today.
+  for (const {email: address, principal, last_seen} of [{email, principal: member, last_seen: today()}, ...result.teammates]) {
+    const line = node('div', 'person'), who = node('span', 'who'), name = node('span', 'name', nameOf(principal));
+    if (principal === member) name.append(node('span', 'hint', ' (you)'));
+    who.append(name); if (address) who.append(node('span', 'hint', address));
     line.append(avatar(principal), who, node('span', 'seen hint', seenLabel(last_seen))); people.append(line);
   }
-  if (!result.teammates.length) people.append(node('p', 'hint', 'No teammates yet'));
   openDialog('Teammates', people);
 }
 // Personal settings: the signed-in member's own profile. Owner-only host settings stay in their own dialogs.
