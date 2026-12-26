@@ -324,6 +324,102 @@ fn search_is_literal_paged_and_never_silently_truncated() -> Result {
 }
 
 #[test]
+fn latest_edit_is_a_scoped_hint_without_changing_the_search_cursor() -> Result {
+    runtime()?.block_on(async {
+        let sql = sql()?;
+        let store = MemoryStore::open(sql.clone()).await?;
+        let memory = store.scoped(MemoryAccess::personal(scope("alice")));
+        let space = MemorySpace::personal(&scope("alice"));
+        let page = || async {
+            let index =
+                prompt::MemoryIndex::load(&memory, &space, Access::Read, limits(1, 4096)).await?;
+            Ok::<_, Error>(serde_json::to_value(index)?)
+        };
+        for id in ["a", "b", "c", "d"] {
+            memory
+                .commit(&mutation(id, id, None, "PRIVATE_BODY"))
+                .await?;
+        }
+        assert!(page().await?.get("latest_off_page_edit").is_none());
+        let mut edit = mutation("c", "edit-c", Some(NoteRevision::new(1)?), "PRIVATE_BODY");
+        edit.at_ms = 101;
+        if let NoteState::Active { note } = &mut edit.replacement {
+            note.kind = MemoryKind::Reference;
+            note.summary = "New routing guide".into();
+            note.provenance = Provenance::Inference {
+                sources: vec![],
+                uncertainty: "PRIVATE_REASON".into(),
+            };
+        }
+        memory.commit(&edit).await?;
+        memory
+            .commit(&mutation(
+                "d",
+                "edit-d",
+                Some(NoteRevision::new(1)?),
+                "PRIVATE_BODY",
+            ))
+            .await?;
+        let index = page().await?;
+        assert_eq!(index["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(index["next"], "a");
+        assert_eq!(index["latest_off_page_edit"]["id"], "c");
+        assert_eq!(
+            index["latest_off_page_edit"]["summary"],
+            "New routing guide"
+        );
+        assert!(!index.to_string().contains("PRIVATE_"));
+        let cursor = MemoryId::new("a")?;
+        let next = memory
+            .search(&space, "", Some(&cursor), limits(1, 4096))
+            .await?;
+        assert_eq!(next.entries[0].id.as_str(), "b");
+        let reopened = MemoryStore::open(sql)
+            .await?
+            .scoped(MemoryAccess::personal(scope("alice")));
+        assert_eq!(
+            reopened.read(&space, &edit.id).await?.note()?.document,
+            "PRIVATE_BODY"
+        );
+        assert_eq!(
+            reopened
+                .preferences(NonZeroUsize::new(4096).unwrap())
+                .await?
+                .len(),
+            3
+        );
+        assert!(
+            prompt::MemoryIndex::load(
+                &memory,
+                &MemorySpace::personal(&scope("bob")),
+                Access::Read,
+                limits(1, 4096)
+            )
+            .await
+            .is_err()
+        );
+        let mut forget = mutation("c", "forget-c", Some(NoteRevision::new(2)?), "");
+        forget.replacement = NoteState::Forgotten;
+        memory.commit(&forget).await?;
+        assert_eq!(page().await?["latest_off_page_edit"]["id"], "d");
+        memory
+            .commit(&mutation(
+                "b",
+                "edit-b",
+                Some(NoteRevision::new(1)?),
+                "PRIVATE_BODY",
+            ))
+            .await?;
+        assert_eq!(page().await?["latest_off_page_edit"]["id"], "b");
+        assert!(matches!(
+            prompt::MemoryIndex::load(&memory, &space, Access::Read, limits(1, 1)).await,
+            Err(Error::BudgetExceeded { .. })
+        ));
+        Ok(())
+    })
+}
+
+#[test]
 fn concurrent_editors_have_one_winner() -> Result {
     let sql = sql()?;
     runtime()?.block_on(async {

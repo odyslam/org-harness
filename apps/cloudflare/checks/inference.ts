@@ -164,6 +164,26 @@ try {
   Assert.equal(pinState(refreshed, 'changed', 2).pinned_digest, currentPin.pinned_digest)
   Assert.doesNotMatch(JSON.stringify(refreshed.requests), /CORRECTED_BODY_REQUIRES_READ/)
 
+  const other = '01a29970-b4fd-7569-bbcb-2153ab124790'
+  await send({ op: 'register', scope: engineer, binding: binding(engineer, other) })
+  const preceding = Array.from({ length: 10 }, (_, i) => mutation('earlier-' + i, shared))
+  for (const entry of preceding) await send({ op: 'memory_correction', scope: owner, mutation: entry })
+  const later = await inference(engineer, other, 'lookup-after-edit', [
+    { name: 'memory_read', input: { id: correction.id, space: shared } }, null,
+  ])
+  const firstPage = turnContext(later).memory[0]
+  Assert.equal(firstPage.next, preceding.at(-1)!.id)
+  Assert.deepEqual(firstPage.entries.map((entry: any) => entry.id), preceding.map(entry => entry.id))
+  Assert.equal(firstPage.latest_off_page_edit.id, correction.id)
+  Assert.equal(firstPage.latest_off_page_edit.revision, 2)
+  Assert.match(JSON.stringify(later.requests[0]), /Corrected operating rule/)
+  Assert.doesNotMatch(JSON.stringify(later.requests[0]), /CORRECTED_BODY_REQUIRES_READ|private-rule/)
+  Assert.match(toolResult(later.requests[1]), /CORRECTED_BODY_REQUIRES_READ/)
+  Assert.match(toolResult(later.requests[1]), /Still needs confirmation/)
+  for (const entry of preceding)
+    await send({ op: 'memory_correction', scope: owner, mutation: { ...entry, request: 'retire-' + entry.id, expected: 1, at_ms: 3, replacement: { state: 'forgotten' } } })
+  console.log('PASS fresh session sees off-page edit metadata before the scoped memory read, then the current body and uncertainty')
+
   const deliverableSession = '01a29970-b4fd-7569-bbcb-2153ab124789'
   await send({ op: 'register', scope: owner, binding: binding(owner, deliverableSession) })
   const document = { title: 'Renewal plan', summary: 'Evidence and gaps', kind: 'markdown', body: '# PRIVATE_DELIVERABLE_ONLY\nA draft, not a send.', evidence: 'Synthetic source revision 1', uncertainty: 'No live validation' }

@@ -1,7 +1,9 @@
 # Membership and shared learning
 
-The organizational harness sits above nanocode. `org-harness::organization` is
-portable Rust (native and WASM); `apps/local` owns HTTP credentials and transport. Neither layer depends on Cloudflare Durable Objects. The host supplies `Sql`.
+The Rust harness uses nanocode’s `Sql` interface on native and WASM.
+The local host supplies SQLite. The Worker supplies Durable Object SQL.
+A note can contain Markdown. Its identity, discovery and revision come
+from the database. There is no memory directory to synchronize.
 
 ## What crosses a boundary
 
@@ -47,6 +49,24 @@ shared notes, personal desks and pause settings survive. Revoked members cannot
 get another link until restored. A project reassignment removes access to the old
 project; it does not move or publish old desk data. Personal memory follows the
 member within the organization; imports/attention/actions remain project-scoped.
+
+## SQL memory in the loop
+
+A colleague can discover a reviewed change without inheriting its author's
+conversation. Follow these boundaries when changing the [native loop](PROMPTS.md#inside-one-turn).
+
+| When | What happens |
+| --- | --- |
+| Bind a session | [Role and preferences](LOCAL-DESK.md#roles) and any explicitly selected snapshots stay pinned. A preference change requires a new binding to take effect. |
+| Start an admitted turn | [Rust policy](../crates/runtime/harness/src/prompt/policy.rs) loads [scoped indices](PROMPTS.md#memory-discovery-and-authority), checks grants and reports changed, missing or forgotten pins. |
+| Resume or call a tool | Check session authority and task state again. A resume keeps its original context. [Memory tools](../crates/runtime/harness/src/memory/tools.rs) check the current audience before searching or reading. |
+| Return a note | `memory_read` supplies the current body, evidence, uncertainty and [separate edit and observation ages](PROMPTS.md#memory-recall-at-the-point-of-use). Verify mutable claims against an authorized source. |
+| Find a conflict | The hosted [source correction](CLOUDFLARE.md#source-corrections) binds the exact note and issue reads to a private proposal. A member reviews a separate copy. Approval revalidates the source and expected revision. |
+| Commit and read back | [ScopedMemory](../crates/core/harness/src/memory/store.rs) writes the record and search text in `org_memory` with its idempotency receipt in `org_memory_receipts` in one transaction. [Publication](../crates/runtime/harness/src/memory/hosted/publication.rs) checks the receipt and current revision. An old receipt cannot restore forgotten content. |
+| Finish or compact | Task stops check the durable handoff. Native compaction preserves conversational continuity. Neither publishes memory. [Periodic review](#review-and-retention), [connection learning](CLOUDFLARE.md#connection-learning) and [scheduled attention](CLOUDFLARE.md#scheduled-attention) run independently. |
+
+The [routing trial](IDEAS.md#routing-transfer-trial) follows this chain into
+a second member’s read-only answer and a separate draft revision.
 
 ## Distinct knowledge lifetimes
 

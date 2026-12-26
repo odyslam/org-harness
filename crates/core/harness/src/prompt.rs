@@ -3,8 +3,8 @@ use crate::{
     AccountId, Error, MemoryId, Revision, Scope, SessionBinding, SessionId, TaskId,
     actions::{AccountActions, Action},
     memory::{
-        Access, MemoryEntry, MemoryKind, MemoryPage, MemoryRecord, MemorySpace, NoteRevision,
-        NoteState,
+        Access, MemoryEntry, MemoryKind, MemoryLimits, MemoryPage, MemoryRecord, MemorySpace,
+        NoteRevision, NoteState, ScopedMemory,
     },
 };
 use serde::Serialize;
@@ -44,9 +44,29 @@ pub struct MemoryIndex {
     access: Access,
     entries: Vec<MemoryHint>,
     next: Option<MemoryId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    latest_off_page_edit: Option<MemoryHint>,
 }
 
 impl MemoryIndex {
+    pub async fn load(
+        memory: &ScopedMemory,
+        space: &MemorySpace,
+        access: Access,
+        limits: MemoryLimits,
+    ) -> Result<Self, Error> {
+        memory.access().check(space, access == Access::Write)?;
+        let mut index = Self::new(memory.search(space, "", None, limits).await?, access)?;
+        if let Some(after) = &index.next {
+            index.latest_off_page_edit = memory
+                .latest_edit_after(space, after)
+                .await?
+                .map(MemoryHint::from);
+        }
+        limits.check_result(&index)?;
+        Ok(index)
+    }
+
     pub fn new(page: MemoryPage, access: Access) -> Result<Self, Error> {
         if page.entries.windows(2).any(|pair| pair[0].id >= pair[1].id)
             || page
@@ -65,6 +85,7 @@ impl MemoryIndex {
             access,
             entries: page.entries.into_iter().map(MemoryHint::from).collect(),
             next: page.next,
+            latest_off_page_edit: None,
         })
     }
 }
@@ -373,6 +394,13 @@ impl TurnContext {
                 );
             } else {
                 notes.push("Read relevant notes by ID and space. Follow next for full coverage.");
+                if self
+                    .memory
+                    .iter()
+                    .any(|page| page.latest_off_page_edit.is_some())
+                {
+                    notes.push("Check relevant latest_off_page_edit IDs too. These edits do not advance next or establish fact freshness.");
+                }
             }
         }
         match self.workspace {

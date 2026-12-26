@@ -57,10 +57,7 @@ pub async fn assemble_turn_context(
             } else {
                 Access::Read
             };
-        indices.push(MemoryIndex::new(
-            memory.search(&space, "", None, limits).await?,
-            access,
-        )?);
+        indices.push(MemoryIndex::load(memory, &space, access, limits).await?);
     }
     let mut pins = Vec::new();
     for pin in binding.context().memories() {

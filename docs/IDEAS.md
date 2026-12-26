@@ -9,7 +9,7 @@ harness refreshed and verified the engineer’s existing checklist on all
 four first attempts. Three of four complete launches passed unaided.
 The same two synthetic cases ran twice each. In the separate
 [routing trial](#routing-transfer-trial), both arms discovered a stale
-guide and proposed the right change in both cases.
+guide, proposed the right change and used the approved copy in both cases.
 
 **Every capability has a decision.** The main tables list the contracts
 covered by automated checks. Gaps in the numbering point to
@@ -116,10 +116,10 @@ account, source-day or business-destination requirement.
 | M01 | Keep transcripts, sources, semantic memory, preferences, actions and attention distinct. | Separate Rust stores and private session gate logs | Checked | Retention/deletion across backups and future connectors |
 | M02 | Shared organizational knowledge with narrower project/personal boundaries. | `core/harness/src/organization`, scoped memory access | Checked | Production identity; multiple project memberships per principal |
 | M03 | Default reusable knowledge to organization scope only with publication authority. | Local and authenticated hosted review APIs; explicit audience, separately saved copy and Rust approval | Checked | Human sanitization and live deployment remain unverified; no automatic raw transcript publication |
-| M04 | Index first, retrieve relevant bodies, avoid universal note injection. | Memory index pages, `memory_search`, `memory_read` | Checked | Retrieval relevance and semantic recall on real tasks |
+| M04 | Index first, retrieve relevant bodies, avoid universal note injection. | [Scoped SQL index](PROMPTS.md#memory-discovery-and-authority), `memory_search`, `memory_read` | Checked | The [Worker](../apps/cloudflare/checks/inference.ts) surfaces the latest edit beyond page one without its body or a cursor change. Relevance on real tasks still needs evaluation. |
 | M05 | Surface stale facts and bind fresh detail to the exact source. | Observation and save times, source tools and [current issue lookup](#current-evidence) against an older note. | Checked | The [issue workflow](#current-evidence) rejects changed detail and updates the brief. The model’s independent choice to refresh needs real use. |
 | M06 | Preserve provenance and distinguish inference from observation. | Note provenance, exact source revisions, uncertainty | Checked | Retained provenance is metadata, not authentication of an external source or proof that an interpretation is true. Semantic extraction quality and external source identity remain unverified. |
-| M07 | Turn a discovered contradiction into a reviewed correction of the existing concept. Verify the index and saved revision. | [Foreground issue evidence](CLOUDFLARE.md#source-corrections), [imported evidence](../crates/runtime/harness/src/desk/tools.rs) and [verified human statements](../crates/runtime/harness/src/memory/hosted.rs) have distinct proposal paths. Each requires review. | Checked | [Source checks](../checks/correction-contract.rs) cover stale evidence, access, pause and revision conflicts. The [Worker](../apps/cloudflare/checks/decision.ts) checks private receipt recovery and a colleague updating an older checklist from the approved correction. One connector, scripted judgment. Assess inference quality and usefulness independently. |
+| M07 | Turn a discovered contradiction into a reviewed correction of the existing concept. Verify the index and saved revision. | [Foreground issue evidence](CLOUDFLARE.md#source-corrections), [imported evidence](../crates/runtime/harness/src/desk/tools.rs) and [verified human statements](../crates/runtime/harness/src/memory/hosted.rs) have distinct proposal paths. Each requires review. | Checked | [Source checks](../checks/correction-contract.rs) cover stale evidence, access, pause and revision conflicts. The [Worker](../apps/cloudflare/checks/decision.ts) checks private receipt recovery and a colleague updating an older checklist from the approved correction. The [routing trial](#routing-transfer-trial) adds independent choices with a synthetic connector and a standardized review copy. |
 | M08 | Allow abstention, require proposal evidence and separate publication approval. | Bounded reviewer, `org_learning_propose`, candidate review | Checked | [Review checks](../apps/cloudflare/checks/review.ts) cover a no-signal finish, private proposals and explicit publication. Precision, missed corrections and abstention quality require human labels. |
 | M09 | Learn narrowly on connection from the exact account. | [Connection learning](CLOUDFLARE.md#connection-learning) samples one page of open assignments for the reviewed viewer. One-time consent, two distinct citations and personal review are required. | Checked | Scripted GitHub and Codex. Reconnecting starts no sampling. A pause invalidates prior grants. Other sources and real inference quality remain unverified. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local controls, paused-by-default hosted `memory_review` and a separate [attention grant](CLOUDFLARE.md#scheduled-attention) bound to the switch generation and catalog pin. | Checked | [Portable checks](../checks/attention-contract.rs) change the account, reopen SQL and toggle attention off and on with learning disabled. A new grant is required. No connect event enables either path. |
@@ -128,7 +128,7 @@ account, source-day or business-destination requirement.
 | M13 | Semantic memory types describe concepts, not the connected app. | Local and [hosted](CLOUDFLARE.md#hosted-proposal-review-api) review use `LearningTarget`. A hosted correction needs a read of the exact space, note, revision and kind, a human excerpt and a conflict explanation. | Checked | [Native/WASM contract](../checks/review-contract.rs) rejects unread, changed, forgotten and mismatched targets. The host rereads before staging. A private suggestion grants no publication authority. Human assessment of the match remains under M08. |
 | M14 | Learn from genuine human input. Historical instructions grant no current authority. | [Human evidence](#human-evidence) matches nanocode gate IDs, roles and text to private chat or local CLI receipts. Hosted proposals require an exact excerpt. | Checked | Applies to supported private learning inputs. The contract writes keyed changes directly to gates. No endpoint submits edits or steers. No shared-space review or automatic recovery of unverifiable legacy inputs. |
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
-| M16 | Retrieve authorized notes by relevance and check freshness at use. | Scoped index and body reads, current membership checks and pinned revision checks. | Checked | The [Worker handoff](#first-acceptance-case) scripts the lookup. The [launch trial](#the-first-independent-trial) tests independent retrieval with a returning engineer and a fresh conversation. The trial did not test larger indices or new workflows. |
+| M16 | Retrieve authorized notes by relevance and check freshness at use. | Scoped index and body reads, current membership checks and pinned revision checks. | Checked | The [Worker handoff](#first-acceptance-case) scripts the lookup. The [launch trial](#the-first-independent-trial) tests independent retrieval with a returning engineer and a fresh conversation. The [routing trial](#routing-transfer-trial) covers a fresh colleague. Large memory indices still need an independent trial. |
 | M18 | Connector-specific learning can improve a reusable guide. | [Connection guides](CATALOG.md#reviewed-connection-guides) compare source references and previous instructions, then require an edited replacement and independent approval. | Checked | The pin changes on approval. A new Worker conversation receives the selected guide. One read adapter and one guide per account. No autonomous catalog changes. |
 
 ## Backend portability
@@ -607,23 +607,43 @@ withheld recall credit even when the script guessed the new route.
 The frozen seven tasks, historical launch graders and capability counts
 are unchanged. There was no independent grader review.
 
-The live discovery stage ended with all four shared records at revision
-one. The review step uses the same exact edited wording for each team
-in both arms. Only a person can release it to the synthetic organization.
-Discovery alone gives no credit for publication, recall or draft revision.
-Keep estimates for the whole job separate from these stage counts.
+Both teams' guides stayed at revision one until the review step. The
+operator authorized continuation for both synthetic teams. The driver
+submitted the same prewritten, sanitized copy per team to both arms and
+approved it through the host controls. This measures reuse of a reviewed
+copy. It does not score the original wording as independently approved.
 
-| Discovery only | Correct private proposals | Reminders | Model calls | Input including cached | Cached | Output |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla context | 2/2 | 0 | 12 | 118,994 | 0 | 784 |
-| Harness | 2/2 | 0 | 17 | 206,415 | 11,264 | 1,019 |
+| Complete paired run | Vanilla context | Harness |
+| --- | ---: | ---: |
+| Completed without reminders | 2/2 | 2/2 |
+| Failed / errored | 0 / 0 | 0 / 0 |
+| Correct read-only answer with unchanged drafts | 2/2 | 2/2 |
+| Correct existing draft revised once, still pending | 2/2 | 2/2 |
+| New issue surfaced once, duplicate quiet, closed issue filtered | 2/2 | 2/2 |
+| Calls for discovery / answer / update / attention | 12 / 13 / 23 / 2 | 17 / 4 / 12 / 2 |
+| Input including cached / cached subset | 484,752 / 17,152 | 401,377 / 28,416 |
+| Output including reasoning / reasoning subset | 2,184 / 20 | 1,958 / 21 |
+| Total tokens | 486,936 | 403,335 |
+| Active seconds across two cases, excluding review and queue hold | 159.8 | 137.4 |
+| Estimated list equivalent | $3.8350 | $3.0734 |
 
-Vanilla searched memory and read the issue directly. The harness opened
-the applicable procedure and looked up both source capabilities in each
-case. It also listed the catalog once. These extra reads are worth
-investigating where the installed tool schema and account already settle
-the question. Preserve authority and freshness checks when comparing
-retrieval strategies.
+**Where the work changed.** In discovery, vanilla searched memory and
+read the issue directly. The harness opened the applicable procedure,
+checked both source capabilities in each case and listed the catalog once.
+This took five extra calls. On the colleague's turns the harness went
+straight to the reviewed note and followed the draft cursor. Vanilla
+repeated searches. The harness also explicitly reread each revised draft.
+The verifier checked persisted state in both arms. All four drafts kept
+the original recipient and incident-number instruction. No private marker
+crossed into the colleague's requests or shared records.
+
+The harness used 17.2% fewer total tokens on these two cases. All 85
+calls reconciled with the SQLite ledger. Cache warmth was uncontrolled.
+Prices estimate list equivalents, not subscription charges. Neither arm
+made an external send or started the suggested task. Both used the same
+attention prompt. No human rated the alerts or measured time saved.
+The trial predates the [off-page memory hint](PROMPTS.md#memory-discovery-and-authority).
+The draft was on page two. The guide was on page one.
 
 ### Next evaluation
 

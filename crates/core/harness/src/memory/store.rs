@@ -10,7 +10,28 @@ const COMMIT: &str = "WITH args(space,request,digest,id,revision,base,state,sear
 const RECEIPT: &str =
     "SELECT digest,id,revision FROM org_memory_receipts WHERE space = $1 AND request = $2";
 const READ: &str = "SELECT record FROM org_memory WHERE space = $1 AND id = $2";
-const SEARCH: &str = "SELECT record FROM org_memory WHERE space = $1 AND state = 'active' AND id > $2 AND LOWER(search_text) LIKE LOWER($3) ESCAPE '!' ORDER BY id LIMIT CAST($4 AS INTEGER)";
+const PREFERENCES: [&str; 2] = [
+    "SELECT record FROM org_memory WHERE space = $1 AND state = 'active' AND json_extract(record, '$.state.note.kind') = 'preference' ORDER BY id",
+    r#"SELECT record FROM org_memory WHERE space = $1 AND state = 'active' AND record::jsonb #>> '{state,note,kind}' = 'preference' ORDER BY id COLLATE "C""#,
+];
+const BY_EDIT: [&str; 2] = [
+    "CREATE INDEX IF NOT EXISTS org_memory_edits ON org_memory(space,json_extract(record,'$.modified_at_ms') DESC,id) WHERE state = 'active' AND revision <> '1'",
+    r#"CREATE INDEX IF NOT EXISTS org_memory_edits ON org_memory(space,((record::jsonb->>'modified_at_ms')::bigint) DESC,id COLLATE "C") WHERE state = 'active' AND revision <> '1'"#,
+];
+const SEARCH: [&str; 2] = [
+    "SELECT id, revision, CASE WHEN json_type(record,'$.state.note.document') = 'text' THEN json_replace(record,'$.state.note.document','') END
+     FROM org_memory WHERE space = $1 AND state = 'active' AND id > $2 AND LOWER(search_text) LIKE LOWER($3) ESCAPE '!' ORDER BY id LIMIT CAST($4 AS INTEGER)",
+    r#"SELECT id, revision, CASE WHEN jsonb_typeof(record::jsonb #> '{state,note,document}') = 'string' THEN jsonb_set(record::jsonb,'{state,note,document}','""'::jsonb)::text END
+     FROM org_memory WHERE space = $1 AND state = 'active' AND id COLLATE "C" > $2 AND LOWER(search_text) LIKE LOWER($3) ESCAPE '!' ORDER BY id COLLATE "C" LIMIT $4::text::bigint"#,
+];
+const EDIT: [&str; 2] = [
+    "SELECT id, revision, CASE WHEN json_type(record,'$.state.note.document') = 'text' THEN json_replace(record,'$.state.note.document','') END
+     FROM org_memory WHERE space = $1 AND state = 'active' AND revision <> '1' AND id > $2
+     ORDER BY json_extract(record,'$.modified_at_ms') DESC,id LIMIT 1",
+    r#"SELECT id, revision, CASE WHEN jsonb_typeof(record::jsonb #> '{state,note,document}') = 'string' THEN jsonb_set(record::jsonb,'{state,note,document}','""'::jsonb)::text END
+     FROM org_memory WHERE space = $1 AND state = 'active' AND revision <> '1' AND id COLLATE "C" > $2
+     ORDER BY (record::jsonb->>'modified_at_ms')::bigint DESC,id COLLATE "C" LIMIT 1"#,
+];
 
 #[derive(Clone)]
 pub struct MemoryStore {
@@ -25,6 +46,10 @@ impl MemoryStore {
             &[
                 SqlStatement {
                     sql: NOTES,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: sql.dialect().pick(&BY_EDIT),
                     params: vec![],
                 },
                 SqlStatement {
@@ -58,17 +83,26 @@ impl ScopedMemory {
         let space = MemorySpace::personal(self.access.scope());
         self.access.check(&space, false)?;
         let key = serde_json::to_string(&space)?;
-        let rows = self.store.sql.run(SqlAccess::Read, "memory.preferences", &[SqlStatement {
-            sql: "SELECT record FROM org_memory WHERE space = $1 AND state = 'active' ORDER BY id",
-            params: vec![&key],
-        }]).await?;
+        let rows = self
+            .store
+            .sql
+            .run(
+                SqlAccess::Read,
+                "memory.preferences",
+                &[SqlStatement {
+                    sql: self.store.sql.dialect().pick(&PREFERENCES),
+                    params: vec![&key],
+                }],
+            )
+            .await?;
         let mut records = Vec::new();
         for row in rows.first().ok_or(Error::InvalidRecord)? {
             let record = decode(text(row, 0)?, &space)?;
-            if record.note()?.kind == MemoryKind::Preference {
-                records.push(record);
-                check_bytes(&records, max_bytes)?;
+            if record.note()?.kind != MemoryKind::Preference {
+                return Err(Error::InvalidRecord);
             }
+            records.push(record);
+            check_bytes(&records, max_bytes)?;
         }
         Ok(records)
     }
@@ -254,7 +288,7 @@ impl ScopedMemory {
                 SqlAccess::Read,
                 "memory.search",
                 &[SqlStatement {
-                    sql: SEARCH,
+                    sql: self.store.sql.dialect().pick(&SEARCH),
                     params: vec![&key, after.map_or("", MemoryId::as_str), &pattern, &count],
                 }],
             )
@@ -262,17 +296,7 @@ impl ScopedMemory {
         let rows = rows.first().ok_or(Error::InvalidRecord)?;
         let mut entries = Vec::new();
         for row in rows.iter().take(limits.page_items.get() as usize) {
-            let record = decode(text(row, 0)?, space)?;
-            let note = record.note()?;
-            entries.push(MemoryEntry {
-                id: record.id.clone(),
-                revision: record.revision,
-                title: note.title.clone(),
-                summary: note.summary.clone(),
-                kind: note.kind.clone(),
-                provenance: note.provenance.clone(),
-                modified_at_ms: record.modified_at_ms,
-            });
+            entries.push(entry(row, space, after)?);
         }
         let next = if rows.len() > entries.len() {
             entries.last().map(|entry| entry.id.clone())
@@ -287,6 +311,65 @@ impl ScopedMemory {
         check_bytes(&page, limits.result_bytes)?;
         Ok(page)
     }
+
+    pub(crate) async fn latest_edit_after(
+        &self,
+        space: &MemorySpace,
+        after: &MemoryId,
+    ) -> Result<Option<MemoryEntry>, Error> {
+        self.access.check(space, false)?;
+        let key = serde_json::to_string(space)?;
+        let rows = self
+            .store
+            .sql
+            .run(
+                SqlAccess::Read,
+                "memory.latest_edit",
+                &[SqlStatement {
+                    sql: self.store.sql.dialect().pick(&EDIT),
+                    params: vec![&key, after.as_str()],
+                }],
+            )
+            .await?;
+        match rows.first().ok_or(Error::InvalidRecord)?.as_slice() {
+            [] => Ok(None),
+            [row] => {
+                let edit = entry(row, space, Some(after))?;
+                if edit.revision.get() == 1 {
+                    return Err(Error::InvalidRecord);
+                }
+                Ok(Some(edit))
+            }
+            _ => Err(Error::InvalidRecord),
+        }
+    }
+}
+
+fn entry(
+    row: &SqlRow,
+    space: &MemorySpace,
+    after: Option<&MemoryId>,
+) -> Result<MemoryEntry, Error> {
+    let record = decode(text(row, 2)?, space)?;
+    let NoteState::Active { note } = record.state else {
+        return Err(Error::InvalidRecord);
+    };
+    if !note.document.is_empty()
+        || record.id.as_str() != text(row, 0)?
+        || record.revision.get().to_string() != text(row, 1)?
+        || after.is_some_and(|cursor| &record.id <= cursor)
+    {
+        return Err(Error::InvalidRecord);
+    }
+    Ok(MemoryEntry {
+        id: record.id,
+        revision: record.revision,
+        title: note.title,
+        summary: note.summary,
+        kind: note.kind,
+        provenance: note.provenance,
+        modified_at_ms: record.modified_at_ms,
+    })
 }
 
 fn text(row: &SqlRow, index: usize) -> Result<&str, Error> {

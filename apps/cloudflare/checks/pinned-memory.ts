@@ -15,7 +15,11 @@ const engine = Engine.create({ module, limits, sql: { transaction(_kind, _operat
   return statements.map(([query, ...params]) => {
     const statement = db.prepare(query.replace(/\$([0-9]+)/g, '?$1'))
     statement.setReturnArrays(true)
-    return statement.all(...params as (string | number | null)[]) as unknown as (string | number | null)[][]
+    const rows = statement.all(...params as (string | number | null)[]) as unknown as (string | number | null)[][]
+    if (_operation === 'memory.search' || _operation === 'memory.latest_edit')
+      Assert.doesNotMatch(JSON.stringify(rows), /PINNED_BODY|CORRECTED_BODY|PRIVATE_PREFERENCE|NEW_PREFERENCE_BODY/)
+    if (_operation === 'memory.preferences') Assert.doesNotMatch(JSON.stringify(rows), /PINNED_BODY|CORRECTED_BODY/)
+    return rows
   })
 } } })
 const trace: { command: unknown; result: unknown; wire: string }[] = []
@@ -52,16 +56,23 @@ function context(command = start) {
   return JSON.parse(text.split('\n').at(-1)!)
 }
 const current = context()
+Assert.ok(current.memory.every((page: any) => !page.latest_off_page_edit))
 Assert.deepEqual(current.pinned_memory.map((pin: any) => pin.state.status), ['current', 'current', 'current', 'missing'])
 Assert.ok(current.memory.every((page: any) => page.entries.length === 1 && page.next === 'a-first'))
 for (const space of spaces)
   run({ op: 'memory_correction', scope: space.visibility === 'personal' ? member : owner, mutation: { space, id: 'z-pin', request: 'correct', expected: 1, at_ms: 2, replacement: { state: 'active', note: { ...note, document: 'CORRECTED_BODY' } } } })
 const changed = context()
+for (const page of changed.memory) {
+  Assert.equal(page.next, 'a-first')
+  Assert.deepEqual(page.entries.map((entry: any) => entry.id), ['a-first'])
+  Assert.deepEqual(page.latest_off_page_edit, { id: 'z-pin', revision: 2, title: note.title, summary: note.summary, kind: note.kind, modified_at_ms: 2 })
+}
 Assert.deepEqual(changed.pinned_memory.map((pin: any) => pin.state.status), ['changed', 'changed', 'changed', 'missing'])
 Assert.equal(changed.pinned_digest, current.pinned_digest)
 for (const space of spaces)
   run({ op: 'memory_correction', scope: space.visibility === 'personal' ? member : owner, mutation: { space, id: 'z-pin', request: 'forget', expected: 2, at_ms: 3, replacement: { state: 'forgotten' } } })
 const forgotten = context()
+Assert.ok(forgotten.memory.every((page: any) => !page.latest_off_page_edit))
 Assert.deepEqual(forgotten.pinned_memory.map((pin: any) => pin.state.status), ['forgotten', 'forgotten', 'forgotten', 'missing'])
 Assert.equal(forgotten.pinned_digest, current.pinned_digest)
 Assert.deepEqual(forgotten.pinned_memory.slice(0, 3).map((pin: any) => pin.state.revision), [3, 3, 3])

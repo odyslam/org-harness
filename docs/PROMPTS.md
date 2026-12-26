@@ -301,6 +301,21 @@ limit fails rather than dropping entries or cutting text. The index omits note
 bodies and provenance text. Relevant bodies and provenance require an authorized
 read. Explicitly selected pinned memories remain a separate host choice.
 
+The [SQL store](../crates/core/harness/src/memory/store.rs) projects out
+documents before returning discovery rows to Rust. Preference checks select
+only active personal preferences. For a partial first page, `latest_off_page_edit`
+can point to the most recently modified active note beyond the cursor with a
+revision above one. Ties use ascending ID. This separate hint costs context
+bytes and leaves `entries` and `next` unchanged. Follow the original cursor
+for coverage. A later page may include the hinted ID again. An edit time
+cannot establish relevance, a source observation or a newly approved action.
+
+The [Worker check](../apps/cloudflare/checks/inference.ts) verifies that an
+unpinned colleague sees the hint in the first provider request and gets the
+body only after a scoped read. The [parity check](../apps/cloudflare/checks/pinned-memory.ts)
+also exercises withdrawal, access loss and preference drift. See
+[SQL memory in the loop](ORGANIZATION-MEMORY.md#sql-memory-in-the-loop).
+
 ### Pinned memory drift
 
 The session binding remains immutable. `assemble_turn_context` separately inspects
