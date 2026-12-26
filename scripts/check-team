@@ -109,6 +109,16 @@ try:
     for member_token in [peer,reader,other,writer]:
         assert as_member(member_token,{'op':'artifact_list'})['entries']==[]
         as_member(member_token,artifact_read,409)
+    binary={**artifact_doc,'kind':'binary','body':'AP+AQQ=='}
+    upload={'op':'artifact_write','write':{'id':'private-bytes','expected':None,'document':binary}}
+    download={'op':'artifact_download','id':'private-bytes','revision':1}
+    assert request(upload)['bytes']==4
+    assert request(download)['base64']==binary['body']
+    request({'op':'artifact_download','id':'private-bytes'},status=400)
+    request({**download,'revision':0},status=400)
+    as_member(peer,download,409)
+    assert 'AP+AQQ' not in json.dumps(request({**download,'op':'artifact_inspect'}))
+    assert request({**artifact_read,'op':'artifact_download'})['external_links']=='not_checked'
     peer_artifact={**artifact_doc,'body':'Peer-only result'}
     as_member(peer,{'op':'artifact_write','write':{'id':'private-report','expected':None,'document':peer_artifact}})
     assert request(artifact_read)['document']==artifact_doc
@@ -235,6 +245,7 @@ try:
     restored_state=as_member(restored,{'op':'snapshot'})
     assert request(artifact_read)['document']==artifact_doc
     assert as_member(restored,artifact_read)['document']==peer_artifact
+    assert request(download)['base64']==binary['body']
     assert not restored_state['desk']['learning_enabled'] and not restored_state['desk']['attention_enabled']
     reader2=invite('reader')
     assert as_member(reader2,{'op':'memory_read','audience':'project','id':'published-rule'})['state']['state']=='active'

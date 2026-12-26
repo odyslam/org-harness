@@ -83,9 +83,11 @@ impl ScopedArtifacts {
         }
         let expected = write.expected.unwrap_or(0);
         let revision = expected.checked_add(1).ok_or(Error::RevisionConflict)?;
+        budget(&write.document, self.max_bytes)?;
+        let bytes = write.document.bytes()?;
         let record = Artifact {
             info: ArtifactInfo {
-                format: 1,
+                format: write.document.kind.format(),
                 scope: self.scope.clone(),
                 account: self.account.clone(),
                 id: write.id,
@@ -95,10 +97,8 @@ impl ScopedArtifacts {
                 title: write.document.title.clone(),
                 summary: write.document.summary.clone(),
                 kind: write.document.kind,
-                bytes: write.document.body.len(),
-                body_digest: nanocode_digest::blake3(write.document.body.as_bytes())
-                    .to_hex()
-                    .to_string(),
+                bytes: bytes.len(),
+                body_digest: nanocode_digest::blake3(bytes.as_ref()).to_hex().to_string(),
                 at_ms,
             },
             document: write.document,
@@ -189,7 +189,14 @@ impl ScopedArtifacts {
                 }],
             )
             .await?;
-        let record: Artifact = serde_json::from_str(first(&rows)?)?;
+        let encoded = first(&rows)?;
+        if encoded.len() > self.max_bytes.get() {
+            return Err(Error::BudgetExceeded {
+                required: encoded.len(),
+                allowed: self.max_bytes.get(),
+            });
+        }
+        let record: Artifact = serde_json::from_str(encoded)?;
         record.validate()?;
         self.check_info(&record.info)?;
         if &record.info.id != id || record.info.revision != expected {
@@ -257,7 +264,7 @@ impl ScopedArtifacts {
     }
 
     fn check_info(&self, info: &ArtifactInfo) -> Result<(), Error> {
-        if info.format != 1
+        if info.format != info.kind.format()
             || info.revision == 0
             || info.scope != self.scope
             || info.account != self.account

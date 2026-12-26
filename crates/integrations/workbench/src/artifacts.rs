@@ -61,6 +61,12 @@ pub async fn stage(
         .map(serde_json::from_value)
         .transpose()?;
     if let Some(save) = &save {
+        if save.kind == ArtifactKind::Link {
+            return Err(invalid("use artifacts_write for a link reference"));
+        }
+        if save.kind == ArtifactKind::Binary {
+            return Err(invalid("no binary output adapter installed"));
+        }
         if input["outputs"] != json!([save.path]) {
             return Err(invalid("save requires a single matching output path"));
         }
@@ -90,6 +96,9 @@ pub async fn stage(
             let artifact = store
                 .read(&reference.id, Some(reference.revision.get()))
                 .await?;
+            if artifact.info.kind == ArtifactKind::Binary {
+                return Err(invalid("binary staging requires a byte-capable hand"));
+            }
             used = used
                 .checked_add(artifact.info.bytes)
                 .ok_or(Error::InvalidRecord)?;

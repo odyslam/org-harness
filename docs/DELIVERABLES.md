@@ -43,7 +43,8 @@ Its source coverage does not silently expand to generated material.
 No preview UI is bundled. Returned bytes preserve content, including potentially
 unsafe spreadsheet formulas.
 Inspect untrusted content before opening it in another application.
-No arbitrary filesystem paths, remote URLs, shell commands or binary attachments are accepted.
+The authenticated Team API also accepts opaque binary revisions. It never
+executes or renders the contents, opens arbitrary paths or fetches links.
 
 ## Revisions
 
@@ -71,7 +72,8 @@ No separate inference loop or TypeScript policy implementation exists.
 Callers supply record, result and page budgets.
 A file exceeding its byte budget returns an error rather than silently truncating content.
 Listing respects both item and byte budgets, returning metadata pages with an explicit `next` cursor.
-Read and write operations use complete UTF-8 documents, not streaming uploads.
+Read and write operations use whole JSON records. The encoded envelope must
+fit the host limits, including base64 overhead.
 
 The local and [hosted Team APIs](CLOUDFLARE.md#worker-and-adapter-coverage)
 accept `artifact_list`, `artifact_read` and `artifact_write` operations.
@@ -95,7 +97,47 @@ Deletion and revision pruning are not implemented.
 [Selected imports](PROMPTS.md#selected-documents) and saved text artifacts
 survive restart as references. The [workbench](WORKBENCH.md#private-artifact-revisions)
 can read an exact private input and save a verified output by revision.
-Binary upload and download and transient attachments remain [open](IDEAS.md#implementation-order).
+[Transient attachments](IDEAS.md#implementation-order) are separate from
+deliberately saved files.
+
+## Opaque binary delivery
+
+Upload through the authenticated Team endpoint. The body must be nonempty,
+canonical standard base64 with padding where required. Example for four bytes:
+
+```json
+{"op":"artifact_write","write":{"id":"attachment","expected":null,"document":{"kind":"binary","body":"AP+AQQ==","title":"Original","summary":"Opaque bytes","evidence":"Member upload","uncertainty":"Format unverified"}}}
+```
+
+Inspect the identity and digest first. Download the chosen immutable version
+with a separate command. Both operations require a positive revision.
+
+```json
+{"op":"artifact_inspect","id":"attachment","revision":1}
+```
+```json
+{"op":"artifact_download","id":"attachment","revision":1}
+```
+
+Inspection verifies the record and reports its metadata, filename, byte count
+and BLAKE3 digest over decoded bytes. Download adds `base64`. Decode once,
+compare the digest and save as untrusted data. The API uses
+`application/octet-stream` as the suggested file type. It never infers
+safety from a file name, evidence string or successful decode. Neither
+operation performs a conversion. Links are `not_checked` even if the author
+claims a URL was verified.
+
+Use `kind: "link"` and a single HTTPS URL as the body for a remote
+deliverable. Nanocode parses the URL locally. Omit credentials, query
+strings and fragments. Inspection returns `link.url` with `fetched: false`
+and `verified: false`. Download returns the URL as text. Access to a saved
+link conveys no access to its target.
+
+The member's `artifact_read` retains the complete document contract.
+The agent's `artifacts_read` returns metadata only for binary files.
+Its `artifacts_write` accepts text formats and link references. No new approval, fetch,
+sharing or publication route exists. Existing text records retain format 1. Binary
+and link records use format 2. Upgrade readers before enabling them.
 
 ## Verification
 

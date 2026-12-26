@@ -130,6 +130,14 @@ pub enum Operation {
     ArtifactList {
         after: Option<ArtifactId>,
     },
+    ArtifactInspect {
+        id: ArtifactId,
+        revision: std::num::NonZeroU64,
+    },
+    ArtifactDownload {
+        id: ArtifactId,
+        revision: std::num::NonZeroU64,
+    },
     ArtifactRead {
         id: ArtifactId,
         revision: Option<u64>,
@@ -333,6 +341,24 @@ impl Backend {
                     .list(after.as_ref(), self.page_items, self.max_bytes)
                     .await?,
             )?),
+            Operation::ArtifactInspect { id, revision } => {
+                let value = self
+                    .artifacts
+                    .read(&id, Some(revision.get()))
+                    .await?
+                    .inspection();
+                self.budget(&value)?;
+                Ok(value)
+            }
+            Operation::ArtifactDownload { id, revision } => {
+                let value = self
+                    .artifacts
+                    .read(&id, Some(revision.get()))
+                    .await?
+                    .download()?;
+                self.budget(&value)?;
+                Ok(value)
+            }
             Operation::ArtifactRead { id, revision } => {
                 let artifact = self.artifacts.read(&id, revision).await?;
                 let value = serde_json::to_value(artifact)?;

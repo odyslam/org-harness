@@ -85,6 +85,8 @@ It assembles nanocode’s Rust virtual filesystem, bounded shell and authenticat
 Scratch files exist only for one call. [Exact private revisions](docs/WORKBENCH.md#private-artifact-revisions)
 can supply inputs and receive a checked output across calls and restarts.
 Inline results can also become private deliverables through `artifacts_write`.
+The authenticated Team API supports [private binary uploads, inspection
+and exact downloads](docs/DELIVERABLES.md#opaque-binary-delivery).
 No host files, credentials, network access or external programs are available.
 See [workbench](docs/WORKBENCH.md) for limits, supported tools and cloud boundaries.
 

@@ -42,6 +42,7 @@ nanocode-executor = { path = ".deps/nanocode/crates/core/executor" }
 nanocode-gatelog = { path = ".deps/nanocode/crates/core/gatelog" }
 nanocode-gates = { path = ".deps/nanocode/crates/runtime/gates" }
 nanocode-http = { path = ".deps/nanocode/crates/core/http" }
+nanocode-url = { path = ".deps/nanocode/crates/core/url" }
 nanocode-log-query-runtime = { path = ".deps/nanocode/crates/runtime/log-query" }
 nanocode-platform = { path = ".deps/nanocode/crates/core/platform" }
 nanocode-shell = { path = ".deps/nanocode/crates/core/shell" }

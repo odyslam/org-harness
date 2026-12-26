@@ -1277,6 +1277,7 @@ dependencies = [
  "nanocode-platform",
  "nanocode-sys",
  "nanocode-tool-host",
+ "nanocode-url",
  "serde",
  "serde_json",
 ]

@@ -115,6 +115,24 @@ try {
   Assert.deepEqual(memberSnapshot.foreground, snapshot.foreground)
   Assert.equal(memberSnapshot.member.principal, 'member')
   Assert.equal(memberSnapshot.member.owner, false)
+  const binary = { id: 'private-bytes', expected: null, document: { kind: 'binary', body: 'AP+AQQ==', title: 'Private file', summary: 'Opaque upload', evidence: 'https://example.invalid/file', uncertainty: 'Untrusted' } }
+  const download = { op: 'artifact_download', id: binary.id, revision: 1 }
+  const savedBytes = await api({ op: 'artifact_write', write: binary })
+  Assert.equal(savedBytes.bytes, 4)
+  const inspection = await api({ ...download, op: 'artifact_inspect' })
+  Assert.equal(inspection.info.body_digest, savedBytes.body_digest)
+  Assert.equal(inspection.filename, 'artifact-private-bytes-r1.bin')
+  Assert.equal(inspection.external_links, 'not_checked')
+  Assert.doesNotMatch(JSON.stringify(inspection), /AP\+AQQ|example\.invalid/)
+  await api(download, member, 409)
+  await api({ op: 'artifact_write', write: { ...binary, expected: 1, document: { ...binary.document, body: 'bad base64' } } }, owner, 409)
+  await api({ op: 'artifact_write', write: { ...binary, expected: 1, document: { ...binary.document, body: 'AQID' } } })
+  Assert.equal((await api(download)).base64, binary.document.body)
+  Assert.equal((await api({ ...download, revision: 2 })).base64, 'AQID')
+  const reference = { ...binary, id: 'reference', document: { ...binary.document, kind: 'link', body: 'https://example.invalid/review' } }
+  await api({ op: 'artifact_write', write: reference })
+  Assert.deepEqual((await api({ op: 'artifact_inspect', id: reference.id, revision: 1 })).link, { url: reference.document.body, fetched: false, verified: false })
+  console.log('PASS private binary inspection, exact downloads, unverified link, peer and malformed upload denial')
   const files = { op: 'session_files', role: 'executive', session: '01a29970-b4fd-7569-bbcb-215300000099', attachments: ['private-brief'] }
   const importBrief = async (content: string) => api({ op: 'change', revision: (await api({ op: 'snapshot' }, member)).desk.revision,
     command: { op: 'import', id: 'private-brief', title: 'Private brief', content } }, member)
@@ -304,6 +322,7 @@ try {
     await stop()
     proc = spawn()
     base = await listen()
+    Assert.equal((await api(download)).base64, binary.document.body)
     const fresh = await api({ op: 'session_new', role: 'executive' })
     await api({ op: 'session_create', session: fresh.session, role: 'executive', digest: fresh.digest })
     await api({ op: 'conversation_send', session: fresh.session, request: 'recall', prompt: 'Find the prior decision' })

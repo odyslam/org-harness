@@ -11,6 +11,7 @@ nanocode-agent-core.workspace = true
 nanocode-durability-core.workspace = true
 nanocode-digest.workspace = true
 nanocode-sys.workspace = true
+nanocode-url.workspace = true
 nanocode-tool-host.workspace = true
 serde.workspace = true
 serde_json.workspace = true

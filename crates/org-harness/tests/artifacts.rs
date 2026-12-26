@@ -326,3 +326,50 @@ fn lost_response_requires_readback_instead_of_repeating_the_write() -> Result {
         Ok(())
     })
 }
+
+#[test]
+fn binary_identity_is_over_bytes_and_download_is_explicit() -> Result {
+    runtime()?.block_on(async {
+        let sql = Arc::new(Sqlite::open(&path()?, Synchronous::Full)?);
+        let store = open(sql.clone(), "alice", "work").await?;
+        let binding = binding("alice", "session", "work")?;
+        let binary = |text: &str| {
+            let mut request = write("file", None, text);
+            request.document.kind = ArtifactKind::Binary;
+            request
+        };
+        for invalid in [
+            "",
+            "A===",
+            "AB==",
+            "AP+AQQ",
+            "data:text/plain;base64,QQ==",
+            "AA==\n",
+        ] {
+            assert!(store.write(&binding, binary(invalid), 1).await.is_err());
+        }
+        for body in [
+            "javascript:void(0)",
+            "file:///etc/hosts",
+            "https://user:private@example.test/",
+            "https://example.test/?token=private",
+            "https://example.test/\nextra",
+        ] {
+            let mut link = write("resource", None, body);
+            link.document.kind = ArtifactKind::Link;
+            assert!(store.write(&binding, link, 1).await.is_err());
+        }
+        let saved = store.write(&binding, binary("AP+AQQ=="), 1).await?;
+        assert_eq!(saved.bytes, 4);
+        let artifact = store.read(&saved.id, Some(1)).await?;
+        assert_eq!(artifact.document.bytes()?.as_ref(), &[0, 255, 128, 65]);
+        assert_eq!(artifact.download()?["base64"], "AP+AQQ==");
+        assert!(!artifact.inspection().to_string().contains("AP+AQQ"));
+        assert!(matches!(
+            store.write(&binding, binary(&"AAAA".repeat(3000)), 2).await,
+            Err(Error::BudgetExceeded { .. })
+        ));
+        sql.close().await?;
+        Ok(())
+    })
+}
