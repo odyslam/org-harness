@@ -44,7 +44,11 @@ fn guidance(names: &[&str], catalog: bool) -> String {
         ),
         (
             &["list_tasks", "read_task", "create_task"][..],
-            "Use create_task for concrete follow-ups. Capture the job, evidence, gaps, constraints and success criteria. Preserve unresolved choices and ask the user when needed. Reuse request_id for uncertain retries. Recording only preserves work for later explicit user start.",
+            "Use create_task to record requested work. Capture the job, evidence, gaps, constraints and success criteria. Preserve unresolved choices and ask the user when needed. Reuse request_id for uncertain retries. Recording only preserves work for later explicit user start.",
+        ),
+        (
+            &["propose_followup", "org_sources_read", "list_tasks"][..],
+            "When an imported source reveals an unresolved next step, check existing tasks and use propose_followup with current evidence. Name the deliverable, why it matters and how to verify it. Surface duplicates for reconciliation. Leave the proposal unstarted.",
         ),
         (
             &["read_task", "update_task", "dismiss_task"][..],

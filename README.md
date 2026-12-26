@@ -114,7 +114,10 @@ revision records its author. Answering a shared task does not start a worker.
 
 The task API records work, durable questions, [one-shot event waits](docs/TASKS.md#one-shot-event-waits),
 timed follow-ups and reviewable outcomes. Recording alone starts no model. Answers resume the same
-task and session through nanocode's durable inbox.
+task and session through nanocode's durable inbox. [Source-backed proposals](docs/TASKS.md#source-backed-proposals)
+check a current import and existing tasks before recording a private follow-up.
+[Morning planning](docs/LOCAL-DESK.md#quiet-unchanged-work) can snooze or dismiss
+an exact task or draft revision without changing approval or execution.
 
 `scripts/desk-tasks` keeps the desk open while an explicitly authorized, bounded
 worker executes queued tasks, resumes answers and runs due follow-ups through the

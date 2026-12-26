@@ -33,7 +33,7 @@ const text = (name: string, value: string) => `(name = ${JSON.stringify(name)}, 
 const codex = process.argv.includes('--codex')
 const vault = codex ? 'PlanVault' : 'MockPlans'
 const bindings = [
-  text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 4, requests: 12 })),
+  text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 5, requests: 16 })),
   text('PLAN_SECRET', 'synthetic-fixture-not-a-credential'), text('ACCESS_ISSUER', issuer), text('ACCESS_AUDIENCE', audience),
   text('OWNER_EMAIL', 'owner@example.test'), text('ORGANIZATION', 'org'), text('OWNER_PROJECT', 'executive'), text('READ_ACCOUNT', 'business'),
   text('CONTEXT_REVISION', 'host-check-v1'), text('OPERATING_POLICY', 'Memory never grants permission. Drafts require review.'),
@@ -458,6 +458,33 @@ try {
     await completed(0, fresh.session)
     await api({ op: 'conversation_send', session: files.session, request: 'denied', prompt: 'Check a different member ' + session }, member)
     await completed(0, files.session, member)
+    const followup = { ...files, session: '01a29970-b4fd-7569-bbcb-215300000100' }
+    await api({ ...followup, digest: (await api(followup, member)).digest }, member)
+    await api({ op: 'conversation_send', session: followup.session, request: 'proposal', prompt: 'Propose a schedule check from my brief' }, member)
+    await completed(0, followup.session, member)
+    const inbox = await api({ op: 'snapshot' }, member)
+    Assert.equal(inbox.tasks.length, 1)
+    Assert.equal(inbox.tasks[0].state.status, 'recorded')
+    Assert.match(inbox.tasks[0].details.rationale, /private-brief at revision 2/)
+    Assert.equal(inbox.task_attempts.length, 0)
+    Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' })), /Check timeline/)
+    {
+      const morning = (command: object, status = 200) => api({ op: 'morning', command }, member, status)
+      const today = { command: 'today', date: '2026-12-23' }
+      const plan = await morning(today)
+      const id = plan.suggestions[0].id
+      Assert.equal(id, 'recorded:' + inbox.tasks[0].binding.context.task + ':1')
+      const mute = { command: 'suppress', id, revision: plan.revision, decision: { status: 'dismissed', reason: 'Already tracked' } }
+      const muted = await morning(mute)
+      await morning(mute, 409)
+      Assert.deepEqual((await morning(today)).suggestions, [])
+      Assert.equal((await morning(today)).suppressed[id].reason, 'Already tracked')
+      Assert.doesNotMatch(JSON.stringify(await api({ op: 'morning', command: today })), /Already tracked|Check timeline/)
+      await morning({ command: 'restore', revision: muted.revision, id })
+      Assert.equal((await morning(today)).suggestions[0].id, id)
+      Assert.equal((await api({ op: 'snapshot' }, member)).tasks[0].state.status, 'recorded')
+    }
+    console.log('PASS hosted member-only unstarted follow-up, private planning dismissal, stale denial and restore')
     Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Inspect authorized context/)
     Assert.deepEqual(await review({ op: 'read' }), paused)
     const recent = (command: object) => api({op:'memory_review',session:fresh.session,command})
@@ -491,6 +518,34 @@ try {
     for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
       const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
       Assert.equal(storage.includes('Inspect authorized context'), false)
+    }
+    {
+      const id = 'cancel-in-flight'
+      await task({ id, command: 'delegate', role: 'executive', details: {
+        title: 'Review before withdrawal', rationale: 'Check cancellation', description: 'Inspect the task and return a reviewable draft.',
+      } })
+      const deadline = Date.now() + 30000
+      const endpoint = base + '/__fixture/in-flight'
+      while (!(await (await fetch(endpoint)).json() as { waiting: boolean }).waiting) {
+        if (Date.now() >= deadline) throw new Error('Task did not reach second provider dispatch')
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      const active = await task({ id, command: 'read' })
+      await task({ id, command: 'change', revision: active.revision, change: { command: 'cancel', reason: 'Withdrawn during dispatch' } })
+      await fetch(endpoint, { method: 'POST' })
+      for (;;) {
+        const snapshot = await api({ op: 'snapshot' })
+        if (!snapshot.task_worker.active) {
+          Assert.equal(snapshot.task_attempts.find((attempt: { task: string }) => attempt.task === id).state.status, 'failed')
+          Assert.equal(snapshot.task_worker.quota.requests, 14)
+          Assert.equal(snapshot.task_worker.quota.turns, 5)
+          break
+        }
+        if (Date.now() >= deadline) throw new Error('Withdrawal did not settle')
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      Assert.equal((await task({ id, command: 'read' })).state.status, 'cancelled')
+      console.log('PASS signed cancellation after physical dispatch and tool read rejects late task outcome')
     }
     await api({ op: 'github_catalog' }, member, 409)
     await api({ op: 'github_catalog', account: 'other' }, owner, 409)

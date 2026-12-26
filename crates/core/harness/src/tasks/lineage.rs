@@ -20,10 +20,31 @@ impl ScopedTasks {
         details: TaskDetails,
         origin: &SessionBinding,
     ) -> Result<Task, Error> {
+        self.record(binding, details, origin, Guard::Task(0)).await
+    }
+
+    pub async fn propose_from(
+        &self,
+        binding: SessionBinding,
+        details: TaskDetails,
+        origin: &SessionBinding,
+        desk_revision: u64,
+    ) -> Result<Task, Error> {
+        self.record(binding, details, origin, Guard::Desk(desk_revision))
+            .await
+    }
+
+    async fn record(
+        &self,
+        binding: SessionBinding,
+        details: TaskDetails,
+        origin: &SessionBinding,
+        guard: Guard,
+    ) -> Result<Task, Error> {
         origin.authorize(&self.scope)?;
         binding.authorize(&self.scope)?;
         self.save(
-            0,
+            guard,
             Task {
                 format: 1,
                 binding,

@@ -18,9 +18,23 @@ use serde_json::{Value, json};
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     /// Today's plan if committed, otherwise everything the morning card needs.
-    Today { date: String },
+    Today {
+        date: String,
+    },
+    Suppress {
+        revision: u64,
+        id: String,
+        decision: Suppression,
+    },
+    Restore {
+        revision: u64,
+        id: String,
+    },
     /// Checks a typed One Thing or goal without saving it.
-    Check { kind: Kind, text: String },
+    Check {
+        kind: Kind,
+        text: String,
+    },
     /// Saves the day's plan. Typed text is checked again here.
     Commit {
         date: String,
@@ -102,6 +116,19 @@ pub async fn apply(store: &PlanningStore, inputs: &Inputs<'_>, command: Command)
             let planning = store.load().await?;
             Ok(today(&planning, &date, inputs))
         }
+        Command::Suppress {
+            revision,
+            id,
+            decision,
+        } => {
+            if !decision.active(inputs.now_ms) {
+                return Err(crate::Error::InvalidInput(
+                    "Snooze must end in the future".into(),
+                ));
+            }
+            suppression(store, inputs, revision, id, Some(decision)).await
+        }
+        Command::Restore { revision, id } => suppression(store, inputs, revision, id, None).await,
         Command::Check { kind, text } => Ok(serde_json::to_value(check(kind, &text))?),
         Command::Commit {
             date,
@@ -191,27 +218,77 @@ pub async fn apply(store: &PlanningStore, inputs: &Inputs<'_>, command: Command)
     }
 }
 
+async fn suppression(
+    store: &PlanningStore,
+    inputs: &Inputs<'_>,
+    revision: u64,
+    id: String,
+    decision: Option<Suppression>,
+) -> Result<Value> {
+    let mut planning = store.load().await?;
+    let items = backlog(inputs);
+    if planning.revision != revision || !items.iter().any(|s| s.id == id) {
+        return Err(crate::Error::RevisionConflict);
+    }
+    if id.starts_with("note:") {
+        return Err(crate::Error::InvalidInput(
+            "Use the source attention decision for notes and reminders".into(),
+        ));
+    }
+    let project = store.scope().project();
+    let entries = planning.suppressed.entry(project.clone()).or_default();
+    entries.retain(|key, value| value.active(inputs.now_ms) && items.iter().any(|s| &s.id == key));
+    match decision {
+        Some(value) => {
+            entries.insert(id, value);
+        }
+        None => {
+            entries.remove(&id).ok_or(crate::Error::RevisionConflict)?;
+            if entries.is_empty() {
+                planning.suppressed.remove(project);
+            }
+        }
+    }
+    let saved = store.save(&planning).await?;
+    Ok(json!({"revision":saved.revision}))
+}
+
 fn today(planning: &Planning, date: &str, inputs: &Inputs<'_>) -> Value {
-    let (case, ranked) = suggestions(planning, inputs);
+    let (case, ranked, suppressed) = rank(planning, inputs);
     json!({
         "date": date,
         "revision": planning.revision,
         "plan": planning.days.get(date),
         "goals": planning.goals,
         "case": case,
-        "overnight": overnight(&case, inputs),
+        "overnight": overnight(&case, inputs, &ranked, suppressed.len()),
         "suggestions": ranked,
+        "suppressed": suppressed,
         "ranking": "rules",
     })
 }
 
 /// Ranks what could be today's focus, best first.
 pub fn suggestions(planning: &Planning, inputs: &Inputs<'_>) -> (Case, Vec<Suggestion>) {
+    let (case, ranked, _) = rank(planning, inputs);
+    (case, ranked)
+}
+
+fn backlog(inputs: &Inputs<'_>) -> Vec<Suggestion> {
     let mut scored: Vec<(u8, i64, Suggestion)> = Vec::new();
     for task in inputs.tasks {
         let id = task.binding().context().task().as_str();
         let title = &task.details().title;
         match task.state() {
+            TaskState::Recorded {} => scored.push((
+                1,
+                0,
+                Suggestion {
+                    id: format!("recorded:{id}:{}", task.revision()),
+                    text: format!("Review proposed work: {title}"),
+                    why: "Recorded for your decision. Work has not started.".into(),
+                },
+            )),
             TaskState::WaitingForInput { question, .. } => scored.push((
                 5,
                 0,
@@ -286,9 +363,33 @@ pub fn suggestions(planning: &Planning, inputs: &Inputs<'_>) -> (Case, Vec<Sugge
         }
     }
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.id.cmp(&b.2.id)));
-    let ranked: Vec<_> = scored.into_iter().map(|(_, _, s)| s).collect();
-    if !ranked.is_empty() {
-        return (Case::Normal, ranked);
+    scored.into_iter().map(|(_, _, s)| s).collect()
+}
+
+fn rank<'a>(
+    planning: &'a Planning,
+    inputs: &Inputs<'_>,
+) -> (
+    Case,
+    Vec<Suggestion>,
+    std::collections::BTreeMap<String, &'a Suppression>,
+) {
+    let items = backlog(inputs);
+    let mut suppressed = std::collections::BTreeMap::new();
+    if !items.is_empty() {
+        let decisions = planning.suppressed.get(inputs.desk.scope.project());
+        let mut ranked = Vec::new();
+        for item in items {
+            if let Some(decision) = decisions
+                .and_then(|entries| entries.get(&item.id))
+                .filter(|value| value.active(inputs.now_ms))
+            {
+                suppressed.insert(item.id, decision);
+            } else {
+                ranked.push(item);
+            }
+        }
+        return (Case::Normal, ranked, suppressed);
     }
     if !planning.goals.is_empty() {
         let mut out = Vec::new();
@@ -311,7 +412,7 @@ pub fn suggestions(planning: &Planning, inputs: &Inputs<'_>) -> (Case, Vec<Sugge
                 why: "A way to move your goal forward".into(),
             });
         }
-        return (Case::Goals, out);
+        return (Case::Goals, out, suppressed);
     }
     let starters = [
         (
@@ -340,46 +441,39 @@ pub fn suggestions(planning: &Planning, inputs: &Inputs<'_>) -> (Case, Vec<Sugge
                 why: (*why).into(),
             })
             .collect(),
+        suppressed,
     )
 }
 
-fn overnight(case: &Case, inputs: &Inputs<'_>) -> Value {
-    let count = |f: fn(&TaskState) -> bool| inputs.tasks.iter().filter(|t| f(t.state())).count();
-    let finished = count(|s| {
-        matches!(
-            s,
-            TaskState::Reviewable { .. } | TaskState::Completed { .. }
-        )
-    });
-    let waiting = count(|s| matches!(s, TaskState::WaitingForInput { .. }));
-    let review = count(|s| matches!(s, TaskState::Reviewable { .. }));
-    let working = count(|s| {
-        matches!(
-            s,
-            TaskState::Recorded {}
-                | TaskState::Running { .. }
-                | TaskState::WaitingForEvent { .. }
-                | TaskState::WaitingForFollowup { .. }
-        )
-    });
-    let drafts = inputs
-        .actions
+fn overnight(case: &Case, inputs: &Inputs<'_>, ranked: &[Suggestion], hidden: usize) -> Value {
+    let count = |prefix: &str| ranked.iter().filter(|s| s.id.starts_with(prefix)).count();
+    let review = count("review:");
+    let waiting = count("task:");
+    let recorded = count("recorded:");
+    let drafts = count("draft:");
+    let notes = count("note:");
+    let finished = review
+        + inputs
+            .tasks
+            .iter()
+            .filter(|task| matches!(task.state(), TaskState::Completed { .. }))
+            .count();
+    let working = inputs
+        .tasks
         .iter()
-        .filter(|a| matches!(a.state, ActionState::PendingReview))
+        .filter(|task| {
+            matches!(
+                task.state(),
+                TaskState::Running { .. }
+                    | TaskState::WaitingForEvent { .. }
+                    | TaskState::WaitingForFollowup { .. }
+            )
+        })
         .count();
-    let notes = if inputs.desk.attention_enabled {
-        inputs
-            .desk
-            .attention
-            .values()
-            .filter(|a| a.visible(inputs.now_ms))
-            .count()
-    } else {
-        0
-    };
+
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let needs = waiting + review + drafts;
+    let needs = waiting + review + drafts + recorded + notes;
     let head = match case {
         Case::Fresh => "Choose a goal for your next session.".to_owned(),
         Case::Goals if working == 0 => "Quiet. Nothing is open and nothing needs you.".to_owned(),
@@ -387,6 +481,9 @@ fn overnight(case: &Case, inputs: &Inputs<'_>) -> Value {
             "{} still open; nothing needs you.",
             plural(working, "chat is", "chats are")
         ),
+        Case::Normal if hidden > 0 && needs == 0 => {
+            "No new suggestions. Some work is snoozed or dismissed.".to_owned()
+        }
         Case::Normal => match (finished, needs) {
             (0, 0) => "Nothing finished and nothing needs you.".to_owned(),
             (0, n) => format!("{}.", plural(n, "thing needs you", "things need you")),
@@ -408,6 +505,12 @@ fn overnight(case: &Case, inputs: &Inputs<'_>) -> Value {
             "Choosing a goal records a plan; it does not start agents or approve effects."
                 .to_owned(),
         );
+    }
+    if recorded > 0 {
+        lines.push(format!(
+            "{} awaiting a decision to start.",
+            plural(recorded, "task is", "tasks are")
+        ));
     }
     if waiting > 0 {
         lines.push(format!(

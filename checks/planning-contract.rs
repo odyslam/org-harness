@@ -332,7 +332,157 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         state,
         "planning does not implicitly change after tasks"
     );
+    Box::pin(attention(
+        sql.clone(),
+        &store,
+        &current_inputs,
+        &moved,
+        bytes,
+    ))
+    .await?;
     Ok(
         json!({"calendar_and_unicode":true,"planning_cas":true,"reopen_and_budget":true,"no_silent_retention":true,"member_org_and_input_scope_isolation":true,"shared_person_across_projects":true,"atomic_delegation_rollback":true,"stable_intent_and_session":true,"changed_intent_rejected":true,"terminal_retry_no_replay":true,"single_start_event":true,"stale_suggestions_rejected":true,"no_external_approval_or_effect":true}),
     )
+}
+
+async fn attention(
+    sql: Arc<dyn Sql + Send + Sync>,
+    store: &PlanningStore,
+    inputs: &Inputs<'_>,
+    moved: &Scope,
+    bytes: NonZeroUsize,
+) -> Result {
+    let date = "2026-12-23";
+    let today = || Command::Today { date: date.into() };
+    let scope = store.scope();
+    let mut draft = actions::Action {
+        format: 1,
+        id: ActionId::new("proposal")?,
+        scope: scope.clone(),
+        origin: SessionId::new("first-session")?,
+        task: TaskId::new("stable-request")?,
+        revision: 1,
+        message: actions::MessageDraft {
+            account: inputs.desk.account.clone(),
+            destination: actions::Destination::NewMessage {
+                recipient: "reviewer".into(),
+            },
+            body: "Check the date".into(),
+        },
+        state: actions::ActionState::PendingReview,
+    };
+    let drafts = [draft.clone()];
+    let context = Inputs {
+        actions: &drafts,
+        ..*inputs
+    };
+    let list = apply(store, &context, today()).await?;
+    let revision = list["revision"].as_u64().unwrap();
+    let id = |i: usize| list["suggestions"][i]["id"].as_str().unwrap().to_string();
+    let dismiss = |rev| Command::Suppress {
+        revision: rev,
+        id: id(0),
+        decision: Suppression::Dismissed {
+            reason: "Handled elsewhere".into(),
+        },
+    };
+    let snooze = |until_ms| Command::Suppress {
+        revision: revision + 1,
+        id: id(1),
+        decision: Suppression::Snoozed {
+            reason: "Awaiting input".into(),
+            until_ms,
+        },
+    };
+    apply(store, &context, dismiss(revision)).await?;
+    assert!(apply(store, &context, dismiss(revision)).await.is_err());
+    assert!(apply(store, &context, snooze(1)).await.is_err());
+    apply(store, &context, snooze(10)).await?;
+    let reopened = PlanningStore::open(sql.clone(), scope, bytes).await?;
+    let quiet = apply(&reopened, &context, today()).await?;
+    assert_eq!(quiet["suggestions"], json!([]));
+    assert_eq!(quiet["overnight"]["needs_you"], 0);
+    assert_eq!(quiet["suppressed"][id(0)]["reason"], "Handled elsewhere");
+    assert_eq!(quiet["suppressed"][id(1)]["until_ms"], 10);
+    assert!(
+        apply(
+            &reopened,
+            &context,
+            Command::Commit {
+                revision: revision + 2,
+                date: date.into(),
+                focus: CommitFocus::Suggestion { id: id(1) },
+                priorities: vec![]
+            }
+        )
+        .await
+        .is_err()
+    );
+    let awake = apply(
+        store,
+        &Inputs {
+            now_ms: 10,
+            ..context
+        },
+        today(),
+    )
+    .await?;
+    assert_eq!(awake["suggestions"].as_array().unwrap().len(), 1);
+    draft.revision = 2;
+    draft.message.body = "Updated date".into();
+    let updated = [draft.clone()];
+    let changed = Inputs {
+        actions: &updated,
+        ..context
+    };
+    let next = apply(store, &changed, today()).await?;
+    assert_eq!(next["suggestions"][0]["id"], "draft:proposal:2");
+    assert!(
+        apply(
+            store,
+            &changed,
+            Command::Restore {
+                revision: revision + 2,
+                id: id(1)
+            }
+        )
+        .await
+        .is_err()
+    );
+    let mut other = inputs.desk.clone();
+    other.scope = moved.clone();
+    let other_store = PlanningStore::open(sql, moved, bytes).await?;
+    let mut unrelated = drafts[0].clone();
+    unrelated.scope = moved.clone();
+    let other = apply(
+        &other_store,
+        &Inputs {
+            actions: &[unrelated],
+            tasks: &[],
+            desk: &other,
+            now_ms: 2,
+        },
+        today(),
+    )
+    .await?;
+    assert_eq!(other["suggestions"][0]["id"], id(1));
+    assert_eq!(other["suppressed"], json!({}));
+    apply(
+        store,
+        &changed,
+        Command::Restore {
+            revision: revision + 2,
+            id: id(0),
+        },
+    )
+    .await?;
+    assert_eq!(
+        apply(store, &changed, today()).await?["suggestions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(draft.state, actions::ActionState::PendingReview);
+    Ok(())
 }

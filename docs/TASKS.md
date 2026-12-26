@@ -67,7 +67,7 @@ queued continuation and exits. No automatic worker runs after the desk process e
 ## Tracking work from an operator turn
 
 Foreground and attached-task operators expose `list_tasks`, `read_task`,
-`create_task`, `update_task` and `dismiss_task`. These tools operate on the current
+`create_task`, `propose_followup`, `update_task` and `dismiss_task`. These tools operate on the current
 member/project's canonical tasks across sessions. They do not expose another
 member's private work, even when both members share organizational memory.
 
@@ -108,6 +108,28 @@ The portable catalog lives in `org_harness::tasks::TaskCatalog`; its host-suppli
 `TaskBindingFactory` must return the requested task/session IDs in the caller's
 exact scope. The local host attaches current directory authorization, rechecked
 on each call. This is not an atomic revocation boundary for already-admitted work.
+
+### Source-backed proposals
+
+Use `org_sources_read` and `list_tasks` before `propose_followup`. Supply
+`source`, `revision`, a specific verbatim `excerpt` and `details` with the title,
+rationale and execution description. Name the deliverable and how to verify it.
+Only current imports from the same private account qualify. A stale document
+pin, captured conversation, missing passage, paused source attention or a desk
+change during creation blocks the proposal.
+
+The result includes a task summary and a status. `proposed` means the task is
+recorded and awaits human start. `existing` points to work for that passage
+in the same source across sessions, including withdrawn work. A matching title
+after trimming and ignoring ASCII case returns `possible_duplicate`. Review
+these matches before deciding whether a separate job is needed. A shared
+passage can support multiple obligations. Matching checks evidence presence,
+not the quality of the inference.
+
+The task records the source ID and revision in its rationale. The lookup key
+uses a digest of scope, account, source and trimmed passage. Details are durable,
+so omit unnecessary private text. No file attachment, execution event, shared
+memory publication or approval accompanies the task.
 
 ## Lifecycle
 
@@ -341,6 +363,9 @@ The local workerd check runs the Codex path with synthetic provider responses
 through delegation, a durable question, an authenticated answer, a timed
 follow-up, a reviewable outcome and owner acceptance. A separate authenticated
 notification resumes an armed task once and returns a reviewable result.
+Another signed request cancels a running task after its tool read, during the
+second provider dispatch. The late response leaves the task cancelled and
+the attempt failed. No further request is charged.
 
 The [portable schedule check](../checks/desk-contract.rs) advances time past
 three simultaneous deadlines and reopens the hosted desk twice. A task cancelled

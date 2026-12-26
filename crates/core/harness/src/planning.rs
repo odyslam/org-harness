@@ -33,11 +33,29 @@ pub struct DayPlan {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Suppression {
+    Snoozed { reason: String, until_ms: i64 },
+    Dismissed { reason: String },
+}
+
+impl Suppression {
+    pub fn active(&self, now_ms: i64) -> bool {
+        match self {
+            Self::Snoozed { until_ms, .. } => now_ms < *until_ms,
+            Self::Dismissed { .. } => true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Planning {
     pub format: u32,
     pub revision: u64,
     pub goals: Vec<Goal>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub suppressed: BTreeMap<crate::ProjectId, BTreeMap<String, Suppression>>,
     /// Keyed by the person's local date, `YYYY-MM-DD`.
     pub days: BTreeMap<String, DayPlan>,
 }
@@ -48,6 +66,7 @@ impl Default for Planning {
             format: 1,
             revision: 0,
             goals: vec![],
+            suppressed: BTreeMap::new(),
             days: BTreeMap::new(),
         }
     }
@@ -57,6 +76,19 @@ impl Planning {
     pub fn validate(&self) -> Result<(), Error> {
         if self.format != 1 {
             return Err(Error::InvalidRecord);
+        }
+        for entries in self.suppressed.values() {
+            for (id, decision) in entries {
+                text(id)?;
+                match decision {
+                    Suppression::Snoozed { until_ms, .. } if *until_ms <= 0 => {
+                        return Err(Error::InvalidRecord);
+                    }
+                    Suppression::Snoozed { reason, .. } | Suppression::Dismissed { reason } => {
+                        text(reason)?
+                    }
+                }
+            }
         }
         for goal in &self.goals {
             text(&goal.title)?;

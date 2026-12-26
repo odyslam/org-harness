@@ -70,6 +70,113 @@ async fn call(
             .ok_or("expected text")?,
     )?)
 }
+async fn followups(sql: Arc<dyn Sql + Send + Sync>, limits: BrainLimits) -> Result {
+    let scope = Scope::new(
+        OrganizationId::new("followups")?,
+        PrincipalId::new("owner")?,
+        ProjectId::new("private")?,
+    );
+    let bind = |id: &str| -> Result<SessionBinding> {
+        Ok(SessionBinding::new(
+            SessionId::new(id)?,
+            ContextSnapshot::new(
+                scope.clone(),
+                TaskId::new(id)?,
+                AccountId::new("imports")?,
+                Revision::new("v1")?,
+                vec![],
+                "Draft only".into(),
+            )?,
+        ))
+    };
+    let brain = Brain::open(sql.clone(), scope.clone(), bind("first")?, limits).await?;
+    let tools = brain.tools(Arc::new(Factory(bind("first")?)))?;
+    let mut desk = brain.desk().load().await?;
+    let import = |content: &str| desk::Command::Import {
+        id: "brief".into(),
+        title: "Review".into(),
+        content: content.into(),
+    };
+    desk.apply(import("Confirm the new date. Check budget."), 1)?;
+    let mut desk = brain.desk().save(&desk).await?;
+    let proposal = json!({"source":"brief","revision":1,"excerpt":"Confirm the new date.","details":{"title":"Verify timeline","rationale":"Deadline needs review","description":"Compare current evidence and draft a schedule. Identify missing dates."}});
+    let name = "propose_followup";
+    for (key, bad) in [
+        ("revision", json!(2)),
+        ("excerpt", json!("invented")),
+        ("source", json!("missing")),
+        ("start", json!(true)),
+    ] {
+        let mut invalid = proposal.clone();
+        invalid[key] = bad;
+        assert!(call(&tools, name, invalid, "first", "first").await.is_err());
+    }
+    assert!(
+        call(&tools, name, proposal.clone(), "foreign", "foreign")
+            .await
+            .is_err()
+    );
+    assert!(brain.tasks().list().await?.is_empty());
+    let result = call(&tools, name, proposal.clone(), "first", "first").await?;
+    assert_eq!(result["status"], "proposed");
+    assert_eq!(result["task"]["state"]["status"], "recorded");
+    assert!(!result.to_string().contains("Confirm the new date."));
+    let task = brain.tasks().list().await?.pop().unwrap();
+    assert!(
+        brain
+            .tasks()
+            .pending_events(task.binding())
+            .await?
+            .is_empty()
+    );
+    let second = Brain::open(sql, scope.clone(), bind("second")?, limits).await?;
+    let other = second.tools(Arc::new(Factory(bind("second")?)))?;
+    let retry = call(&other, name, proposal.clone(), "second", "second").await?;
+    assert_eq!(retry["status"], "existing");
+    assert_eq!(retry["task"], result["task"]);
+    let mut alternate = proposal.clone();
+    alternate["excerpt"] = json!("Check budget.");
+    assert_eq!(
+        call(&other, name, alternate, "second", "second").await?["status"],
+        "possible_duplicate"
+    );
+    let old = desk.revision;
+    desk.apply(import("Confirm the revised date."), 2)?;
+    desk = brain.desk().save(&desk).await?;
+    assert!(
+        call(&other, name, proposal.clone(), "second", "second")
+            .await
+            .is_err()
+    );
+    assert!(
+        brain
+            .tasks()
+            .propose_from(bind("race")?, task.details().clone(), brain.binding(), old)
+            .await
+            .is_err()
+    );
+    desk.apply(
+        desk::Command::Settings {
+            learning_enabled: true,
+            attention_enabled: false,
+        },
+        3,
+    )?;
+    brain.desk().save(&desk).await?;
+    let mut paused = proposal;
+    paused["revision"] = json!(2);
+    paused["excerpt"] = json!("Confirm the revised date.");
+    paused["details"]["title"] = json!("Check again");
+    assert!(
+        call(&other, name, paused, "second", "second")
+            .await
+            .is_err()
+    );
+    assert_eq!(brain.tasks().list().await?.len(), 1);
+    assert_eq!(brain.tasks().origins().await?.len(), 1);
+    Ok(())
+}
+
 pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let bytes = NonZeroUsize::new(1_000_000).unwrap();
     let limits = BrainLimits {
@@ -84,6 +191,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         PrincipalId::new("owner")?,
         ProjectId::new("work")?,
     );
+    Box::pin(followups(sql.clone(), limits)).await?;
     let account = AccountId::new("bound-account")?;
     let base = ContextSnapshot::new(
         scope.clone(),

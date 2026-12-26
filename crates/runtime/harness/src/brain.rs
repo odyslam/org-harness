@@ -203,6 +203,7 @@ impl Brain {
                 limits.result_bytes,
             )?
             .with_membership(self.directory.clone())
+            .with_sources(self.desk.clone())
             .into_tools(),
         );
         tools.extend(

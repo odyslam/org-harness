@@ -628,6 +628,27 @@ does not approve the suggested actions or start tasks. Records are scoped to the
 organization and person across projects, bounded by host storage policy; older
 plans are not silently removed. No automatic retention job is installed.
 
+### Quiet unchanged work
+
+Use `{"op":"morning","command":{"command":"today","date":"2026-12-23"}}`.
+Recorded work, pending questions, reviewable results and drafts carry the
+canonical ID and revision in each suggestion ID. Pass the returned ID and
+planning revision to `morning` with one of these commands.
+
+```json
+{"command":"suppress","revision":5,"id":"draft:brief:2","decision":{"status":"snoozed","until_ms":1800000000000,"reason":"Waiting for an update"}}
+{"command":"suppress","revision":6,"id":"task:launch:3","decision":{"status":"dismissed","reason":"Tracked elsewhere"}}
+{"command":"restore","revision":7,"id":"task:launch:3"}
+```
+
+Use a future absolute millisecond time for a snooze. Read `suppressed` for
+current decisions and reasons. Decisions apply only to that person's current
+project and exact revision. A changed question or revised draft is eligible
+again. Suppressed suggestions cannot be committed as priorities. Canonical
+tasks, approval state, deadlines and existing plans stay intact. Notes and
+reminders use their own `attention` decision so an unrelated import edit
+does not undo a dismissal.
+
 Quick delegation explicitly queues an Executive task. Rust atomically records its
 original intent, pinned session and one start event. Identical retries read the
 canonical task, even after completion or cancellation; changed payloads under the

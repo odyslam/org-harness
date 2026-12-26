@@ -68,6 +68,7 @@ export class MockPlans extends DurableObject<FixtureEnv> {
   async operations() { return await this.ctx.storage.get<number>('operations') ?? 0 }
 }
 
+let release: (() => void) | undefined
 let jwks = ''
 let keyReads = 0
 let blockedFetches = 0
@@ -131,6 +132,13 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (body.includes('Continue the host-bound task')) {
       if (history) throw new Error('Task received history access')
       if (body.includes('Inspect authorized context')) throw new Error('Private foreground transcript in task')
+      if (body.includes('cancel-in-flight')) {
+        if (!payload.input.some((part: { type: string }) => part.type === 'function_call_output'))
+          return Provider.response({ name: 'current_task_read', input: {} }, 'codex')
+        await new Promise<void>(resolve => { release = resolve })
+        release = undefined
+        return Provider.response({ name: 'current_task_outcome', input: { revision: 2, summary: 'Late response' } }, 'codex')
+      }
       if (body.includes('external_event') && body.includes('release-1')) {
         const next = [
           { name: 'current_task_read', input: {} },
@@ -175,6 +183,17 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       if (page.session !== session || page.available !== page.through || !page.entries.some((entry: { content: { role: string; text?: string } }) => entry.content.role === 'human' && entry.content.text?.includes('Inspect authorized context'))) throw new Error('Missing role-aware read')
       return Provider.response(null, 'codex')
     }
+    if (body.includes('Propose a schedule check')) {
+      if (!outputs.length) return Provider.response({ name: 'org_sources_read', input: { id: 'private-brief', revision: 2 } }, 'codex')
+      if (!outputs[0].output.includes('MEMBER_FILE_REVISED')) throw new Error('Missing private source')
+      if (outputs.length === 1) return Provider.response({ name: 'list_tasks', input: {} }, 'codex')
+      if (outputs.length === 2) return Provider.response({ name: 'propose_followup', input: {
+        source: 'private-brief', revision: 2, excerpt: 'MEMBER_FILE_REVISED',
+        details: { title: 'Check timeline', rationale: 'Brief changed', description: 'Verify the new dates and prepare a private draft.' },
+      } }, 'codex')
+      if (JSON.parse(outputs[2].output).status !== 'proposed') throw new Error('Missing follow-up receipt')
+      return Provider.response(null, 'codex')
+    }
     if (body.includes('Check a different member')) {
       const session = body.match(/Check a different member ([0-9a-f-]+)/)?.[1]
       if (!outputs.length) return Provider.response({ name: 'history_query', input: { session, page: { after: 0, gates: 1 } } }, 'codex')
@@ -197,6 +216,10 @@ export default {
     jwks = env.FIXTURE_JWKS
     const url = new URL(request.url)
     const plans = env.PLANS.get(env.PLANS.idFromName(env.ORGANIZATION)) as unknown as MockPlans
+    if (url.pathname === '/__fixture/in-flight') {
+      if (request.method === 'POST') release?.()
+      return Response.json({ waiting: !!release })
+    }
     if (url.pathname === '/__fixture/issue-drift') {
       const id = await request.text()
       const stub = env.SESSIONS.get(env.SESSIONS.idFromName(`${env.ORGANIZATION}/${id}`)) as unknown as SessionObject
