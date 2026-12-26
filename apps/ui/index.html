@@ -6,9 +6,11 @@
 <title>Chat · Organizational harness</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="workflows.css">
+<link rel="stylesheet" href="memories.css">
 <link rel="stylesheet" href="activity.css">
 <script src="app.js" defer></script>
 <script src="workflows.js" defer></script>
+<script src="memories.js" defer></script>
 <script src="activity.js" defer></script>
 </head>
 <body>
@@ -17,6 +19,7 @@
     <button type="button" id="view-inbox" aria-label="Inbox" title="Inbox"><span data-icon="inbox"></span><span id="unread" hidden></span></button>
     <button type="button" id="view-all" aria-label="All chats" title="All chats"><span data-icon="chats"></span></button>
     <button type="button" class="rail-tab" id="view-workflows" aria-label="Workflows" title="Workflows" aria-pressed="false"><span data-icon="flow"></span></button>
+    <button type="button" class="rail-tab" id="view-memories" aria-label="Memories" title="Memories" aria-pressed="false"><span data-icon="memory"></span></button>
   </nav>
   <span class="avatar" id="me"></span>
 </div>
@@ -55,6 +58,13 @@
   <header class="wf-top">
     <div><h1 id="workflows-title">Workflows</h1><p class="hint">Every trigger this desk runs for you, what starts it and what it does. <span class="wf-count"></span></p></div>
     <button type="button" class="secondary wf-refresh">Refresh</button>
+  </header>
+  <div class="wf-body" aria-live="polite"></div>
+</main>
+<main class="workflows memories" id="memories" aria-labelledby="memories-title" hidden>
+  <header class="wf-top">
+    <div><h1 id="memories-title">Memories</h1><p class="hint">What the agent remembers for you. Nothing is saved until you save it, and new memories are private unless you share them. <span class="wf-count"></span></p></div>
+    <div class="mem-top-actions"><button type="button" class="secondary wf-refresh">Refresh</button><button type="button" class="primary mem-write">New memory</button></div>
   </header>
   <div class="wf-body" aria-live="polite"></div>
 </main>

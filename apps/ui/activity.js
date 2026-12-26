@@ -112,13 +112,13 @@
   for (const selector of ['#chats', '#new-chat']) $(selector).addEventListener('click', e => { if (open && e.target.closest('.row-link, #new-chat')) hide(); }, true);
 
   function show(options = {}) {
-    // Only one page replaces the chat at a time: leave Workflows the way Inbox does.
-    if (document.body.dataset.page === 'workflows') $('#view-inbox').click();
+    // Only one page replaces the chat at a time: leave Workflows or Memories the way Inbox does.
+    if (document.body.dataset.page) $('#view-inbox').click();
     filter = options.filter || 'all'; focus = options.focus || null; selected = null; open = true;
     $('main.chat').hidden = true; view.hidden = false; render(); load();
   }
-  // Workflows hides the chat itself, so closing here must not show it again.
-  $('#view-workflows')?.addEventListener('click', () => { if (open) { open = false; view.hidden = true; render(); } });
+  // Workflows and Memories hide the chat themselves, so closing here must not show it again.
+  for (const id of ['#view-workflows', '#view-memories']) $(id)?.addEventListener('click', () => { if (open) { open = false; view.hidden = true; render(); } });
   function hide() { open = false; view.hidden = true; $('main.chat').hidden = false; render(); }
   function goChat(session) { hide(); app.open(session); }
 

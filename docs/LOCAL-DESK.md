@@ -420,6 +420,44 @@ uses `source-learning` as a stop switch. Pausing invalidates outstanding
 samples and proposals. Enabling the switch grants no consent to sample.
 The local desk has no connected-source alarm or sampling transport.
 
+## Memories
+
+The Memories page (`apps/ui/memories.js`) shows the signed-in member's suggested
+memories, what is saved in each audience they can read, and a form to write one.
+It uses only existing operations, so the desk applies its usual access, review and
+revision checks. The hosted Worker's `POST /api` runs the same operations, so the
+page works unchanged behind Cloudflare Access.
+
+| Action | Operation |
+| --- | --- |
+| Suggestions from imported documents | `snapshot`: current `desk.candidates` that are proposed, saving or blocked |
+| Save one privately, shared or as an update | `change` with `accept_learning`, `accept_shared_learning` or `accept_correction` at `desk.revision` |
+| Dismiss one | `change` with `dismiss_learning` |
+| Suggestions from hosted chats | `memory_review` `read` for each private session from `sessions` |
+| Save one | `memory_review` `edit` with the reviewed copy, then a separate `approve` |
+| Dismiss one, or check and retry an unconfirmed save | `memory_review` `dismiss`, `reconcile` or `retry_publication` |
+| Suggestion from connected work | `connection_learning` `read`: the review's `observation` |
+| Save it | `connection_learning` `edit_memory`, then `approve_memory` |
+| List saved memories | `memory_search` with an empty query for each readable audience |
+| Show, edit or forget one | `memory_read`, `memory_write` with `expected`, `memory_forget` |
+| Write a memory | `memory_write` with a new ID; shared notes include `review` |
+
+Every save defaults to **Only me** (`personal`). Project and Organization appear
+only when `member.membership` grants write access to them; a hosted member added
+from `MEMBERS` can share to their project and only read organization memory.
+Edit and Forget appear only on audiences the member can write. Preferences stay
+personal. Shared saves and edits ask for the member's own evidence and what could
+be wrong. A private save from a chat starts from the chat excerpt and the agent's
+uncertainty, which the member can change under **Edit before saving**; a shared
+copy never starts from the excerpt. A connected-work observation stays private, and
+the desk records the sampled items as its evidence. Its guide suggestion is a
+procedure, not a memory, so this page neither shows it nor discards the sample.
+
+The page cannot ask the agent for new suggestions. On the local desk, chat review
+and connection learning are host features it lacks, so only document suggestions
+appear. Forgetting removes the memory itself, not the documents, chats or samples
+it came from.
+
 ## Activity
 
 The Activity view (`activity.js`) shows the work agents started. It reads the
