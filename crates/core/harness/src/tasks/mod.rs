@@ -29,8 +29,20 @@ impl TaskDetails {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionWait {
+    pub action: crate::ActionId,
+    pub action_revision: u64,
+    pub payload_digest: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResumeCause {
+    ActionVerified {
+        wait: ActionWait,
+        verified_revision: u64,
+    },
     ExternalEvent {
         source: RequestId,
         event: RequestId,
@@ -56,6 +68,9 @@ pub enum ResumeCause {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskState {
+    WaitingForAction {
+        wait: ActionWait,
+    },
     WaitingForEvent {
         source: RequestId,
         event: RequestId,
@@ -196,11 +211,15 @@ impl Task {
                 next.state.attribute(member);
             }
         }
-        next.revision = expected
+        next.advance()
+    }
+    fn advance(mut self) -> Result<Self, Error> {
+        self.revision = self
+            .revision
             .checked_add(1)
             .ok_or_else(|| Error::InvalidInput("task revision overflow".into()))?;
-        next.validate()?;
-        Ok(next)
+        self.validate()?;
+        Ok(self)
     }
     pub fn summary(&self) -> TaskSummary {
         TaskSummary {
@@ -314,7 +333,10 @@ fn transition(state: &TaskState, change: TaskChange, now_ms: i64) -> Result<Task
     time(now_ms)?;
     let next = match (state, change) {
         (
-            TaskState::Running { .. } | TaskState::Reviewable { .. } | TaskState::Completed { .. },
+            TaskState::Running { .. }
+            | TaskState::WaitingForAction { .. }
+            | TaskState::Reviewable { .. }
+            | TaskState::Completed { .. },
             TaskChange::Followup { message },
         ) => TaskState::Running {
             cause: ResumeCause::UserFollowup { message },

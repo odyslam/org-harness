@@ -9,9 +9,10 @@ to share and which actions may proceed.
 Leadership changes a date. Operations adds a rollback requirement during
 review. Engineering needs both facts. Legal withholds sign-off. Accounts
 prepares a conditional customer update. The exercise checks what reached
-each person, which revisions survived three restarts and why both drafts
-remain pending. It uses a local Worker, synthetic identities and scripted
-model responses.
+each person, which revisions survived restart and why both drafts remain
+pending. Separate cases cover a correction discovered from an issue and
+a task waiting for readback. All use a local Worker, synthetic identities
+and scripted model responses.
 
 - [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
   explains the Rust, nanocode and host boundaries.
@@ -120,8 +121,10 @@ revision records its author. Answering a shared task does not start a worker.
 
 Recording work starts no model. An owner can [arm a recorded task](docs/TASKS.md#one-shot-event-waits)
 to start on an exact signal. After start, durable answers and timed follow-ups
-resume the same task and session through nanocode’s inbox. An action result
-cannot yet [resume that task automatically](docs/IDEAS.md#remaining-work).
+resume the same task and session through nanocode’s inbox. For tasks that
+depend on execution, a trusted writer can supply [verified readback](docs/TASKS.md#verified-action-waits)
+for the exact draft. The waiting task resumes once. The example ships without
+a message sender. Copy endorsement never triggers this wake.
 
 [Source-backed proposals](docs/TASKS.md#source-backed-proposals)
 check a current import and existing tasks before recording a private follow-up.
@@ -253,8 +256,8 @@ revision, explicit withdrawal, evidence-backed handoff and source-grounded
 learning proposals. A proposal still requires human review before memory changes.
 The operator can use a [sandboxed hand](docs/WORKBENCH.md) and explicitly
 installed adapters. It has no general message sender, browser or host shell.
-Learning from newly connected accounts and semantic matching across different
-note IDs remain open. The [local importer](#import-retained-operator-history-without-model-calls)
+For supported issue accounts the Worker offers [private correction review](docs/CLOUDFLARE.md#source-corrections).
+Semantic matching across different note IDs remains open. The [local importer](#import-retained-operator-history-without-model-calls)
 can copy verified foreground text for private review. A bounded live Codex
 check covered draft persistence, restart and a memory-driven revision.
 See the [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage)

@@ -197,6 +197,35 @@ impl Team {
         Ok(binding)
     }
 
+    pub async fn action_readback(
+        &self,
+        principal: &PrincipalId,
+        id: &ActionId,
+        expected: u64,
+        readback: actions::Readback,
+    ) -> Result<Value> {
+        use actions::{ActionState, ActionStore};
+        let org = self.directory.load().await?;
+        let access = org.access(principal)?;
+        let actions = ActionStore::open(self.sql.clone())
+            .await?
+            .scoped(access.scope().clone());
+        let current = actions.read(id).await?;
+        let (revision, duplicate) = match current.state {
+            ActionState::Verified { readback: old, .. }
+                if old == readback && expected.checked_add(1) == Some(current.revision) =>
+            {
+                (current.revision, true)
+            }
+            ActionState::Accepted { dispatch, .. } if dispatch.review.actor == *principal => {
+                let action = actions.verify(id, expected, readback).await?;
+                (action.revision, false)
+            }
+            _ => return Err(Error::RevisionConflict.into()),
+        };
+        Ok(json!({"action":id,"verified_revision":revision,"duplicate":duplicate}))
+    }
+
     pub async fn task_admit(&self, principal: &PrincipalId) -> Result<Value> {
         let org = self.directory.load().await?;
         let scope = org.access(principal)?.scope().clone();

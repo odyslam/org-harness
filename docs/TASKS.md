@@ -136,9 +136,9 @@ memory publication or approval accompanies the task.
 A task starts as `recorded`. An explicit start changes it to `running` and creates
 an outbox event in the same SQL transaction. Recording alone creates no event.
 
-The model persists one current stop condition: `waiting_for_input`,
-`waiting_for_followup`, or `reviewable`. This host deliberately supports one stop
-condition per task, not a single-user design’s multiple simultaneous pending requests and slots.
+A task can have one current stop condition. The model can persist
+`waiting_for_input`, `waiting_for_followup`, [`waiting_for_action`](#verified-action-waits)
+or `reviewable`.
 
 Questions return immediately. Updating a question requires its current request ID
 and exact task revision. Answers preserve the exact question and supplied answer,
@@ -166,13 +166,9 @@ external effect. The task tools and native hook reject terminal tasks.
 Use this to **start** a recorded private task when its owner supplies an
 exact signal. The [Rust transition](../crates/core/harness/src/tasks/mod.rs)
 rejects `wait_for_event` after the task has started. For an active task,
-use a durable question for a person or a timed follow-up to check a source.
-A timer firing does not establish that a reply arrived.
-
-The [action relay](../crates/runtime/harness/src/continuation.rs) can enqueue
-a historical action revision into its original session. The operator demo
-exercises that path. Neither the desk nor the Worker automatically resumes a
-waiting task from that outbox. See the [integration boundary](IDEAS.md#remaining-work).
+use a durable question for a person, a timed follow-up to check a source or
+an [explicit action wait](#verified-action-waits). A timer firing does not
+establish that a reply arrived.
 
 Arm the wait through the authenticated Team API. Use the current revision returned by `create`.
 The task stays idle until the exact signal arrives or the owner cancels it.
@@ -210,6 +206,39 @@ effect authority. The worker must verify current source evidence.
 
 Upgrade all readers before arming a wait. Older readers cannot decode
 `waiting_for_event` or `external_event`.
+
+## Verified action waits
+
+When a task needs a draft, leave the draft pending and record a reviewable
+outcome. When a task explicitly depends on provider execution and its host
+has a connected writer, use `wait_for_current_task_action` with the running
+task’s `revision`, pending `action` ID and `action_revision`. The tool binds
+the current member, session, task, account and canonical payload digest.
+Only the existing writer can review, dispatch or reconcile. No sender ships
+with the desk. Ask for help if the required capability is missing.
+
+1. A trusted adapter calls `Team::action_readback` with the current principal,
+   action ID, **accepted** revision and observed provider ID, message and time.
+   The [Worker callback](CLOUDFLARE.md#verified-writer-results) is private.
+   The [writer](../crates/core/harness/src/actions/writer.rs) validates the
+   receipt and readback. An identical retry returns `duplicate: true`.
+2. On a desk tick or Worker alarm, [Rust](../crates/core/harness/src/tasks/action.rs)
+   checks the canonical verified action and its human review against the wait.
+   A reserved turn must settle first. A failed attempt stays visible for
+   explicit recovery. Pending copy, endorsement, edits, dismissal, dispatch,
+   uncertainty and provider acceptance alone cannot resume the task.
+3. A match commits `action_verified` and a new task revision together. The
+   original inbox uses the same request on redelivery. Check the attempt
+   and reviewable work separately. Readback grants no approval and proves
+   neither a reply nor the business outcome.
+
+Inspect the task and action together. If a draft was superseded, dismissed
+or the original turn failed, use an explicit `followup` on the waiting
+revision to reconsider the task, or `cancel` to stop it. Neither operation
+recalls a dispatched effect. Reconcile uncertainty before any new write.
+The historical [action relay](../crates/runtime/harness/src/continuation.rs)
+is independent. Forwarding every intermediate revision would wake unrelated work.
+Upgrade all readers before using `waiting_for_action` or `action_verified`.
 
 ## Durability
 

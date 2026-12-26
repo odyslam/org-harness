@@ -17,7 +17,7 @@ task and approval decisions. The host supplies identity and transport.
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
 | [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
 | [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Two sweeps, one proposed task, separate human start and current evidence readback. |
-| Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
+| Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), [resume on readback](#verified-writer-results), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. No hosted agent turns in spaces. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
 
@@ -144,9 +144,11 @@ the scripted transport. No inspection route ships in the example Worker.
 | Legal | Contributor to the release space | Can update the checklist. Cannot read engineering's private artifact or the customer draft. |
 | Accounts | Viewer of that space | Reads the checklist, cannot change it. Uses a reviewed excerpt and current organization memory in a private conversation. The customer message stays pending. |
 
-The three forced process stops separate initial work from revision, a saved
-edit from approval, and the legal update from the customer draft. Each
-restart uses the same local disk. Checks include a changed issue, denied
+Five process stops test recovery on the same local disk. Three separate
+initial work from revision, a saved edit from approval and the legal update
+from the customer draft. Two more cover a [source correction](#source-corrections)
+awaiting approval and a **separate** test task awaiting [writer readback](#verified-writer-results).
+Neither release draft executes. Checks include a changed issue, denied
 refresh, repeated approval, stale edits and membership withdrawal. See the
 [full sequence and limits](IDEAS.md#first-acceptance-case).
 
@@ -1013,6 +1015,22 @@ history. An agent can copy evidence into a work product. Existing memory
 publication and action approval rules still apply. This integration has
 no issue mutation, comment or automatic retry. A separate, explicitly
 scheduled check can read listing metadata.
+
+## Verified writer results
+
+Only a trusted writer integration should call [`Host.actionReadback`](../apps/cloudflare/host/Host.ts)
+for the automatic owner. Authenticate the provider and check the live account
+in the adapter. Supply the accepted action ID and revision, provider ID, exact
+observed message and observation time. Rust checks current member access and
+verifies the accepted receipt against the observation. The directory schedules
+a pass around the durable write and after settlement. A receipt confirms
+persistence, never turn completion. Inspect the [task and its outcome](TASKS.md#verified-action-waits).
+
+There is no public readback operation, provider webhook or bundled sender.
+The [workerd check](../apps/cloudflare/checks/decision.ts) starts a real task
+against a scripted provider, seeds a synthetic accepted record in the test
+object, restarts and races matching callbacks. The [portable check](../checks/action-wait-contract.rs)
+uses the actual writer review, claim and reconciliation methods.
 
 ## Source corrections
 

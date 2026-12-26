@@ -11,6 +11,7 @@ type Host = {
   accounts: string
   dir: string
   restart(): Promise<void>
+  readback(data: object | null): Promise<any>
   inspect(forbidden: string[]): Promise<unknown>
 }
 
@@ -24,7 +25,7 @@ async function until(read: () => Promise<any>, done: (state: any) => boolean) {
   }
 }
 
-export async function verifyDecision({ api, owner, member, editor, legal, accounts, dir, restart, inspect }: Host) {
+export async function verifyDecision({ api, owner, member, editor, legal, accounts, dir, restart, inspect, readback }: Host) {
   const create = async (identity = owner) => {
     const role = 'executive'
     const { session, digest } = await api({ op: 'session_new', role }, identity)
@@ -263,4 +264,40 @@ export async function verifyDecision({ api, owner, member, editor, legal, accoun
   Assert.deepEqual(await api(readChecklist, accounts), gate)
   Assert.deepEqual(await api(pendingCustomer, accounts), external)
   console.log('PASS decision: denied refresh preserved work, revoked peer lost access, checklist retained for other members')
+
+  await verifyAction({ api, owner, restart, readback })
+}
+
+async function verifyAction({ api, owner, restart, readback }: Pick<Host, 'api' | 'owner' | 'restart' | 'readback'>) {
+  const id = 'verify-copy'
+  const task = (command: object) => api({ op: 'tasks', command: { id, ...command } })
+  const settled = (status: string) => until(async () => {
+    const page = await api({ op: 'snapshot' })
+    if (!page.task_worker.active) return task({ command: 'read' })
+  }, value => value?.state.status === status)
+  const recorded = await task({ command: 'create', role: 'executive', details: {
+    title: 'Verify the release copy', rationale: 'Need provider evidence', description: 'Prepare a draft. Wait for verified execution by the connected test writer. Check the result.' } })
+  await task({ command: 'change', revision: recorded.revision, change: { command: 'start' } })
+  const waiting = await settled('waiting_for_action')
+  const copy = { id: 'wait-copy', revision: 1 }
+  const { preview: pending } = await api({ op: 'copy_preview', ...copy })
+  Assert.equal(waiting.state.wait.payload_digest, pending.payload_digest)
+  await api({ op: 'endorse', ...copy })
+  const result = { action: copy.id, revision: 4, readback: { provider_id: 'accepted', message: pending.message, observed_at_ms: 5 } }
+  await api({ op: 'action_readback', ...result }, owner, 409)
+  Assert.ok((await readback(result)).error)
+  Assert.deepEqual(await readback(null), { seeded: true })
+  await restart()
+  Assert.ok((await readback({ ...result, readback: { ...result.readback, provider_id: 'other' } })).error)
+  Assert.deepEqual(await task({ command: 'read' }), waiting)
+  const receipts = await Promise.all([readback(result), readback(result)])
+  Assert.deepEqual(receipts.map(r => r.ok.duplicate).sort(), [false, true])
+  const done = await settled('reviewable')
+  Assert.equal(done.binding.session, waiting.binding.session)
+  Assert.equal(done.revision, 5)
+  Assert.equal(done.state.summary, 'Release copy verified. No reply confirmed.')
+  Assert.equal((await readback(result)).ok.duplicate, true)
+  Assert.deepEqual(await task({ command: 'read' }), done)
+  Assert.equal((await api({ op: 'snapshot' })).task_worker.quota.turns, 2)
+  console.log('PASS readback: exact result, duplicate race, two settled turns on one task, outcome awaits human acceptance')
 }

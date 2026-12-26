@@ -1,4 +1,6 @@
 use super::*;
+#[path = "action.rs"]
+mod action;
 #[path = "delegation.rs"]
 mod delegation;
 #[path = "lineage.rs"]
@@ -196,6 +198,15 @@ impl ScopedTasks {
                 | TaskChange::Due {}
         );
         let task = task.preview_by(expected, change, by, now_ms)?;
+        self.commit_transition(expected, task, resumes).await
+    }
+    async fn commit_transition(
+        &self,
+        expected: u64,
+        task: Task,
+        resumes: bool,
+    ) -> Result<Task, Error> {
+        let binding = task.binding();
         let event = match &task.state {
             TaskState::Running { cause } if resumes => Some(TaskEvent {
                 task: binding.context().task().clone(),

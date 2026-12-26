@@ -465,6 +465,7 @@ fn overnight(case: &Case, inputs: &Inputs<'_>, ranked: &[Suggestion], hidden: us
             matches!(
                 task.state(),
                 TaskState::Running { .. }
+                    | TaskState::WaitingForAction { .. }
                     | TaskState::WaitingForEvent { .. }
                     | TaskState::WaitingForFollowup { .. }
             )

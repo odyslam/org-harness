@@ -40,6 +40,23 @@ export function step(body: string, input: Item[], history: boolean) {
     if (n === 4) return answer('Proposed for review.')
     throw new Error('Unexpected reviewer continuation')
   }
+  if (body.includes('Continue the host-bound task') && body.includes('Verify the release copy')) {
+    const results = input.slice(input.findLastIndex(item => item.role === 'user') + 1).filter(item => item.type === 'function_call_output')
+    if (!results.length) return call('current_task_read', {})
+    const revision = JSON.parse(results[0]!.output!).revision
+    const id = 'wait-copy'
+    if (revision === 2) {
+      if (results.length === 1) return call('actions_prepare', { id, destination: { kind: 'new_message', recipient: 'test@example.test' }, body: 'Release approved for staging.' })
+      if (results.length === 2 && last.includes('pending_review')) return call('wait_for_current_task_action', { revision, action: id, action_revision: 1 })
+      if (results.length === 3 && last.includes('waiting_for_action')) return answer('Waiting for readback.')
+    }
+    if (revision === 4 && body.includes('action_verified')) {
+      if (results.length === 1) return call('actions_read', { id })
+      if (results.length === 2 && JSON.parse(last).state.status === 'verified') return call('current_task_outcome', { revision, summary: 'Release copy verified. No reply confirmed.' })
+      if (results.length === 3 && last.includes('reviewable')) return answer('Ready to review.')
+    }
+    throw new Error('Unexpected action turn ' + revision + '/' + results.length)
+  }
   if (!history) throw new Error('Expected foreground turn')
   const prompt = JSON.stringify(input.findLast(item => item.role === 'user') ?? null)
   if (prompt.includes('Check the operating reference')) {

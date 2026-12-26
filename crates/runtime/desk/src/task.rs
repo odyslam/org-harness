@@ -202,13 +202,8 @@ pub async fn apply(
         }
         Command::Tick {} => {
             let mut report = vec![];
-            for mut task in tasks.list().await? {
-                if matches!(task.state(), TaskState::WaitingForFollowup { run_at_ms, .. } if *run_at_ms <= now)
-                {
-                    task = tasks
-                        .change(task.binding(), task.revision(), TaskChange::Due {}, now)
-                        .await?;
-                }
+            advance_due(&tasks, now).await?;
+            for task in tasks.list().await? {
                 let log =
                     prepare(sql.clone(), &tasks, task.binding(), policy.request_bytes).await?;
                 report.push(json!({"task":task,"inbox":reports(&log).await?}));

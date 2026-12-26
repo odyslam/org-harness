@@ -6,7 +6,12 @@ use std::{num::NonZeroUsize, sync::Arc};
 
 pub async fn advance_due_tasks(tasks: &ScopedTasks, now: i64) -> Result<(), Error> {
     for task in tasks.list().await? {
-        if matches!(task.state(), TaskState::WaitingForFollowup { run_at_ms, .. } if *run_at_ms <= now)
+        if matches!(task.state(), TaskState::WaitingForAction { .. }) {
+            match tasks.resume_verified_action(&task).await {
+                Ok(_) | Err(Error::RevisionConflict) => {}
+                Err(error) => return Err(error),
+            }
+        } else if matches!(task.state(), TaskState::WaitingForFollowup { run_at_ms, .. } if *run_at_ms <= now)
         {
             match tasks
                 .change(task.binding(), task.revision(), TaskChange::Due {}, now)

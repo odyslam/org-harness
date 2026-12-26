@@ -5,13 +5,30 @@ import * as Host from '../host/Host.ts'
 import * as Session from '../src/Session.ts'
 import { DurableObject } from 'cloudflare:workers'
 import * as Provider from './Provider.ts'
-import Worker, { SessionObject as HostedSession, type Env } from '../host/Worker.ts'
-export { DirectoryObject, OrganizationObject, PlanVault } from '../host/Worker.ts'
+import Worker, { SessionObject as HostedSession, OrganizationObject as HostedOrganization, type Env } from '../host/Worker.ts'
+export { DirectoryObject, PlanVault } from '../host/Worker.ts'
 
 declare const decisionCheck: boolean
 
 type FixtureEnv = Env & { FIXTURE_JWKS: string }
 type PlanFixture = { status: unknown; unavailable?: boolean }
+
+export class OrganizationObject extends HostedOrganization {
+  seedAccepted() {
+    const sql = this.ctx.storage.sql
+    const scope = JSON.stringify(Host.owner(this.env))
+    const { record } = sql.exec<{ record: string }>("SELECT record FROM org_actions WHERE scope=? AND id='wait-copy' AND revision='1'", scope).one()
+    const draft = JSON.parse(record)
+    const task = sql.exec<{ record: string }>("SELECT record FROM org_tasks WHERE scope=? AND id='verify-copy'", scope).one()
+    const wait = JSON.parse(task.record).state.wait
+    if (wait.action !== draft.id || wait.action_revision !== draft.revision || draft.state.status !== 'pending_review') throw new Error('Wrong pending draft')
+    const review = { actor: draft.scope.principal, reviewed_revision: draft.revision, payload_digest: wait.payload_digest, connection_revision: 'fixture', expires_at_ms: 100 }
+    const dispatch = { attempt: 'one', started_at_ms: 3, review }
+    const receipt = { attempt: dispatch.attempt, provider_id: 'accepted', account: draft.message.account, payload_digest: review.payload_digest, accepted_at_ms: 4 }
+    sql.exec("UPDATE org_actions SET revision='4', record=? WHERE scope=? AND id='wait-copy' AND revision='1'",
+      JSON.stringify({ ...draft, revision: 4, state: { status: 'accepted', dispatch, receipt } }), scope)
+  }
+}
 
 export class SessionObject extends HostedSession {
   async issueDrift() {
@@ -258,6 +275,13 @@ export default {
     jwks = env.FIXTURE_JWKS
     const url = new URL(request.url)
     const plans = env.PLANS.get(env.PLANS.idFromName(env.ORGANIZATION)) as unknown as MockPlans
+    if (decisionCheck && url.pathname === '/__fixture/readback' && request.method === 'POST') {
+      const data = await request.json() as Parameters<typeof Host.actionReadback>[1] | null
+      if (data) return Response.json(await Host.actionReadback(env, data))
+      const org = env.ORGANIZATIONS.get(env.ORGANIZATIONS.idFromName(env.ORGANIZATION)) as unknown as OrganizationObject
+      await org.seedAccepted()
+      return Response.json({ seeded: true })
+    }
     if (decisionCheck && url.pathname === '/__fixture/decision' && request.method === 'POST')
       return Response.json(Decision.inspect(await request.json() as string[]))
     if (url.pathname === '/__fixture/in-flight') {

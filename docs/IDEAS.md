@@ -10,11 +10,11 @@ Use the table below to find implemented contracts and their limits.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 85 | 1 | 8 | 3 | 6 | 103 |
+| Foundation | 86 | 0 | 8 | 3 | 6 | 103 |
 | Shared spaces | 7 | 0 | 0 | 0 | 1 | 8 |
 | Backend portability | 6 | 0 | 0 | 2 | 0 | 8 |
 | Optional CRM | 13 | 0 | 0 | 0 | 0 | 13 |
-| All capabilities | 111 | 1 | 8 | 5 | 7 | 132 |
+| All capabilities | 112 | 0 | 8 | 5 | 7 | 132 |
 
 The eight [research findings](#non-features-to-preserve) are separate
 from the 132 capabilities. Counts give equal weight to very different
@@ -28,7 +28,7 @@ measure different builds.
 | Native guards refresh authorized memory indices and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. One-time binary inputs and recovery during compaction remain open. |
 | The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
 | Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | Linked private sessions compare suggestions for the same note. A member resolves conflicts and approves a separate copy. Semantic matches across different note IDs remain unverified. |
-| The example Worker routes owner task delegation, one-shot event signals, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. The optional aggregate quota survives a local process restart. Provider webhooks and production recovery remain open. |
+| The example Worker routes owner task delegation, one-shot event signals, answers, timed follow-ups and acceptance. A trusted writer can report a verified result privately. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. The optional aggregate quota survives a local process restart. Provider webhooks and production recovery remain open. |
 | Members can post attributed space messages, edit versioned documents and answer or accept existing tasks. The local desk can answer an explicit mention. | Hosted space agents, dispatch and deletion of native transcripts remain gated. Space draft review requires an explicit host grant. |
 | The Worker can refresh a changed issue, revise an existing brief and draft, and [sample assignments](CLOUDFLARE.md#connection-learning) under separate consent. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
 
@@ -55,14 +55,10 @@ the map. Run the referenced checks to verify behavior.
 
 ## Current open foundation gates
 
-An owner signal can start a recorded task. An action result cannot yet
-resume work already underway. See [remaining work](#remaining-work) for
-the integration check. The eight [Open rows](#adjacent-open-items-scope-decisions)
-are optional adapters or excluded products. None is planned in the foundation.
-
-| Decision | Count | IDs |
-| --- | ---: | --- |
-| Finish S4, durable execution | 1 | C01 |
+All foundation rows have a disposition. The eight [Open rows](#adjacent-open-items-scope-decisions)
+belong to optional adapters or excluded products. No partial item remains.
+The next question is whether people can rely on the work across an
+[organizational week](#organizational-week). Current checks use scripted choices.
 
 ## Architecture rule
 
@@ -230,7 +226,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
-| C01 | Persist a matching external event before wake and resume the originating task once. Distinguish enqueue from consumption. | [Owner signals](TASKS.md#one-shot-event-waits) can start a recorded task. [Action events](../crates/runtime/harness/src/continuation.rs) survive restart and redelivery in the [operator demo](../apps/local/src/continuation_demo.rs). | Partial | **Finish S4.** Connect a verified action result to an explicit wait on the same already-started task. [Host acceptance](#remaining-work) requires selective delivery, current authority and recovery. C04 owns provider reply matching. |
+| C01 | Persist a matching external event before wake and resume the originating task once. Distinguish enqueue from consumption. | [Owner signals](TASKS.md#one-shot-event-waits) start recorded tasks. [Verified action waits](TASKS.md#verified-action-waits) resume active work through the existing task inbox. | Checked | Match scope, task, session, account, reviewer, action, draft revision and payload. Hold while busy. Duplicate readback cannot repeat the turn. A trusted writer supplies evidence. Provider reply matching belongs to C04. |
 | C02 | One owner delivers native background-task notifications. | Nanocode native task/subagent runtime | SDK | App-level long background-work acceptance without duplicate reentry |
 | C03 | Never replay dispatched or uncertain effects because a lease expired. | Action reconciliation, task worker attempt records | Checked | Production faults at every remote boundary |
 | C04 | Reply waits match exact messages, can cancel, and distinguish timeout. | One-shot task timer only | Open | Provider-specific watch/match/cancel/expiry lifecycle |
@@ -360,7 +356,7 @@ workerd and `scripts/check-eval` for scripted model behavior.
 | M14, H07–H08 | [Native/WASM input contract](../checks/intent-contract.rs), [gate decoding](../crates/runtime/harness/src/history/export.rs) and [local import](../apps/local/src/history_import.rs). Test generated-only, pending, superseded and unverifiable inputs separately. |
 | H01–H05 | [Scoped history](../crates/org-harness/tests/support/history.rs), [conversation receipts](../crates/org-harness/tests/contracts.rs) and [hosted inference](../apps/cloudflare/checks/inference.ts). |
 | M07 | [Native and WASM](../checks/correction-contract.rs) compare exact source and note versions. [Worker release](../apps/cloudflare/checks/decision.ts) distinguishes a human target decision from a discovered procedural correction. |
-| C01 | [Owner signals](../scripts/check-tasks) and [Worker alarms](../apps/cloudflare/checks/host.ts) start recorded work. [Outbox recovery](../crates/org-harness/tests/actions.rs) covers admission. See the [missing connections](#remaining-work). |
+| C01 | [Owner signal](../scripts/check-tasks), [native and WASM recovery](../checks/action-wait-contract.rs), [local automatic execution](../apps/local/src/task_worker/checks.rs) and [workerd](../apps/cloudflare/checks/decision.ts) cover admission, revocation, cancellation, a failed or busy turn, redelivery after enqueue and a settled reviewable result. The Worker fixture seeds provider acceptance. |
 | A01–A10, C02–C03 | [Action authority and outcomes](../crates/org-harness/tests/actions.rs), [Team commands](../checks/desk-contract.rs), `scripts/check-desk` and `scripts/check-team`. A dispatch ticket does not establish delivery. |
 | T01–T11, C05, C10 | [Lifecycle](../crates/org-harness/tests/tasks.rs), [catalog refusals](../crates/org-harness/tests/task_catalog.rs), [attempts](../checks/task-attempts-contract.rs), [local worker](../apps/local/src/task_worker/checks.rs) and hosted task checks above. |
 | C06–C09, C11 | [Local suppression and pause](../crates/org-harness/tests/desk.rs), [workflow controls](../crates/runtime/desk/src/workflows.rs), [shared alarm](../checks/desk-contract.rs), [connected coverage and recovery](../checks/attention-contract.rs) and [Worker proposal through task review](../apps/cloudflare/checks/host.ts). |
@@ -493,7 +489,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. B12/B19 expose transport and catalog recovery before inference. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 cover one-off sampling. M07 also accepts checked issue evidence for a private proposal. An observed change cannot grant authority. |
-| E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | An owner can arm a recorded task. The action relay exercises every revision in a demo. Neither connects a terminal action to a waiting, already-started task in the host. See [C01](#remaining-work). |
+| E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | The host distinguishes a start signal, a [verified readback](TASKS.md#verified-action-waits), a timer and a human answer. It queues only a matching result and records settlement separately. |
 | E11 recurring attention | C06–C12 cover local reminders, independent pauses, owner-approved issue sweeps and separate task continuation | Changes to open issue metadata can produce one private task proposal. No transcript digest, independent check of off-platform resolution or automatic response draft. Test whether the interruption helps before widening access. |
 | E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. Compaction crash recovery, hosted transient files, cross-window changes and unsupported formats remain open. |
 | E13 enrichment to a draft | F01/A09/B06 | Optional domain workflow, not a foundation build commitment; no complete provider-backed implementation, and prepared draft is not sent mail |
@@ -705,29 +701,9 @@ The S1–S5 workstreams and S01–S08 space contracts are separate numbering sys
 
 ### Remaining work
 
-**C01 · Resume the work that was actually waiting.** A draft may finish a
-request to prepare copy. For a request that depends on a later result,
-the existing [task transition](../crates/core/harness/src/tasks/mod.rs)
-accepts an owner signal only after arming a recorded task. An in-progress
-task can ask a question or schedule a check. The [action outbox](../crates/core/harness/src/actions.rs)
-records every revision. Relaying all revisions would spend turns on preparation
-and intermediate edits.
-
-The integration is complete when the same scenario passes on the local
-desk and in workerd with synthetic evidence.
-
-1. Bind an explicit wait to the originating member, account, task, session
-   and reviewed action. Match the terminal receipt to the intended revision
-   and payload. Recheck current authority and the canonical result.
-   Preparation, edits and copy endorsement cannot wake the task as executed.
-   A dismissal stays visible without an execution wake.
-2. Deliver the matching result through the existing nanocode inbox after
-   persistence. Hold the wake while a turn is active. Race duplicate delivery,
-   restart before acknowledgment, cancellation and revocation. Expect one
-   authorized continuation or a recorded reason for withholding it.
-3. Inspect the settled turn and the actual work. An uncertain effect needs
-   reconciliation. Resuming cannot authorize a send, replay a write, accept
-   the task or publish memory. Keep provider reply matching in its adapter.
+The mechanical queue is empty. Run the [release exercise](#first-acceptance-case)
+and inspect the handoff, including the [action evidence](TASKS.md#verified-action-waits).
+Measure whether a colleague can use it without reconstructing the original conversation.
 
 #### Scope of these checks
 
@@ -751,7 +727,7 @@ None. See [scope decisions](#adjacent-open-items-scope-decisions) for excluded w
 
 **A changed release decision reaches the next team.** Run the
 [Worker exercise](CLOUDFLARE.md#release-decision-check) with five synthetic
-identities, three process restarts, local SQL and scripted Codex and GitHub.
+identities, five process restarts, local SQL and scripted Codex and GitHub.
 The [driver](../apps/cloudflare/checks/decision.ts) makes authenticated
 human requests. The [provider](../apps/cloudflare/checks/decision-provider.ts)
 chooses the tool calls. Rust and nanocode execute them. This is an
@@ -765,6 +741,8 @@ integration check outside the seven frozen Nanoeval tasks.
 | Approval survives interruption | After restart the edit is still pending. One approval publishes revision three with the Friday target and both dependencies. Repeated approval fails. The other proposal becomes stale. | The fixture explicitly selects and approves the wording. No automatic merge or secret removal is assumed. |
 | Engineering resumes old and new work | A returning request includes old Tuesday history and the Friday index. A fresh session sees the index before reading the body and saves a handoff citing revision three. | The script rereads the note. Checks inspect private markers in the fresh member's model requests, artifacts, conversation and relevant organization storage. |
 | Legal and accounts prepare a response | Engineering shares a checklist. Legal records withheld sign-off. A viewer cannot edit it. After restart the original and updated contributor records survive. Accounts prepares a separate conditional customer draft. | People choose the shared text and a checklist excerpt. The hosted agent has no automatic space access. Both messages stay pending. |
+| Issue evidence contradicts a reference | A private proposal is edited and approved after restart. A colleague reads the corrected method without the issue details. | The provider script selects both records. The reviewer supplies the publishable text. |
+| A different task depends on execution | Endorsement and a mismatched callback leave it waiting. Two matching callbacks yield one continuation. The same session reads the action and persists a reviewable outcome. | The fixture seeds acceptance for this task alone. Both customer-facing drafts remain pending. |
 | Access changes | A denied source read reports a gap and leaves the brief, draft and memory unchanged. Membership withdrawal denies later reads. The checklist remains available to an authorized viewer. | The host supplies a permission failure and explicitly revokes membership. This covers local recovery and selected disclosures only. |
 
 **What the script cannot measure.** The returning member's model sees

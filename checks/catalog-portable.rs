@@ -51,10 +51,41 @@ mod wasm {
         fn clock() -> f64;
         fn random(pointer: *mut u8, length: usize);
     }
-    struct Platform;
+    type Work = LocalFuture<'static, ()>;
+    #[derive(Default)]
+    struct Platform(RefCell<Vec<Work>>);
+    #[derive(Default)]
+    struct Ready(std::sync::atomic::AtomicBool);
+    impl std::task::Wake for Ready {
+        fn wake(self: Arc<Self>) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    impl Platform {
+        fn run<T>(&self, future: impl Future<Output = T>) -> T {
+            let ready = Arc::new(Ready::default());
+            let waker = Waker::from(ready.clone());
+            let mut cx = Context::from_waker(&waker);
+            let mut main = std::pin::pin!(future);
+            loop {
+                if let Poll::Ready(result) = main.as_mut().poll(&mut cx) {
+                    return result;
+                }
+                let mut writers = self.0.take();
+                writers.retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
+                let mut queue = self.0.borrow_mut();
+                let spawned = !queue.is_empty();
+                queue.extend(writers);
+                assert!(
+                    ready.0.swap(false, std::sync::atomic::Ordering::SeqCst) || spawned,
+                    "check suspended without a wake"
+                );
+            }
+        }
+    }
     impl Host for Platform {
-        fn spawn_local(&self, _: LocalFuture<'static, ()>) {
-            panic!("check cannot spawn")
+        fn spawn_local(&self, future: Work) {
+            self.0.borrow_mut().push(future);
         }
         fn sleep(&self, _: Duration) -> LocalFuture<'static, ()> {
             panic!("check cannot suspend")
@@ -99,14 +130,10 @@ mod wasm {
     thread_local! {static OUTPUT:RefCell<Vec<u8>>=const {RefCell::new(Vec::new())};}
     #[unsafe(no_mangle)]
     pub extern "C" fn execute() -> *const u8 {
-        nanocode::platform::install(Rc::new(Platform)).expect("platform");
-        let future = super::verify(Arc::new(HostSql));
-        let Poll::Ready(result) = std::pin::pin!(future)
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()))
-        else {
-            panic!("check suspended")
-        };
+        let host = Rc::new(Platform::default());
+        nanocode::platform::install(host.clone()).expect("platform");
+        let result = host.run(super::verify(Arc::new(HostSql)));
+
         OUTPUT.with_borrow_mut(|bytes| {
             *bytes = serde_json::to_vec(&result.expect("catalog contract")).unwrap();
             bytes.as_ptr()

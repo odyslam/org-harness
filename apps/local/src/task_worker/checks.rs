@@ -104,6 +104,8 @@ impl HttpTransport for Scripted {
                 return Err(model::invalid("wrong task authority or isolation"));
             }
             let code = match n {
+                0 if wire.contains("check-receipt") => Some("const t=await tools.current_task_read({}); const a=await tools.actions_prepare({id:'copy',destination:{kind:'new_message',recipient:'test@example.test'},body:'Staging release'}); text(await tools.wait_for_current_task_action({revision:t.revision,action:a.id,action_revision:a.revision}));".into()),
+                2 if wire.contains("action_verified") && wire.contains("check-receipt") => Some("const t=await tools.current_task_read({}); const a=await tools.actions_read({id:'copy'}); if(a.state.status!=='verified'||a.revision!==t.state.cause.verified_revision) throw new Error('Missing exact readback'); text(await tools.current_task_outcome({revision:t.revision,summary:'Staging copy verified. No reply confirmed.'}));".into()),
                 0 => Some("const t=await tools.current_task_read({}); text(await tools.request_current_task_input_from_user({revision:t.revision,message:'Evidence reviewed. Which release should I check?'}));".into()),
                 2 => {
                     if !wire.contains("Release A") || !wire.contains("input_answered") { return Err(model::invalid("answer not restored")); }
@@ -217,6 +219,45 @@ fn desk_serves_http_during_inference_and_automatically_resumes_answer_and_due_ch
         api(url, token, json!({"op":"tasks","command":{"command":"change","id":"release","revision":outcome["revision"],"change":{"command":"accept"}}}), StatusCode::OK).await?;
         assert_eq!(api(url, token, json!({"op":"snapshot"}), StatusCode::OK).await?["tasks"][0]["state"]["status"], "completed");
         drop(server);
+        Ok(())
+    }))
+}
+
+#[test]
+fn verified_action_resumes_the_same_local_worker_task_once() -> Result<()> {
+    use org_harness::{ActionId, Revision, actions::*};
+    runtime()?.block_on(Box::pin(async {
+        let (root,policy,sql,mut worker)=fixture().await?;
+        create(&policy,sql.clone(),"check-receipt").await?;
+        let calls=Arc::new(AtomicU64::new(0));
+        let scripted=||client(calls.clone(),Arc::new(AtomicBool::new(true)));
+        assert!(worker.step(scripted).await?);
+        let id=TaskId::new("check-receipt")?;
+        let waiting=worker.tasks.read(&id).await?;
+        assert!(matches!(waiting.state(),TaskState::WaitingForAction{..}));
+        let actions=ActionStore::open(sql.clone()).await?.scoped(policy.scope.clone());
+        let action=ActionId::new("copy")?;
+        let draft=actions.read(&action).await?;
+        let authority=AccountAuthority{scope:policy.scope.clone(),account:draft.message.account.clone(),connection_revision:Revision::new("fixture")?,expires_at_ms:100,send_enabled:true};
+        let preview=actions.writer_preview(&action,1,&authority,1).await?;
+        let approved=actions.approve_preview(&preview,&authority,2,50).await?;
+        let attempt=RequestId::new("one")?;
+        let ticket=actions.claim(&action,approved.revision,&authority,3,attempt.clone()).await?;
+        let receipt=ProviderReceipt {attempt,provider_id:"remote".into(),account:authority.account,payload_digest:preview.payload_digest,accepted_at_ms:4};
+        let accepted=actions.finish(ticket,ProviderOutcome::Accepted(receipt)).await?;
+        assert!(!worker.step(||panic!("premature wake")).await?);
+        actions.verify(&action,accepted.revision,Readback {provider_id:"remote".into(),message:draft.message,observed_at_ms:5}).await?;
+        drop(worker);
+        let mut restarted=Worker::open(&root,policy.clone(),sql.clone(),config(&policy)).await?;
+        assert!(restarted.step(scripted).await?);
+        let done=restarted.tasks.read(&id).await?;
+        done.authorize(waiting.binding())?;
+        assert_eq!(done.revision(),5);
+        assert!(matches!(done.state(),TaskState::Reviewable{summary} if summary.contains("No reply confirmed")));
+        assert!(!restarted.step(||panic!("readback replay")).await?);
+        assert_eq!(calls.load(Ordering::SeqCst),4);
+        assert_eq!(actions.list(policy.workspace_bytes).await?.len(),1);
+        sql.close().await?;
         Ok(())
     }))
 }

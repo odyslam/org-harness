@@ -1,3 +1,5 @@
+#[path = "action-wait-contract.rs"]
+mod action_wait_contract;
 #[path = "attention-contract.rs"]
 mod attention_contract;
 #[path = "correction-contract.rs"]
@@ -962,6 +964,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
     Box::pin(learning_contract::verify(sql.clone())).await?;
     Box::pin(correction_contract::verify(sql.clone())).await?;
+    Box::pin(action_wait_contract::verify(sql.clone())).await?;
     Box::pin(attention_contract::verify(sql.clone())).await?;
     Box::pin(import_coverage(sql.clone())).await?;
     Box::pin(task_quota_contract(sql.clone())).await?;

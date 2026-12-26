@@ -64,6 +64,19 @@ export function directory(env: Env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName(env.ORGANIZATION)) as unknown as DirectoryObject
 }
 
+export async function actionReadback(env: Env, result: {
+  action: string
+  revision: number
+  readback: { provider_id: string; message: unknown; observed_at_ms: number }
+}) {
+  const scheduler = directory(env)
+  await scheduler.wake()
+  try {
+    return await organization(env).desk({ policy: deskPolicy(env), principal: taskMember, automatic: taskMember,
+      request: { kind: 'action_readback', action: result.action, revision: result.revision, readback: result.readback } })
+  } finally { await scheduler.wake() }
+}
+
 export function learning(env: Env, who: Member) {
   const name = ['learning', env.ORGANIZATION, who.principal, who.project].join('/')
   return env.DIRECTORY.get(env.DIRECTORY.idFromName(name)) as unknown as DirectoryObject

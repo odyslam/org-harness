@@ -61,6 +61,11 @@ impl TaskTools {
                 "Persist a self-contained reviewable outcome with result, evidence, uncertainty, existing draft/action IDs and next user decision, then stop. This is not human acceptance, sending or proof of a business outcome.",
                 json!({"revision":{"type":"integer","minimum":1},"summary":{"type":"string","minLength":1}}),
             ),
+            (
+                "wait_for_current_task_action",
+                "Only when this task explicitly depends on verified execution by a connected writer, wait on this task's exact pending action ID and revision, then stop. Never use for draft-only work or disconnected copy review. This cannot approve, send, or confirm a reply.",
+                json!({"revision":{"type":"integer","minimum":1},"action":{"type":"string"},"action_revision":{"type":"integer","minimum":1}}),
+            ),
         ];
         definitions.into_iter().map(|(name, description, properties)| {
             let required: Vec<_> = properties.as_object().into_iter().flat_map(|map| map.keys()).filter(|key| key.as_str() != "request_id" || name == "delete_current_task_input_request").cloned().collect();
@@ -104,6 +109,20 @@ impl TaskTools {
                         request: args.request_id,
                     },
                 )
+            }
+            "wait_for_current_task_action" => {
+                let args: Wait = serde_json::from_value(input)?;
+                let next = self
+                    .tasks
+                    .wait_for_action(
+                        &self.binding,
+                        args.revision,
+                        args.action,
+                        args.action_revision,
+                        self.max_bytes,
+                    )
+                    .await?;
+                return Ok(serde_json::to_value(next)?);
             }
             "schedule_current_task_follow_up" => {
                 let args: Schedule = serde_json::from_value(input)?;
@@ -200,6 +219,13 @@ struct Question {
 struct Delete {
     revision: u64,
     request_id: RequestId,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wait {
+    revision: u64,
+    action: crate::ActionId,
+    action_revision: u64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
