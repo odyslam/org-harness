@@ -16,6 +16,7 @@
     person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 19.5c1-3.5 3.8-5 7-5s6 1.5 7 5"/>',
     close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
     arrow: '<path d="M9 6l6 6-6 6"/>',
+    panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
   };
   const icon = (name, className = 'act-icon') => { const e = node('span', className); e.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`); return e; };
   const button = (className, action, ...children) => { const b = node('button', className); b.type = 'button'; b.append(...children); b.addEventListener('click', action); return b; };
@@ -131,7 +132,7 @@
     renderHere();
     if (!open) return;
     const head = node('header', 'chat-head act-head');
-    if ($('#sidebar').hidden) head.append(button('icon', () => { $('#show-side').click(); render(); }, icon('arrow', '')));
+    if ($('#sidebar').hidden) { const side = button('icon', () => { $('#show-side').click(); render(); }, icon('panel', '')); side.title = 'Show sidebar'; side.setAttribute('aria-label', side.title); head.append(side); }
     head.append(node('h1', undefined, 'Activity'));
     const close = button('icon', hide, icon('close', '')); close.title = 'Back to chat'; close.setAttribute('aria-label', 'Back to chat'); head.append(close);
     const chips = node('div', 'act-chips'), chip = (key, label, extra = {}) => {

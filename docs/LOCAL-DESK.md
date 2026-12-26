@@ -192,6 +192,9 @@ member's imports. Do not use this route for one-time or binary inputs.
 [host Worker](CLOUDFLARE.md#host-worker) serves it in production. The desk does not.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
+On screens up to 640px wide the rail and sidebar become one drawer over the open
+page, with the views at its foot; choosing a chat, page or the dimmed edge closes it.
+The app fills the visible viewport and never scrolls or widens as a page.
 A click or tap outside a dialog closes it the same way Escape does.
 Typing @ in the box lists whom the message can mention, filtered as you type:
 the agent, and in a space's main chat its other members from `snapshot`.

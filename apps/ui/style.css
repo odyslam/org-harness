@@ -13,8 +13,11 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* The app fills the visible viewport exactly and never scrolls or bounces as a page; its panes scroll inside. */
+html { height: 100%; overscroll-behavior: none; }
 body {
-  margin: 0; height: 100dvh; display: flex; overflow: hidden; color: var(--text); background: var(--bg);
+  position: fixed; inset: 0; margin: 0; display: flex; overflow: hidden; overscroll-behavior: none; color: var(--text); background: var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   font: 15px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased;
 }
 button, textarea, input { font: inherit; color: inherit; }
@@ -26,6 +29,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .icon:hover:not(:disabled) { background: var(--selected); }
 .icon:disabled { opacity: 0.35; }
 .icon.on { color: var(--accent); }
+.icon.menu { display: none; }
 .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(150deg, #F2A65A, #D9622B); color: #fff; font-size: 13px; font-weight: 600; }
 
 .rail { flex: none; width: 60px; background: var(--rail); padding: 10px 0 18px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
@@ -38,7 +42,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .side-head { display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 10px 0 20px; }
 .side-head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 #search { margin: 0 10px 8px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); min-width: 0; }
-#chats { flex: 1; overflow-y: auto; padding: 4px 8px 16px; min-height: 0; }
+#chats { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 16px; min-height: 0; }
 .section { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 14px; padding: 0 4px 0 12px; color: var(--muted); font-size: 13px; }
 .section:first-child { margin-top: 0; } .section .line { flex: 1; height: 1px; background: var(--border); }
 .section .icon { width: 26px; height: 26px; } .section svg { width: 16px; height: 16px; }
@@ -72,7 +76,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 #model { border: 0; background: none; padding: 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
 #model.model-button { display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; } #model.model-button:hover { background: var(--selected); color: var(--text); }
 .led { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #B5B8B8; } .led.ok { background: #2E9E5B; } .led.wait { background: #D9962B; } .led.unknown { background: none; border: 1.5px solid #B5B8B8; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .thread { max-width: 760px; min-height: 100%; margin: 0 auto; padding: 16px 24px 24px; display: flex; flex-direction: column; }
 .welcome { margin: auto; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 /* Messages: compact rows. A run from one sender shares its avatar and name; the rest show their time on hover. */
@@ -159,6 +163,37 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .person .seen { flex: none; text-align: right; font-size: 13px; white-space: nowrap; }
 
 @media (max-width: 760px) { .sidebar { width: 230px; } .thread { padding: 12px 16px; } }
+/* Narrow chats keep the title: the model button shrinks to its status light. */
+@media (max-width: 900px) { #model .led + span { display: none; } #model.model-button { width: 32px; height: 32px; padding: 0; justify-content: center; } }
+/* Phones: one drawer over the open page holds the title and avatar, the lists, and the rail's views at its foot. */
+@media (max-width: 640px) {
+  .sidebar {
+    position: fixed; z-index: 10; inset: 0 auto 0 0; width: min(calc(100% - 56px), 400px); border-right: 0; box-shadow: 0 0 24px rgba(0,0,0,0.12);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto;
+    padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left);
+  }
+  .sidebar::after { content: ""; position: fixed; inset: 0 0 0 min(calc(100% - 56px), 400px); background: rgba(30,32,32,0.25); }
+  .side-head { grid-area: 1 / 1; padding: 0 4px 0 18px; }
+  #hide-side { display: none; }
+  #me { grid-area: 1 / 2; align-self: center; margin-right: 14px; }
+  #search { grid-area: 2 / 1 / 3 / 3; }
+  #chats { grid-area: 3 / 1 / 4 / 3; }
+  .sidebar .rail, .sidebar .rail-foot { display: contents; }
+  .sidebar .rail nav { grid-area: 4 / 1 / 5 / 3; flex-direction: row; gap: 4px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  #view-team { grid-area: 4 / 2; align-self: start; margin: 9px 12px 0 0; }
+  .rail-tab { width: 44px; height: 44px; }
+  .chat-head { height: 52px; gap: 4px; padding: 0 8px; }
+  .chat-head h1 { margin-left: 4px; }
+  .crumb, .slash, #share, #model:not(.model-button) { display: none; }
+  .thread { padding: 12px 14px 16px; }
+  .foot { padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  #composer { padding: 6px 6px 6px 14px; }
+  /* 16px keeps iOS from zooming into a field it focuses. */
+  #message, #search, .dialog-form input { font-size: 16px; }
+  #dialog { width: calc(100vw - 24px); max-height: calc(100% - 24px); padding: 18px 16px; }
+  .icon.menu { display: grid; }
+  .plan-state { flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
 
 /* Condensed replies: a pick is one line, and a stopped reply's partial text folds away. */

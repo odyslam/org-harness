@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Chat · Organizational harness</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="workflows.css">
@@ -60,6 +60,7 @@
 </main>
 <main class="workflows" id="workflows" aria-labelledby="workflows-title" hidden>
   <header class="wf-top">
+    <button class="icon menu" type="button" aria-label="Show sidebar" title="Show sidebar" data-icon="panel"></button>
     <div><h1 id="workflows-title">Workflows</h1><p class="hint">Every trigger this desk runs for you, what starts it and what it does. <span class="wf-count"></span></p></div>
     <button type="button" class="secondary wf-refresh">Refresh</button>
   </header>
@@ -67,6 +68,7 @@
 </main>
 <main class="workflows memories" id="memories" aria-labelledby="memories-title" hidden>
   <header class="wf-top">
+    <button class="icon menu" type="button" aria-label="Show sidebar" title="Show sidebar" data-icon="panel"></button>
     <div><h1 id="memories-title">Memories</h1><p class="hint">What the agent remembers for you. Nothing is saved until you save it, and new memories are private unless you share them. <span class="wf-count"></span></p></div>
     <div class="mem-top-actions"><button type="button" class="secondary wf-refresh">Refresh</button><button type="button" class="primary mem-write">New memory</button></div>
   </header>

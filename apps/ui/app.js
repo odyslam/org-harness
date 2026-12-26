@@ -48,6 +48,8 @@ let sending = false, ready = false, reviewed = null, problem = null, authGenerat
 // The breadcrumb's parents have addresses too: ?view=spaces lists the spaces, ?view=chats the private chats.
 const linkOf = session => location.pathname + (!session ? '' : session.startsWith('space:') ? `?space=${encodeURIComponent(session.slice(6))}` : `?chat=${encodeURIComponent(session)}`);
 const LISTS = {spaces: 'Spaces', chats: 'Private chats'};
+// On a phone the rail and the sidebar form one drawer over the open page; choosing anything in it closes it.
+const phone = matchMedia('(max-width: 640px)');
 const listLink = name => `${location.pathname}?view=${name}`;
 function linked() {
   const params = new URLSearchParams(location.search), space = params.get('space'), chat = params.get('chat');
@@ -147,7 +149,9 @@ async function loadChat(session, space) {
 }
 async function openChat(session) {
   if (pending) return;
-  current = session; missing = null; listing = null; reviewed = null; problem = null; showLink(); render(true); $('#message').focus();
+  if (phone.matches) { if (document.body.dataset.page) $('#view-all').click(); showSidebar(false); }
+  current = session; missing = null; listing = null; reviewed = null; problem = null; showLink(); render(true);
+  if (!phone.matches) $('#message').focus(); // a phone would raise its keyboard over the chat
   if (!session) return;
   try { await loadChat(session); } catch (error) { problem = error.message; }
   render(true);
@@ -729,7 +733,7 @@ function render(jump = false) {
   const typed = !!$('#message').value.trim();
   // In a space, others keep writing while the agent works, so Stop shows only when the box is empty.
   const stops = running && !(space && typed) && space?.role !== 'viewer';
-  $('#message').placeholder = parent ? 'Message this thread' : space ? 'Message everyone, or type @agent to ask the agent' : 'Type a message';
+  $('#message').placeholder = parent ? 'Message this thread' : space ? (phone.matches ? 'Message everyone' : 'Message everyone, or type @agent to ask the agent') : 'Type a message';
   const send = setIcon($('#send'), stops ? 'stop' : 'up');
   send.title = stops ? 'Stop' : 'Send'; send.setAttribute('aria-label', send.title);
   send.disabled = stops ? false : blocked || !typed;
@@ -835,7 +839,7 @@ function route() {
 function navigate(href) { if (pending) return; history.pushState(null, '', href); route(); }
 addEventListener('popstate', () => { if (pending) showLink(); else route(); }); // stay with a message in flight
 appLink($('#crumb'), listLink('chats'));
-$('#view-all').addEventListener('click', () => { query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
+$('#view-all').addEventListener('click', () => { query = $('#search').value = ''; $('#search').hidden = true; if (!phone.matches) showSidebar(true); renderSidebar(); });
 $('#model').addEventListener('click', showPlan);
 $('#members').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
 $('#share').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
@@ -860,6 +864,13 @@ const showSidebar = show => { $('#sidebar').hidden = !show; $('#show-side').hidd
 }
 $('#hide-side').addEventListener('click', () => showSidebar(false));
 $('#show-side').addEventListener('click', () => showSidebar(true));
+for (const menu of document.querySelectorAll('.menu')) menu.addEventListener('click', () => showSidebar(true));
+// The drawer holds the rail's views at its foot. A page chosen there closes it first, so the page opens without it.
+const placeRail = () => { if (phone.matches) $('#sidebar').append($('.rail')); else document.body.prepend($('.rail')); render(); };
+phone.addEventListener('change', placeRail);
+$('.rail').addEventListener('click', e => { if (phone.matches && e.target.closest('#view-workflows, #view-memories, #view-activity')) showSidebar(false); }, true);
+// The dimmed strip beside the open drawer closes it.
+$('#sidebar').addEventListener('click', e => { if (phone.matches && e.clientX > $('#sidebar').getBoundingClientRect().right) showSidebar(false); });
 
 // Follow replies while they are written, including in chats that are not open.
 let polling = false, ticks = 0;
@@ -888,4 +899,5 @@ $('#me').addEventListener('click', showSettings);
 window.chatApp = {api, markdown, titleOf, chats: () => chats, signedIn: () => !!token, open: openChat,
   where: () => ({session: current, space: chatOf(current)?.space || null})};
 if (!token) problem = 'Open a private desk URL to sign in.';
-render(); if (token) loadChats();
+if (phone.matches && (linked() || listed())) showSidebar(false);
+placeRail(); if (token) loadChats();
