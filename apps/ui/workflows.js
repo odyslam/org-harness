@@ -4,10 +4,14 @@
 (() => {
   ICONS.flow = '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a3 3 0 0 1 3 3v6.5M15.5 18H10a3 3 0 0 1-3-3V8.5"/>';
   ICONS.arrow = '<path d="M5 12h14M13 6l6 6-6 6"/>';
+  ICONS.chevron = '<path d="m9 6 6 6-6 6"/>';
   const STATUS = {on: 'On', paused: 'Paused', off: 'Not started', failing: 'Failing', template: 'Template'};
   const OUTCOME = {succeeded: 'Done', failed: 'Failed', running: 'Running', skipped: 'Skipped'};
   const HISTORY = {latest_only: 'Only the latest pass is kept.', not_recorded: 'This desk keeps no run history for it.'};
   let list = null, problem = null, busy = null, timer = null, open = false;
+  // Rows start collapsed; the ones a person opened stay open across the periodic reload.
+  const expanded = new Set();
+  let refocus = null;
   const page = document.getElementById('workflows'), tab = document.getElementById('view-workflows');
 
   const when = at => { const text = ago(at); const t = node('time', undefined, text); t.dateTime = new Date(at).toISOString(); t.title = new Date(at).toLocaleString(); return t; };
@@ -26,16 +30,13 @@
     busy = null; await load();
   }
 
+  // Only persisted toggles have a control in the row; launch and template notes live in the details.
   function control(workflow) {
     const c = workflow.control, box = node('div', 'wf-control');
-    if (c.kind === 'toggle') {
-      const label = c.enabled ? `Pause ${workflow.name}` : `Turn on ${workflow.name}`;
-      const sw = button('', () => toggle(workflow)); sw.className = `wf-switch${c.enabled ? ' on' : ''}`; sw.setAttribute('role', 'switch');
-      sw.setAttribute('aria-checked', String(c.enabled)); sw.setAttribute('aria-label', label); sw.title = label; sw.disabled = !!busy;
-      sw.append(node('span', 'knob')); box.append(...(busy === workflow.id ? [node('span', 'wf-control-note', 'Saving…')] : []), sw);
-    } else if (c.kind === 'launch') {
-      box.append(node('span', 'wf-control-note', 'Set at launch')); box.title = c.hint;
-    } else box.append(node('span', 'wf-control-note', 'Not connected'));
+    const label = c.enabled ? `Pause ${workflow.name}` : `Turn on ${workflow.name}`;
+    const sw = button('', () => toggle(workflow)); sw.dataset.focus = `switch-${workflow.id}`; sw.className = `wf-switch${c.enabled ? ' on' : ''}`; sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', String(c.enabled)); sw.setAttribute('aria-label', label); sw.title = label; sw.disabled = !!busy;
+    sw.append(node('span', 'knob')); box.append(...(busy === workflow.id ? [node('span', 'wf-control-note', 'Saving…')] : []), sw);
     return box;
   }
   function runs(workflow) {
@@ -53,20 +54,34 @@
   }
   function card(workflow) {
     const item = node('article', `wf-card ${workflow.status}`); item.dataset.workflow = workflow.id;
-    const head = node('div', 'wf-head'), title = node('div', 'wf-title');
-    title.append(node('h3', undefined, workflow.name), node('span', `wf-status ${workflow.status}`, STATUS[workflow.status] || workflow.status));
-    head.append(title, control(workflow));
+    const open = expanded.has(workflow.id), details = node('div', 'wf-details'); details.id = `wf-details-${workflow.id}`; details.hidden = !open;
+    // The row is a disclosure button. The switch sits beside it, never inside, so a switch click or tap never expands the row.
+    const head = node('div', 'wf-head'), disclose = button('', () => {
+      const now = !expanded.has(workflow.id);
+      if (now) expanded.add(workflow.id); else expanded.delete(workflow.id);
+      details.hidden = !now; disclose.setAttribute('aria-expanded', String(now)); item.classList.toggle('open', now);
+    });
+    disclose.className = 'wf-disclose'; disclose.dataset.focus = `disclose-${workflow.id}`;
+    disclose.setAttribute('aria-expanded', String(open)); disclose.setAttribute('aria-controls', details.id);
+    disclose.append(setIcon(node('span', 'wf-chevron'), 'chevron'), node('span', 'wf-name', workflow.name), node('span', `wf-status ${workflow.status}`, STATUS[workflow.status] || workflow.status));
+    head.append(disclose); if (workflow.control.kind === 'toggle') head.append(control(workflow));
+    item.classList.toggle('open', open);
     const flow = node('div', 'wf-flow'), step = (label, text) => { const s = node('div', 'wf-step'); s.append(node('div', 'wf-label', label), node('div', undefined, text)); return s; };
     flow.append(step('When', workflow.source), setIcon(node('span', 'wf-arrow'), 'arrow'), step('Then', workflow.action));
     const detail = node('p', `wf-detail${workflow.status === 'failing' ? ' error' : ''}`, workflow.detail);
     if (workflow.next_at_ms) detail.append(document.createTextNode(` Next: ${new Date(workflow.next_at_ms).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}.`));
-    item.append(head, flow, detail);
-    if (workflow.control.kind === 'launch') item.append(node('p', 'wf-hint', workflow.control.hint));
-    if (workflow.control.kind === 'none') item.append(node('p', 'wf-hint', workflow.control.reason));
-    if (workflow.status !== 'template') item.append(runs(workflow));
+    details.append(flow, detail);
+    if (workflow.control.kind === 'launch') details.append(node('p', 'wf-hint', `Set at launch. ${workflow.control.hint}`));
+    if (workflow.control.kind === 'none') details.append(node('p', 'wf-hint', `Not connected. ${workflow.control.reason}`));
+    if (workflow.status !== 'template') details.append(runs(workflow));
+    item.append(head, details);
     return item;
   }
   function draw() {
+    // Redrawing replaces the rows, so keep keyboard focus on the same control. A switch is disabled while it saves,
+    // so its focus waits for the redraw after the save instead of falling to the page.
+    const active = document.activeElement, focused = active?.dataset?.focus || (active === document.body ? refocus : null);
+    refocus = null;
     const body = page.querySelector('.wf-body'); body.replaceChildren();
     if (problem) { const p = node('div', 'status error', problem); p.setAttribute('role', 'alert'); body.append(p); }
     if (!list) { if (!problem) body.append(working('Loading workflows…')); return; }
@@ -75,6 +90,8 @@
     page.querySelector('.wf-count').textContent = `${running} of ${live.length} running`;
     body.append(section('On this desk'), ...live.map(card));
     if (templates.length) body.append(section('Templates'), node('p', 'wf-hint wf-intro', 'Ideas with no integration yet. They cannot be switched on and have never run.'), ...templates.map(card));
+    const target = focused && body.querySelector(`[data-focus="${focused}"]`);
+    if (target?.disabled) refocus = focused; else target?.focus();
   }
 
   function show(on) {

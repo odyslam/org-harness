@@ -8,13 +8,17 @@ body[data-page="workflows"] .rail-tab.on:not(#view-workflows) { background: none
 .wf-body { max-width: 880px; margin: 0 auto; padding: 8px 28px 48px; display: flex; flex-direction: column; gap: 12px; }
 .wf-body .section { margin-top: 18px; padding-left: 0; }
 .wf-intro { margin: -4px 0 0; }
-.wf-card { border: 1px solid var(--border); border-radius: 14px; background: var(--bg); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.wf-card { border: 1px solid var(--border); border-radius: 14px; background: var(--bg); display: flex; flex-direction: column; }
+.wf-details { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 12px; }
 .wf-card.template { background: var(--side); border-style: dashed; }
 .wf-card.failing { border-color: #E7C2BE; }
-.wf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.wf-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
-.wf-title h3 { margin: 0; font-size: 16px; font-weight: 600; }
-.wf-status { font-size: 12px; font-weight: 550; border-radius: 20px; padding: 2px 9px; background: var(--selected); color: #565A5A; }
+.wf-head { display: flex; align-items: center; gap: 12px; padding-right: 18px; }
+.wf-disclose { flex: 1; min-width: 0; min-height: 56px; border: 0; border-radius: 14px; background: none; padding: 12px 0 12px 14px; display: flex; align-items: center; gap: 10px; text-align: left; touch-action: manipulation; }
+@media (hover: hover) { .wf-disclose:hover .wf-name { text-decoration: underline; text-decoration-color: #C9CCCC; text-underline-offset: 3px; } }
+.wf-disclose .wf-name { font-size: 16px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-chevron { flex: none; color: var(--muted); transition: transform 0.15s; } .wf-chevron svg { width: 16px; height: 16px; }
+.wf-card.open .wf-chevron { transform: rotate(90deg); }
+.wf-status { flex: none; font-size: 12px; font-weight: 550; border-radius: 20px; padding: 2px 9px; background: var(--selected); color: #565A5A; }
 .wf-status.on { background: #E3F3E9; color: #1F7A45; }
 .wf-status.failing { background: #F8E4E2; color: var(--error); }
 .wf-status.template { background: none; border: 1px dashed #C9CCCC; color: var(--muted); }
@@ -24,7 +28,7 @@ body[data-page="workflows"] .rail-tab.on:not(#view-workflows) { background: none
 .wf-arrow { align-self: center; color: var(--muted); }
 .wf-label { color: var(--muted); font-size: 12px; font-weight: 550; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
 .wf-detail { margin: 0; font-size: 14px; } .wf-detail.error { color: var(--error); }
-.wf-hint { margin: -6px 0 0; color: var(--muted); font-size: 13px; }
+.wf-hint { margin: -4px 0 0; color: var(--muted); font-size: 13px; }
 .wf-runs { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .wf-run { display: grid; grid-template-columns: 12px 64px 1fr auto; align-items: center; gap: 8px; }
 .wf-run time { color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -39,5 +43,5 @@ body[data-page="workflows"] .rail-tab.on:not(#view-workflows) { background: none
 .wf-switch .knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: transform 0.15s; }
 .wf-switch.on { background: var(--accent); } .wf-switch.on .knob { transform: translateX(16px); }
 .wf-switch:disabled { opacity: 0.5; }
-@media (max-width: 760px) { .wf-flow { grid-template-columns: 1fr; } .wf-arrow { transform: rotate(90deg); justify-self: center; } .wf-top, .wf-body { padding-left: 16px; padding-right: 16px; } }
-@media (prefers-reduced-motion: reduce) { .wf-switch, .wf-switch .knob { transition: none; } }
+@media (max-width: 760px) { .wf-disclose .wf-name { white-space: normal; overflow-wrap: anywhere; } .wf-flow { grid-template-columns: 1fr; } .wf-arrow { transform: rotate(90deg); justify-self: center; } .wf-top, .wf-body { padding-left: 16px; padding-right: 16px; } }
+@media (prefers-reduced-motion: reduce) { .wf-switch, .wf-switch .knob, .wf-chevron { transition: none; } }
