@@ -441,15 +441,23 @@ function newSpace() {
     }));
 }
 function showSpace(space) {
-  const people = node('div', 'people');
+  const people = node('div', 'people'), problem = node('div', 'status error'); problem.setAttribute('role', 'alert');
   const change = async (principal, role) => { await api({op: 'space_member', space: space.id, principal, role}); await loadChats(); const updated = spaceOf(space.id); if (updated) showSpace(updated); else $('#dialog').close(); };
-  for (const {principal, role} of space.members) {
-    const line = node('div', 'person'); line.append(avatar(principal), node('span', 'name', nameOf(principal)), node('span', 'hint', principal === space.owner ? 'owner' : role));
-    if (space.can_manage && principal !== space.owner) { const remove = button('Remove', () => change(principal, null).catch(error => { remove.title = error.message; })); remove.className = 'plain'; line.append(remove); }
-    people.append(line);
-  }
-  const content = [node('p', 'hint', space.goal), people];
-  if (space.can_manage && space.state === 'open') content.push(dialogForm([['principal', 'Add someone', 'Member name']], 'Add to space', ({principal}) => change(principal, 'contributor')));
+  const act = (label, principal, role) => { const b = button(label, () => { b.disabled = true; problem.textContent = ''; change(principal, role).catch(error => { problem.textContent = error.message; b.disabled = false; }); }); b.className = 'plain'; return b; };
+  const person = (principal, label, action) => { const line = node('div', 'person'); line.append(avatar(principal), node('span', 'name', nameOf(principal)), node('span', 'hint', label)); if (action) line.append(action); return line; };
+  for (const {principal, role} of space.members)
+    people.append(person(principal, principal === space.owner ? 'owner' : role, space.can_manage && principal !== space.owner ? act('Remove', principal, null) : null));
+  const content = [node('p', 'hint', space.goal), node('p', 'hint', 'Only the people listed here can see this space and its history.'), people];
+  if (space.can_manage && space.state === 'open') {
+    const candidates = space.candidates || [];
+    if (candidates.length) { const more = node('div', 'people'); for (const principal of candidates) more.append(person(principal, 'not in this space', act('Add', principal, 'contributor'))); content.push(node('h3', undefined, 'Add teammates'), more); }
+    else content.push(node('p', 'hint', 'Everyone on the team is already here. The organization owner adds new teammates to the team.'));
+    content.push(problem, dialogForm([['principal', token === 'edge' ? 'Or add by member name or sign-in email' : 'Or add by member name', token === 'edge' ? 'odyslam or name@example.com' : 'odyslam']], 'Add to space', ({principal}) => {
+      // The hosted Worker maps a sign-in email to its teammate; a local desk knows only member names.
+      if (token !== 'edge' && !/^[A-Za-z0-9._-]+$/.test(principal)) throw new Error(`"${principal}" is not a member name. Pick a teammate above, or enter a name such as odyslam.`);
+      return change(principal, 'contributor');
+    }));
+  } else content.push(problem);
   openDialog(space.name, ...content);
 }
 
