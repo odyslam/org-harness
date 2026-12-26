@@ -19,6 +19,7 @@ const ICONS = {
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   close: '<path d="M7 7l10 10M17 7 7 17"/>',
   gear: '<path d="M12.22 2.75h-.44a1.75 1.75 0 0 0-1.75 1.75v.16a1.75 1.75 0 0 1-.88 1.51l-.38.22a1.75 1.75 0 0 1-1.75 0l-.13-.07a1.75 1.75 0 0 0-2.39.64l-.22.38a1.75 1.75 0 0 0 .64 2.39l.13.08a1.75 1.75 0 0 1 .88 1.51v.45a1.75 1.75 0 0 1-.88 1.52l-.13.08a1.75 1.75 0 0 0-.64 2.39l.22.38a1.75 1.75 0 0 0 2.39.64l.13-.07a1.75 1.75 0 0 1 1.75 0l.38.22a1.75 1.75 0 0 1 .88 1.51v.16a1.75 1.75 0 0 0 1.75 1.75h.44a1.75 1.75 0 0 0 1.75-1.75v-.16a1.75 1.75 0 0 1 .88-1.51l.38-.22a1.75 1.75 0 0 1 1.75 0l.13.07a1.75 1.75 0 0 0 2.39-.64l.22-.38a1.75 1.75 0 0 0-.64-2.39l-.13-.08a1.75 1.75 0 0 1-.88-1.52v-.45a1.75 1.75 0 0 1 .88-1.51l.13-.08a1.75 1.75 0 0 0 .64-2.39l-.22-.38a1.75 1.75 0 0 0-2.39-.64l-.13.07a1.75 1.75 0 0 1-1.75 0l-.38-.22a1.75 1.75 0 0 1-.88-1.51V4.5a1.75 1.75 0 0 0-1.75-1.75z"/><circle cx="12" cy="12" r="2.75"/>',
+  robot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V5M9.5 13v1M14.5 13v1M9.5 16.5h5"/><circle cx="12" cy="4" r="1"/>',
   people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8"/>',
 };
 const setIcon = (e, name) => { e.replaceChildren(); e.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`); return e; };
@@ -348,7 +349,10 @@ const working = text => { const line = node('div', 'status'); line.append(node('
 const nameOf = principal => names[principal] || (principal ? principal[0].toUpperCase() + principal.slice(1) : '');
 const hueOf = id => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
 const gradient = id => { const hue = hueOf(id); return `linear-gradient(160deg, hsl(${hue} 65% 62%), hsl(${(hue + 50) % 360} 60% 45%))`; };
-function avatar(principal) { const a = node('span', 'avatar', nameOf(principal)[0]); a.title = nameOf(principal); a.style.background = gradient(principal); return a; }
+function avatar(principal) {
+  if (principal === 'agent') { const a = setIcon(node('span', 'avatar agent'), 'robot'); a.title = 'Agent'; return a; }
+  const a = node('span', 'avatar', nameOf(principal)[0]); a.title = nameOf(principal); a.style.background = gradient(principal); return a;
+}
 // Mentions name principals; a member who chose a name shows by that name.
 const named = text => text.replace(/@([a-z][\w-]*)/gi, (mention, principal) => Object.hasOwn(names, principal) ? `@${names[principal]}` : mention);
 // A person's message, with mentions in bold.
@@ -658,10 +662,13 @@ function render(jump = false) {
 
   const thread = $('#thread'); thread.replaceChildren();
   // Compact rows: one header per run of messages from the same sender within five minutes; later rows show their time on hover.
+  // The signed-in member's own messages sit on the right, with only their time.
   let previous = null;
   const row = (who, at, content, copy) => {
-    const more = previous?.who === who && at && previous.at && at - previous.at < 300000, line = node('div', `msg${more ? ' more' : ''}`), body = node('div', 'msg-body');
+    const more = previous?.who === who && at && previous.at && at - previous.at < 300000, own = who === me;
+    const line = node('div', `msg${more ? ' more' : ''}${own ? ' own' : ''}`), body = node('div', 'msg-body');
     if (more) line.append(clock(at, 'msg-gutter', true));
+    else if (own) { if (at) { const head = node('div', 'msg-head'); head.append(clock(at)); body.append(head); } }
     else {
       const head = node('div', 'msg-head'); head.append(node('span', 'msg-name', who === 'agent' ? 'Agent' : nameOf(who)));
       if (at) head.append(clock(at)); line.append(avatar(who)); body.append(head);
@@ -782,7 +789,6 @@ function renderMentions() {
   if (!options.length) return;
   mentions.append(...options.map((o, k) => {
     const item = node('div', 'mention'), face = avatar(o.id); item.id = `mention-${k}`; item.setAttribute('role', 'option');
-    if (o.id === 'agent') face.style.background = 'var(--text)';
     item.append(face, node('span', 'name', o.label));
     // Keep focus and the caret in the box on mouse and touch.
     item.addEventListener('pointerdown', e => e.preventDefault());

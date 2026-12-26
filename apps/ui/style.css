@@ -94,6 +94,9 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .msg .reply p, .msg .reply ul, .msg .reply ol, .msg .reply pre { margin-bottom: 6px; } .msg .reply li { margin: 2px 0; } .msg .reply h3 { margin: 10px 0 4px; }
 .msg .reply > :last-child { margin-bottom: 0; }
 .msg .status { margin: 2px 0 0; }
+.msg.own { flex-direction: row-reverse; text-align: right; } .msg.own .msg-body { flex: 0 1 auto; max-width: 80%; } .msg.own .msg-head { justify-content: flex-end; }
+.msg.own .msg-gutter { order: 1; margin-right: auto; text-align: left; } .msg.own .picked { justify-content: flex-end; } .msg.own .copy { right: auto; left: 6px; }
+.avatar.agent { background: var(--text); } .avatar.agent svg { width: 17px; height: 17px; stroke-width: 1.6; }
 .reply { overflow-wrap: anywhere; }
 .reply > :first-child { margin-top: 0; } .reply > :last-child { margin-bottom: 0; }
 .reply p, .reply ul, .reply ol, .reply pre { margin: 0 0 12px; }
@@ -127,7 +130,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 #mentions { max-height: 236px; overflow-y: auto; padding: 6px; border-bottom: 1px solid var(--border); }
 .mention { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 9px; cursor: pointer; user-select: none; }
 .mention.on { background: var(--selected); }
-.mention .avatar { width: 24px; height: 24px; font-size: 11px; }
+.mention .avatar { width: 24px; height: 24px; font-size: 11px; } .mention .avatar.agent svg { width: 14px; height: 14px; }
 #composer { display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 18px; }
 #message { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: none; padding: 5px 0; max-height: 200px; }
 #message::placeholder { color: var(--muted); }
