@@ -1,3 +1,4 @@
+pub mod attention;
 use super::{
     Policy,
     backend::{Backend, Operation},
@@ -283,6 +284,7 @@ impl Team {
                 .await?;
         let task = tasks.read(&attempt.task).await?;
         let binding = task.binding();
+        self.catalog(&scope).await?.check(binding).await?;
         let event = tasks.event_at(binding, attempt.revision).await?;
         if binding.session() != &attempt.session
             || task.state().terminal()
@@ -333,12 +335,19 @@ impl Team {
                 .await?
                 .ok_or(Error::RevisionConflict)?;
             if !matches!(current.state, tasks::AttemptState::Finished { .. }) {
+                let catalog = self.catalog(&scope).await?;
                 let tasks =
                     tasks::ScopedTasks::open(self.sql.clone(), scope, self.policy.workspace_bytes)
                         .await?;
                 let task = tasks.read(&attempt.task).await?;
                 task.authorize(binding)?;
+                let authorized = match catalog.check(binding).await {
+                    Ok(_) => true,
+                    Err(Error::AccessDenied | Error::InvalidInput(_)) => false,
+                    Err(error) => return Err(error.into()),
+                };
                 if task.state().terminal()
+                    || !authorized
                     || tasks.latest_event(binding).await?.map(|e| e.revision)
                         != Some(attempt.revision)
                 {

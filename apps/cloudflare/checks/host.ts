@@ -33,7 +33,7 @@ const text = (name: string, value: string) => `(name = ${JSON.stringify(name)}, 
 const codex = process.argv.includes('--codex')
 const vault = codex ? 'PlanVault' : 'MockPlans'
 const bindings = [
-  text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 5, requests: 16 })),
+  text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 6, requests: 18 })),
   text('PLAN_SECRET', 'synthetic-fixture-not-a-credential'), text('ACCESS_ISSUER', issuer), text('ACCESS_AUDIENCE', audience),
   text('OWNER_EMAIL', 'owner@example.test'), text('ORGANIZATION', 'org'), text('OWNER_PROJECT', 'executive'), text('READ_ACCOUNT', 'business'),
   text('CONTEXT_REVISION', 'host-check-v1'), text('OPERATING_POLICY', 'Memory never grants permission. Drafts require review.'),
@@ -41,7 +41,7 @@ const bindings = [
   ...(codex ? [text('RELAY_URL', 'https://relay.invalid'), text('RELAY_SECRET', 'synthetic-relay-secret-for-testing')] : []),
   ...(codex ? [text('GITHUB_ISSUES_TOKEN', 'PRIVATE_ISSUES'), text('GITHUB_ISSUES', JSON.stringify({
     scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'release', configuration: 'v1',
-    login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
+    task_reads: true, login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
   }))] : []),
   text('MEMBERS', JSON.stringify({ 'member@example.test': { principal: 'member', project: 'engineering' } })),
   '(name = "ORGANIZATIONS", durableObjectNamespace = (className = "OrganizationObject"))',
@@ -579,9 +579,101 @@ try {
       const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
       for (const marker of ['SOURCE_ONLY_SENTINEL','STALE_BODY_WITHHOLD','DENIED_BODY_WITHHOLD','PRIVATE_ISSUES']) Assert.equal(storage.includes(marker), false)
     }
+    const attention = (control: unknown, status = 200) => api({ op: 'attention', control }, owner, status)
+    const readAttention = { op: 'read' }
+    await api({ op: 'attention', control: readAttention }, member, 403)
+    await attention({ op: 'poll' }, 409)
+    const pausedAttention = await attention(readAttention)
+    Assert.equal(pausedAttention.status, 'paused')
+    const enable = { op: 'enable', revision: pausedAttention.revision, pin: health.catalog.pin,
+      policy: { attempts: 2, interval_ms: 1000, timeout_ms: 30000, pages: 2, page_items: 3, request_bytes: 500000 } }
+    await attention({ ...enable, pin: { ...health.catalog.pin, revision: 2 } }, 409)
+    const beforeAttention = await api({ op: 'snapshot' })
+    Assert.equal((await attention(enable)).status, 'scheduled')
+    const attentionDeadline = Date.now() + 35000
+    let receipt = await attention(readAttention)
+    while (['scheduled', 'running'].includes(receipt.status) && Date.now() < attentionDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      receipt = await attention(readAttention)
+    }
+    Assert.equal(receipt.status, 'exhausted', JSON.stringify(receipt))
+    Assert.equal(receipt.requests, 1)
+    Assert.equal(receipt.attempts, 2)
+    Assert.equal(receipt.coverage.pages, 2)
+    Assert.equal(receipt.coverage.records, 2)
+    Assert.equal(receipt.last.outcome, 'quiet')
+    Assert.equal(receipt.handoff.outcome, 'proposed')
+    Assert.equal(receipt.handoff.occurrence.stage, 'request_reserved')
+    Assert.equal(receipt.last.occurrence.stage, 'reading')
+    Assert.equal(receipt.execution.task.status, 'recorded')
+    Assert.equal(receipt.execution.task.attempt, null)
+    Assert.deepEqual(receipt.execution.actions, [])
+    const afterAttention = await api({ op: 'snapshot' })
+    const suggested = afterAttention.tasks.find((task: { binding: { context: { task: string } } }) => task.binding.context.task === receipt.handoff.task)
+    Assert.equal(suggested.state.status, 'recorded')
+    Assert.match(suggested.details.rationale, /issues\/9/)
+    Assert.equal(afterAttention.tasks.length, beforeAttention.tasks.length + 1)
+    Assert.deepEqual(afterAttention.task_attempts, beforeAttention.task_attempts)
+    Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Verify issue schedule/)
+    console.log('PASS hosted attention: private metadata checkpoint, one fresh Codex turn, unstarted task, unchanged pass quiet')
+    const proposed = receipt.handoff.task
+    const activate = { command: 'change', id: proposed, revision: suggested.revision, change: { command: 'start' } }
+    await api({ op: 'tasks', command: activate }, member, 409)
+    await task(activate)
+    const executionDeadline = Date.now() + 30000
+    for (;;) {
+      const snapshot = await api({ op: 'snapshot' })
+      const latest = snapshot.task_attempts.find((attempt: { task: string }) => attempt.task === proposed)
+      if (latest && latest.state.status !== 'reserved') {
+        Assert.equal(latest.state.status, 'finished', JSON.stringify(latest))
+        Assert.equal(snapshot.task_worker.quota.turns, 6)
+        Assert.equal(snapshot.task_worker.quota.requests, 18)
+        break
+      }
+      if (Date.now() > executionDeadline) throw new Error('Attention task never settled')
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    const reviewable = await task({ command: 'read', id: proposed })
+    Assert.equal(reviewable.state.status, 'reviewable')
+    Assert.match(reviewable.state.summary, /Timing still unverified/)
+    const attentionResult = await attention(readAttention)
+    Assert.equal(attentionResult.execution.task.status, 'reviewable')
+    Assert.equal(attentionResult.execution.task.attempt.status, 'finished')
+    Assert.deepEqual(attentionResult.execution.actions, [])
+    Assert.deepEqual(attentionResult.coverage, receipt.coverage)
+    console.log('PASS approved attention task: fresh issue metadata, quota and reviewable result without acceptance')
     const drift = await fetch(base + '/__fixture/issue-drift', { method: 'POST', body: source.session })
     Assert.deepEqual(await drift.json(), { withheld: true, reads: 1 })
     console.log('PASS GitHub Issues: scoped catalog, invalid arguments, unavailable tool, stale detail, refresh, 403 without retry, private readback and drift refusal')
+    const updated = (await api(diagnostic)).catalog.pin
+    await attention({ ...enable, revision: attentionResult.revision }, 409)
+    await attention({ ...enable, revision: attentionResult.revision, pin: updated,
+      policy: { ...enable.policy, timeout_ms: 5000, page_items: 4 } })
+    const recoveryDeadline = Date.now() + 30000
+    while (!(await (await fetch(base + '/__fixture/in-flight')).json() as { waiting: boolean }).waiting) {
+      if (Date.now() >= recoveryDeadline) throw new Error('Attention did not reach dispatch')
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    const interrupted = await attention(readAttention)
+    Assert.equal(interrupted.current.stage, 'request_reserved')
+    await stop()
+    proc = spawn()
+    base = await listen()
+    let recovered = await attention(readAttention)
+    while (recovered.status === 'running' && Date.now() < recoveryDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      recovered = await attention(readAttention)
+    }
+    Assert.equal(recovered.status, 'incomplete')
+    Assert.equal(recovered.last.reason, 'expired_without_confirmation')
+    Assert.deepEqual(recovered.last.occurrence, interrupted.current)
+    Assert.deepEqual(recovered.coverage, interrupted.coverage)
+    Assert.deepEqual(recovered.handoff, receipt.handoff)
+    Assert.equal(recovered.requests, interrupted.requests)
+    Assert.equal(recovered.attempts, interrupted.attempts)
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
+    Assert.equal((await attention({ op: 'pause', revision: recovered.revision })).status, 'paused')
+    console.log('PASS attention SIGKILL after dispatch: durable checkpoint, expired occurrence, no replay or new task')
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')

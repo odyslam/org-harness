@@ -24,7 +24,7 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
   let previous: unknown
   const execute = async (command: unknown, signal?: AbortSignal): Promise<unknown> => {
     signal?.throwIfAborted()
-    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source } : {}) })
+    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
     signal?.throwIfAborted()
     return value
   }
@@ -92,6 +92,7 @@ export declare namespace connect {
     provider?: string
     model?: string
     hand?: Pick<Hand.create.ReturnType, 'bind' | 'remote'>
+    sourceEvent?: unknown
     github?: {
       source: unknown
       read(read: unknown, previous: unknown, signal: AbortSignal): Promise<ToolResult & { continuation?: unknown }>

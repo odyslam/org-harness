@@ -325,6 +325,14 @@ live model quality, external-source coverage or full end-to-end equivalence.
 
 ### Hosted execution
 
+[Scheduled attention](CLOUDFLARE.md#scheduled-attention) can create a
+`recorded` task. Review its evidence and start the current revision explicitly.
+A task using GitHub needs [task reads](CLOUDFLARE.md#github-issues) in its
+pinned account. Every hosted dispatch rechecks the catalog before charging
+quota. A catalog replacement during a turn also prevents a late success at
+settlement, even if the same account reconnects before restart. Reconcile
+any uncertain effect separately.
+
 The [host Worker](CLOUDFLARE.md#host-worker) runs the owner's tasks without an
 open client. Recording a task does not start it. An explicit start, delegation,
 answer, matching one-shot notification or follow-up produces the event that can

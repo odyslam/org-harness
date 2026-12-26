@@ -18,7 +18,8 @@ async function settings(file = Path.join(root, 'deploy.local.json')) {
   for (const key of required) if (typeof value[key] !== 'string' || !value[key]) throw new Error(`${Path.basename(file)}: "${key}" required`)
   if ('relaySecret' in value || 'RELAY_SECRET' in value) throw new Error('Put RELAY_SECRET in host/.secrets.json only')
   if ('githubIssuesToken' in value || 'GITHUB_ISSUES_TOKEN' in value) throw new Error('Put GITHUB_ISSUES_TOKEN in host/.secrets.json only')
-  if (value.githubIssues && Object.keys(value.githubIssues).some(key => !['scope','account','configuration','login','viewer_id','repository','repository_id'].includes(key))) throw new Error('Unexpected GitHub Issues setting')
+  if (value.githubIssues?.task_reads !== undefined && typeof value.githubIssues.task_reads !== 'boolean') throw new Error('GitHub task_reads must be a boolean')
+  if (value.githubIssues && Object.keys(value.githubIssues).some(key => !['scope','account','configuration','login','viewer_id','repository','repository_id','task_reads'].includes(key))) throw new Error('Unexpected GitHub Issues setting')
   return value
 }
 

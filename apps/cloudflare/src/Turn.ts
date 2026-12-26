@@ -11,7 +11,7 @@ export function configuration(configuration: Contracts.AgentConfiguration, sessi
 export function dispatch(options: dispatch.Options): Contracts.RuntimeOptions['dispatch'] {
   return async (request, signal, timing) => {
     await options.check()
-    options.charge(request.length)
+    await options.charge(request.length)
     const response = await options.send(request, AbortSignal.any([signal, options.signal]), timing, options.check)
     try { await options.check(); return response }
     catch (error) { await response.body?.cancel(); throw error }
@@ -23,6 +23,6 @@ export declare namespace dispatch {
     send: ProviderDispatch
     signal: AbortSignal
     check(): Promise<void>
-    charge(bytes: number): void
+    charge(bytes: number): unknown
   }
 }

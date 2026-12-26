@@ -27,7 +27,7 @@ export async function create(options: create.Options) {
   }
   execute({ op: 'bind', binding: options.binding, selection: { provider: options.configuration.provider, model: options.configuration.model } })
   await authorize(identity, options.event)
-  await Session.connect({ organization: options.organization, ...identity, provider: options.configuration.provider, model: options.configuration.model, ...options.connection })
+  await Session.connect({ organization: options.organization, ...identity, provider: options.configuration.provider, model: options.configuration.model, ...options.connection, sourceEvent: options.event })
   let active: Active | undefined
   const run = async (input: Dispatch, job: Active) => {
     const command = (op: string, fields = {}) => execute({ op, process, request: input.request, ...fields })
@@ -43,7 +43,7 @@ export async function create(options: create.Options) {
     try {
       await check()
       const connection = await Session.connect({ organization: options.organization, ...identity,
-        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, signal: job.abort.signal })
+        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, sourceEvent: input.event, signal: job.abort.signal })
       report = await Native.run({
         module: options.agentModule, sql,
         session: identity.session, request: input.request, metadata: input.event ?? {}, recover: input.recover,

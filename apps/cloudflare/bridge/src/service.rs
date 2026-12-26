@@ -95,6 +95,7 @@ pub enum Command {
         #[serde(default)]
         history: bool,
         github: Option<Box<github::Source>>,
+        source_event: Option<Box<org_harness::tasks::TaskEvent>>,
     },
 }
 
@@ -357,6 +358,7 @@ pub async fn execute(
             command,
             history,
             github,
+            source_event,
         } => {
             let current = directory.load().await?;
             current.authorize_scope(&scope)?;
@@ -368,7 +370,7 @@ pub async fn execute(
                 Arc::new(Brain::open(sql.clone(), owner, binding.clone(), limits.into()).await?);
             let mut policy = HarnessPolicy::from_brain(brain.clone())?;
             let mut tools = brain.tools(Arc::new(Factory(binding.clone())))?;
-            match brain.tasks().read(binding.context().task()).await {
+            let attached = match brain.tasks().read(binding.context().task()).await {
                 Ok(task) => {
                     task.authorize(&binding)?;
                     policy = policy.task(brain.tasks().clone(), limits.result_bytes)?;
@@ -380,10 +382,14 @@ pub async fn execute(
                         )?
                         .into_tools(),
                     );
+                    true
                 }
-                Err(Error::NotFound) => policy = policy.foreground(),
+                Err(Error::NotFound) => {
+                    policy = policy.foreground();
+                    false
+                }
                 Err(error) => return Err(error),
-            }
+            };
             let issues =
                 match (github.as_deref(), brain.catalog()) {
                     (Some(source), Some(record))
@@ -391,15 +397,19 @@ pub async fn execute(
                             matches!(c.tool.name.as_str(), github::LIST | github::READ)
                         }) =>
                     {
-                        if SessionRegistry::open(sql.clone())
-                            .await?
-                            .start_state(&scope, &session)
-                            .await?
-                            .is_none()
-                            || !matches!(
-                                brain.tasks().read(binding.context().task()).await,
-                                Err(Error::NotFound)
-                            )
+                        if attached {
+                            if !source.task_reads || history {
+                                return Err(Error::AccessDenied);
+                            }
+                            let event = source_event.as_deref().ok_or(Error::AccessDenied)?;
+                            task_permit(&brain, &binding, event, sql.clone(), limits.state_bytes)
+                                .await?;
+                        } else if source_event.is_some()
+                            || SessionRegistry::open(sql.clone())
+                                .await?
+                                .start_state(&scope, &session)
+                                .await?
+                                .is_none()
                         {
                             return Err(Error::AccessDenied);
                         }
@@ -506,14 +516,8 @@ pub async fn execute(
                     if *attached != binding {
                         return Err(Error::BindingConflict);
                     }
-                    let current = brain.tasks().check_event(&binding, &event).await?;
-                    if current.state().terminal()
-                        || brain.tasks().latest_event(&binding).await?.as_ref() != Some(&*event)
-                    {
-                        return Err(Error::RevisionConflict);
-                    }
-                    let attempts = TaskAttempts::open(sql, scope, limits.state_bytes).await?;
-                    let started = attempts.reserved_at(&binding, event.revision).await?;
+                    let started =
+                        task_permit(&brain, &binding, &event, sql, limits.state_bytes).await?;
                     Ok(json!({"authorized":true,"started_at_ms":started}))
                 }
                 SessionCommand::HandManage { binding: attached } => {
@@ -784,4 +788,23 @@ async fn before(
         PolicyDecision::Continue => Ok(()),
         PolicyDecision::Block(message) => Err(Error::InvalidInput(message)),
     }
+}
+
+async fn task_permit(
+    brain: &Brain,
+    binding: &SessionBinding,
+    event: &org_harness::tasks::TaskEvent,
+    sql: Arc<dyn nanocode_durability_core::Sql + Send + Sync>,
+    bytes: std::num::NonZeroUsize,
+) -> Result<i64, Error> {
+    let current = brain.tasks().check_event(binding, event).await?;
+    if current.state().terminal()
+        || brain.tasks().latest_event(binding).await?.as_ref() != Some(event)
+    {
+        return Err(Error::RevisionConflict);
+    }
+    TaskAttempts::open(sql, binding.context().scope().clone(), bytes)
+        .await?
+        .reserved_at(binding, event.revision)
+        .await
 }

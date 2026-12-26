@@ -165,6 +165,9 @@ impl DeskState {
                 attention_enabled,
             } => {
                 self.learning_enabled = learning_enabled;
+                if self.attention_enabled && !attention_enabled {
+                    self.attention_epoch = increment(self.attention_epoch)?;
+                }
                 self.attention_enabled = attention_enabled;
             }
             Command::ProposeInference {

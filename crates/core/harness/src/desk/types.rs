@@ -14,6 +14,8 @@ pub struct DeskState {
     pub revision: u64,
     pub learning_enabled: bool,
     pub attention_enabled: bool,
+    #[serde(default)]
+    pub attention_epoch: u64,
     pub sources: BTreeMap<String, Source>,
     pub candidates: BTreeMap<String, LearningCandidate>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -34,6 +36,7 @@ impl DeskState {
             revision: 0,
             learning_enabled: true,
             attention_enabled: true,
+            attention_epoch: 0,
             sources: BTreeMap::new(),
             candidates: BTreeMap::new(),
             reviews: BTreeMap::new(),

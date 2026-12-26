@@ -96,6 +96,17 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       throw new Error('Incorrect relay request')
     const body = await input.text()
     const payload = JSON.parse(body)
+    if (body.includes('Triage this private work queue')) {
+      if (body.includes('I_interrupted')) {
+        await new Promise<void>(resolve => { release = resolve })
+        throw new Error('Interrupted attention was replayed')
+      }
+      if (payload.store !== false || payload.model !== 'gpt-6.2-astra' || !body.includes('I_plan') || !body.includes('Release timing') ||
+          payload.tools?.length || /I_closed|history_query|memory_read|actions_prepare|SOURCE_ONLY_SENTINEL|PRIVATE_|Check timeline/.test(body))
+        throw new Error('Attention scope or tools')
+      return Provider.response(null, 'codex', JSON.stringify({ decision: 'propose', source_id: 'I_plan',
+        details: { title: 'Verify issue schedule', description: 'Confirm current timing with a fresh read.', rationale: 'Launch dependency.' } }))
+    }
     if (payload.store !== false || payload.model !== 'gpt-6.2-astra' || payload.max_output_tokens !== 8192 ||
         !body.includes('memory') || body.includes('PRIVATE_')) throw new Error('Incorrect native model request')
     const history = body.includes('history_query')
@@ -132,6 +143,17 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (body.includes('Continue the host-bound task')) {
       if (history) throw new Error('Task received history access')
       if (body.includes('Inspect authorized context')) throw new Error('Private foreground transcript in task')
+      if (body.includes('github_issues_list')) {
+        const records = payload.input.filter((part: { type: string }) => part.type === 'function_call_output')
+        if (records.length === 0) return Provider.response({ name: 'current_task_read', input: {} }, 'codex')
+        if (!body.includes('Verify issue schedule')) throw new Error('Missing attention proposal')
+        if (records.length === 1) return Provider.response({ name: 'github_issues_list', input: { limit: 3 } }, 'codex')
+        if (!records[1].output.includes('I_plan')) throw new Error('Missing current source')
+        if (records.length === 2) return Provider.response({ name: 'current_task_outcome',
+          input: { revision: 2, summary: 'Timing still unverified. Check issue 9 before relying on the schedule.' } }, 'codex')
+        if (records.length !== 3) throw new Error('Unexpected attention task continuation')
+        return Provider.response(null, 'codex')
+      }
       if (body.includes('cancel-in-flight')) {
         if (!payload.input.some((part: { type: string }) => part.type === 'function_call_output'))
           return Provider.response({ name: 'current_task_read', input: {} }, 'codex')

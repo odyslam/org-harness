@@ -1,4 +1,5 @@
 mod response;
+mod sweep;
 use super::{
     CompactRecord, Detail, PageResult, SourceFailure, SourcePage, SourceReader,
     validate_compact_page,
@@ -12,6 +13,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::num::{NonZeroU32, NonZeroUsize};
+pub use sweep::Sweep;
 
 pub const LIST: &str = "github_issues_list";
 pub const READ: &str = "github_issue_read";
@@ -29,6 +31,8 @@ pub struct Source {
     viewer_id: String,
     repository: String,
     repository_id: String,
+    #[serde(default)]
+    pub task_reads: bool,
 }
 
 impl Source {
@@ -64,7 +68,14 @@ impl Source {
             accounts: vec![Account {
                 id: self.account.clone(),
                 service: "github".into(),
-                label: format!("{} ({})", self.repository, self.repository_id),
+                label: if self.task_reads {
+                    format!(
+                        "{} ({}) with task reads",
+                        self.repository, self.repository_id
+                    )
+                } else {
+                    format!("{} ({})", self.repository, self.repository_id)
+                },
                 self_identity: format!("{} ({})", self.login, self.viewer_id),
                 configuration: self.configuration.clone(),
                 health: Health::Available,
@@ -95,6 +106,10 @@ impl Source {
         record: &CatalogRecord,
     ) -> Result<Catalog, Error> {
         record.authorize(binding)?;
+        self.reviewed(record)
+    }
+
+    pub fn reviewed(&self, record: &CatalogRecord) -> Result<Catalog, Error> {
         let catalog = self.catalog(&record.scope, record.catalog.execution.clone())?;
         if !record.catalog.accounts.contains(&catalog.accounts[0])
             || !catalog
@@ -247,7 +262,7 @@ impl Read {
             });
         }
         let (result, inputs) = match self.decode(status, body) {
-            Ok(data) => data,
+            Ok(data) => (data.result, data.inputs),
             Err((kind, repair)) => (
                 PageResult::Unavailable {
                     kind,

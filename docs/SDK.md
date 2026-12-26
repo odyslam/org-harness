@@ -159,6 +159,13 @@ file. Only build a capability here when these foundations cannot express it.
   selects the earliest due one. The Worker applies the next alarm in the same
   storage transaction. The organization index never receives review deadlines,
   transcript content or proposals.
+- **[Scheduled attention](CLOUDFLARE.md#scheduled-attention)** uses one separate
+  directory object for the owner's series. Rust issues the source queries,
+  checks the returned pages with `SourceReader` and reserves one model
+  request at most. It stores the series and checkpoint through nanocode SQL.
+  The object relays the Rust deadline to a platform alarm and submits only
+  the admitted attempt to `Session.run`. A disconnected object can settle
+  an expired occurrence without recovering or replaying inference.
 - **Session execution** shares one host binding for chat, tasks and review.
   The SDK's Cloudflare `Session.run` opens a private runtime, calls
   `Session.drive` for the admitted request ID and disposes the runtime.
@@ -319,6 +326,5 @@ statistical, business or production acceptance. No reviewed published score clos
 this harness's learning/usefulness gates.
 
 The [capability ledger](IDEAS.md#implementation-order) applies this reuse boundary
-to S1–S5. Source review alone neither changes dependency pins nor closes a Partial
-row. New work should be the smallest missing Rust policy or host adapter on these
-foundations, with a contract check before replacing current behavior.
+to S1–S5. Verify the pinned package and exercise the existing contract
+before adding a Rust policy or host adapter.

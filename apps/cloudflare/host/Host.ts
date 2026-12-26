@@ -64,6 +64,10 @@ export function directory(env: Env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName(env.ORGANIZATION)) as unknown as DirectoryObject
 }
 
+export function attention(env: Env) {
+  return env.DIRECTORY.get(env.DIRECTORY.idFromName('attention/' + env.ORGANIZATION)) as unknown as DirectoryObject
+}
+
 export function session(env: Env, id: string) {
   return env.SESSIONS.get(env.SESSIONS.idFromName(`${env.ORGANIZATION}/${id}`)) as unknown as SessionObject
 }

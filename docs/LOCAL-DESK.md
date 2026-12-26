@@ -238,6 +238,11 @@ Ticket fixes, dependency advisories and CRM or BD intake are `template` entries.
 No integration exists for them, so they have no control, never run and refuse
 `workflow_set`.
 
+The [hosted attention series](CLOUDFLARE.md#scheduled-attention) also checks
+`source-attention` before each source read and model dispatch. Turning it
+off invalidates the series. Enabling it again leaves the previous grant
+invalid. The local desk has no connected-source alarm.
+
 ## Activity
 
 The Activity view (`activity.js`) shows the work agents started. It reads the

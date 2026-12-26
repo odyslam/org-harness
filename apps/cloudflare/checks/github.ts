@@ -13,6 +13,18 @@ export async function request(input: Request) {
   if (variables.repo !== 'R_product' || !query.startsWith('query ') || query.includes('mutation') || !query.includes('viewer{id login}'))
     throw new Error('Wrong repository or query')
   if (variables.first === 2) return new Response('DENIED_BODY_WITHHOLD', { status: 403 })
+  if (variables.first === 4) {
+    const interrupted = { ...issue, id: 'I_interrupted', number: 12, url: 'https://github.com/example/product/issues/12' }
+    const issues = { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [interrupted] }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
+  }
+  if (variables.first === 3) {
+    const next = variables.after === null
+    if ((!next && variables.after !== 'checkpoint') || !query.includes('issues(first:') || query.includes(' body')) throw new Error('Unexpected checkpoint read')
+    const closed = { ...issue, id: 'I_closed', number: 11, url: 'https://github.com/example/product/issues/11', state: 'CLOSED' }
+    const issues = { totalCount: 2, pageInfo: { hasNextPage: next, endCursor: next ? 'checkpoint' : null }, nodes: [next ? issue : closed] }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
+  }
   const n = ++calls
   const item = n >= 3 ? { ...issue, updatedAt: update } : issue
   let result

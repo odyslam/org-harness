@@ -57,12 +57,15 @@ struct Issue {
     body: Option<String>,
 }
 
+pub(super) struct Decoded {
+    pub result: PageResult<CompactRecord>,
+    pub inputs: Vec<Key>,
+    pub total: Option<usize>,
+    pub open: Vec<String>,
+}
+
 impl Read {
-    pub(super) fn decode(
-        &self,
-        status: u16,
-        body: &str,
-    ) -> Result<(PageResult<CompactRecord>, Vec<Key>), Failure> {
+    pub(super) fn decode(&self, status: u16, body: &str) -> Result<Decoded, Failure> {
         match status {
             200 => (),
             401 => {
@@ -110,7 +113,7 @@ impl Read {
         {
             return Err(ACCESS);
         }
-        let (issues, next) = match &self.selection {
+        let (issues, next, total) = match &self.selection {
             Selection::Page { first, after } => {
                 let Issues {
                     total_count,
@@ -135,12 +138,13 @@ impl Read {
                 } else {
                     None
                 };
-                (nodes, next)
+                (nodes, next, Some(total_count))
             }
-            Selection::Issue(_) => (vec![reply.node.issue.ok_or(CHANGED)?], None),
+            Selection::Issue(_) => (vec![reply.node.issue.ok_or(CHANGED)?], None, None),
         };
         let mut numbers = std::collections::BTreeSet::new();
         let mut inputs = vec![];
+        let mut open = vec![];
         let mut records = vec![];
         for issue in issues {
             if !numbers.insert(issue.number)
@@ -156,6 +160,9 @@ impl Read {
                     )
             {
                 return Err(SCHEMA);
+            }
+            if issue.state == "OPEN" {
+                open.push(issue.id.clone());
             }
             let key = Key {
                 id: issue.id.clone(),
@@ -190,6 +197,11 @@ impl Read {
                 detail,
             });
         }
-        Ok((PageResult::Available { records, next }, inputs))
+        Ok(Decoded {
+            result: PageResult::Available { records, next },
+            inputs,
+            total,
+            open,
+        })
     }
 }

@@ -207,13 +207,16 @@ contract for a reviewed account. The [Rust adapter](../crates/runtime/harness/sr
 compares the scope, account, configuration, viewer, repository and both tool
 contracts with the session's pinned catalog. It checks response identity
 on every page and detail read. The desk's `local-imports` catalog namespace
-is separate from the source account in each result.
+is separate from the source account in each result. [Scheduled attention](CLOUDFLARE.md#scheduled-attention)
+uses the same Rust query and decoder. It requires the full page chain before
+advancing a checkpoint. The separate `task_reads` host choice is visible in
+the reviewed account label and changes the pin.
 
 - A listing carries the account, configuration, repository, observation
   time, issue node IDs, state, titles, URLs, update times and omitted fields.
   `detail_inputs` binds the issue number, node ID and update time. Model text
   cannot provide an arbitrary cursor or number for a network request.
-- A complete listing fits in one page, including a verified empty listing.
+- For a single tool call a complete listing fits in one page, including a verified empty listing.
   A page with more results is incomplete. A suffix is incomplete even at
   the last cursor because it excludes earlier pages. Sorting by update time
   allows entries to move between calls. Use fresh detail for a decision.

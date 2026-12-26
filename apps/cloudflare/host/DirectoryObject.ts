@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import * as Attention from './Attention.ts'
 import * as Host from './Host.ts'
 import type { Admitted, Env, Member } from './Host.ts'
 
@@ -73,7 +74,11 @@ export class DirectoryObject extends DurableObject<Env> {
       return retry
     }
   }
+  async attention(control: unknown) {
+    return Attention.control(this.ctx.storage, this.env, control)
+  }
   override async alarm(): Promise<void> {
+    if (await this.ctx.storage.get('attention')) return Attention.alarm(this.ctx.storage, this.env)
     const retry = Date.now() + Host.taskRetryMs
     await this.ctx.storage.setAlarm(retry)
     const next = await this.#tasks(retry)

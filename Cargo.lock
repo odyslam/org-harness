@@ -1314,6 +1314,7 @@ name = "org-harness-desk"
 version = "0.1.0"
 dependencies = [
  "nanocode-agent",
+ "nanocode-digest",
  "nanocode-durability-core",
  "nanocode-platform",
  "nanocode-turnlog",

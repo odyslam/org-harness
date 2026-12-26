@@ -9,6 +9,7 @@ publish.workspace = true
 org-harness-runtime.workspace = true
 org-harness-workbench.workspace = true
 nanocode-agent.workspace = true
+nanocode-digest.workspace = true
 nanocode-durability-core.workspace = true
 nanocode-platform.workspace = true
 nanocode-turnlog.workspace = true

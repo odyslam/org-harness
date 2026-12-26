@@ -35,6 +35,10 @@ pub enum Request {
     /// Admits at most one runnable task for a host-run turn.
     TaskAdmit {},
     TaskActive {},
+    Attention {
+        host: Box<org_harness_desk::desk::attention::Host>,
+        command: Box<org_harness_desk::desk::attention::Command>,
+    },
     TaskPass {
         stale_ms: std::num::NonZeroU32,
         quota: Option<String>,
@@ -91,6 +95,18 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
             .foreground_binding(&command.principal, &session)
             .await
             .and_then(|binding| Ok(serde_json::to_value(binding)?)),
+        Request::Attention {
+            host,
+            command: attention,
+        } => Ok(team
+            .attention(
+                &command.principal,
+                org_harness_desk::desk::now().map_err(|_| Error::InvalidRecord)?,
+                *host,
+                *attention,
+            )
+            .await
+            .map_err(|_| Error::AccessDenied)?),
         Request::TaskAdmit {} => team.task_admit(&command.principal).await,
         Request::TaskActive {} => team
             .task_active(&command.principal)

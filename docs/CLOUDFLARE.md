@@ -14,7 +14,8 @@ task and approval decisions. The host supplies identity and transport.
 | Entry point | Example Worker commands | Verification boundary |
 | --- | --- | --- |
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
-| [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Scripted Codex in private foreground chat, with synthetic GitHub responses. |
+| [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
+| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Two sweeps, one proposed task, separate human start and current evidence readback. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. No hosted agent turns in spaces. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
@@ -907,12 +908,18 @@ in one repository during private foreground chat. It starts disabled.
 The host fixes the route and holds a separate read credential. Neither model
 sign-in nor catalog edits can select a different repository or grant access.
 
-**Check the task impact before enabling it.** The Team catalog applies to the
-member's tasks too. A task pinned to a catalog requiring these tools fails
-the existing installation check because automatic tasks have no GitHub
-transport. Use a separate member scope from the automatic task owner when
-both workflows are needed. Changing a catalog also invalidates previous pins.
-No shared space or scheduled review receives this transport.
+**Decide whether tasks may read this account before reviewing the catalog.**
+The default is foreground only. To grant read access to explicitly started
+tasks too, set `"task_reads":true` inside `githubIssues`, update `configuration`
+and inspect the new account label in `github_catalog`. The host and the
+reviewed catalog must agree. A task pinned to required issue tools cannot
+run without this grant. A changed catalog invalidates old bindings. Use
+separate member scopes if tasks should have a different tool set.
+
+The Rust bridge requires an active, reserved event for that task and session.
+It rechecks the event and the catalog when releasing results. Task sessions
+receive no cross-session history transport. Shared spaces and scheduled
+memory reviews receive no issue tools.
 
 1. In `apps/cloudflare/host/deploy.local.json` add `githubIssues` with the
    following shape. Use the actual scope, GitHub login, viewer node ID,
@@ -959,7 +966,7 @@ the call. A permission failure leaves coverage incomplete. Report the gap,
 continue with authorized evidence and leave any access change to the member.
 
 The [transport](../apps/cloudflare/host/GitHub.ts) sends only the two Rust
-queries to `https://api.github.com/graphql` with redirects disabled. Pages
+queries to `https://api.github.com/graphql` with redirects disabled. Tool calls
 use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).
 Each read checks the returned viewer and repository. The organization
 rechecks membership, directory revision and the catalog before release.
@@ -967,7 +974,71 @@ Raw responses stay in the private object during processing. Projected text
 can reach the selected provider and persist in the caller's private tool
 history. An agent can copy evidence into a work product. Existing memory
 publication and action approval rules still apply. This integration has
-no issue mutation, comment, automatic retry or polling operation.
+no issue mutation, comment or automatic retry. A separate, explicitly
+scheduled check can read listing metadata.
+
+## Scheduled attention
+
+The owner can authorize a finite series of private checks of **one reviewed
+GitHub Issues account**. It starts paused. A matching source, host model and
+catalog pin are required. The series permits reading issue metadata and
+sending a bounded work summary to the selected model. It grants no issue
+detail reads, task starts, memory writes, business actions or recurring
+delegation. Task reads have their own [host setting](#github-issues).
+
+1. Install and review the source for the owner. Check `host_health.catalog.pin`
+   and the independent `source-attention` switch in [workflows](LOCAL-DESK.md#workflows).
+   Turning the switch back on does not restore a previous series.
+2. Call `POST /api` with `{"op":"attention","control":{"op":"read"}}`.
+   Use its `revision` and the reviewed catalog pin in an enable request.
+   These example limits allow three checks, at least one hour apart, with
+   up to four pages of 25 items and one model request per check.
+
+```json
+{"op":"attention","control":{"op":"enable","revision":0,"pin":{"revision":1,"digest":"replace-with-reviewed-digest"},"policy":{"interval_ms":3600000,"attempts":3,"pages":4,"page_items":25,"timeout_ms":60000,"request_bytes":500000}}}
+```
+
+3. Read again to inspect `current`, `last`, `coverage` and `handoff`. To stop,
+   use `{"op":"attention","control":{"op":"pause","revision":4}}` with the
+   current revision. Pause fences late results. It cannot recall a request
+   already sent. After interruption, inspect the last outcome and issue a
+   fresh grant if needed. A stale revision is refused.
+
+The first check is due immediately. Later checks wait from the previous
+completion, so missed alarms do not create a burst. The Worker uses a
+dedicated object in the existing directory namespace. Rust owns the series,
+the per-attempt deadline, catalog and account checks and the checkpoint.
+The host arms recovery before requesting work. A lost reply can leave
+an attempt unconfirmed. Expiry stops the series without resubmission.
+
+A sweep starts at the first page. It verifies the viewer, repository,
+cursor chain, distinct IDs and URLs, stable total count and final count.
+The page size is 1–100. Host input, output and storage limits still apply
+to the aggregate. Incomplete pages, errors and budget exhaustion leave
+the prior checkpoint intact. Coverage describes the visible listing
+during traversal. Concurrent edits can evade detection. Bodies, comments,
+deleted issues and hidden history are outside coverage.
+
+`coverage` records the latest complete traversal independently of model
+success. The organization keeps fingerprints, compact receipts and any
+recorded tasks. Changed open issues can reach a fresh tool-free nanocode
+turn with the account map, last handoff, private task titles and statuses,
+attempt times, suppression IDs and action statuses. This private object
+can retain native gates. No member transcript, message body or source
+credential enters the attention prompt. Treat titles as untrusted.
+An unchanged issue or one with an active proposal requires no model call.
+After completion or cancellation, a changed issue can produce a new
+recorded task. The earlier task stays closed.
+
+`requests` counts reserved model calls, including uncertain dispatch.
+`last.occurrence` identifies the check and its last stage. A quiet decision
+acknowledges the offered changes. A proposal acknowledges only its selected
+issue. An exact active task title match points to existing work. Otherwise inspect
+the recorded task via `tasks/read` before choosing to start it.
+`execution.task` shows the live task and attempt state for the last handoff.
+`execution.actions` lists separate action states. A finished turn, a
+reviewable task, an accepted action and verified readback are different
+observations. No check can approve its own proposal.
 
 ## Private history
 
