@@ -4,7 +4,7 @@ use crate::{
     memory::{MemoryRecord, MemorySpace},
 };
 use nanocode_gatelog::{GateStore, Session};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "snake_case", deny_unknown_fields)]
@@ -241,6 +241,7 @@ async fn batch(
         confirm.push(request(state, id, Some(source.revision)));
     }
     let mut concepts: Vec<Concept> = vec![];
+    let mut by_target = BTreeMap::new();
     let mut coverage = vec![];
     for page in std::iter::once(snapshot(state, sql).await?).chain(snapshots) {
         coverage
@@ -255,18 +256,16 @@ async fn batch(
                 .as_ref()
                 .ok_or(Error::InvalidRecord)?
                 .target;
-            if let Some(group) = concepts
-                .iter_mut()
-                .find(|g| g.space == target.space && g.id == target.id)
-            {
-                group.candidates.push(item);
-            } else {
+            let key = (target.space.clone(), target.id.clone());
+            let position = by_target.entry(key).or_insert_with(|| {
                 concepts.push(Concept {
                     space: target.space.clone(),
                     id: target.id.clone(),
-                    candidates: vec![item],
+                    candidates: vec![],
                 });
-            }
+                concepts.len() - 1
+            });
+            concepts[*position].candidates.push(item);
         }
     }
     Ok(Batch {
@@ -322,7 +321,8 @@ pub(super) async fn finish(
         let mut groups = vec![];
         let mut conflicts = 0;
         let mut stale = 0;
-        for (mut concept, current) in batch.concepts.into_iter().zip(result.notes) {
+        let mut by_title = BTreeMap::new();
+        for (mut concept, current) in batch.concepts.into_iter().zip(&result.notes) {
             if concept.id != current.id || concept.space != current.space {
                 return Err(Error::RevisionConflict);
             }
@@ -345,7 +345,22 @@ pub(super) async fn finish(
             });
             conflicts += usize::from(competing);
             stale += usize::from(changed);
-            groups.push(json!({"current":current,"competing":competing,"stale":changed,"candidates":concept.candidates}));
+            let mut group = json!({"current":current,"competing":competing,"stale":changed,"candidates":concept.candidates});
+            let title = note
+                .title
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            let first = by_title
+                .entry((&current.space, &note.kind, title))
+                .or_insert(current);
+            if first.id != current.id {
+                let finding = note.compare(&first.note()?.document);
+                group["related"] =
+                    json!({"id":first.id,"revision":first.revision,"finding":finding});
+            }
+            groups.push(group);
         }
         (
             Summary::Compared {

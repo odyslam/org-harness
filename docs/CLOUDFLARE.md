@@ -740,6 +740,12 @@ forgotten note fails that check. Only the space and ID go to the memory
 reader. The excerpt and explanation stay private. For a new concept,
 omit `correction` or use `null`.
 
+[Related search and comparison](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes)
+can locate a concept under another ID. The comparison peer never counts
+as the proposal target read. A verified proposal repeating the current body
+returns `unchanged` without consuming a proposal slot. Request charges and
+finish checks still apply.
+
 The suggested target never fills the publication copy. Inspect the current
 revision and choose the audience, target, kind and safe text explicitly in
 `edit`. A later change still triggers the approval conflict path.
@@ -811,7 +817,16 @@ from each session’s `read`.
    stops joint review. Source sessions retain their independent schedules.
 
 The controller compares pending corrections by exact memory space and note
-ID. New concepts, saved copies and transcripts stay outside the comparison.
+ID. When current notes in separate groups share the same space, kind and
+title, later groups include `related` with the first note's ID, revision
+and [comparison finding](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
+Title matching lowercases and collapses whitespace. Each group compares
+only to the first match. This uses the notes already requested for pending
+corrections. It adds no transcript or note reads. The first match has no
+precedence. The stored conflict count still measures competing replacements
+for a single target. The cross-note hint stays in the private response.
+
+New concepts, saved copies and transcripts stay outside the comparison.
 The coordinator gets private excerpts for this request only. It never sends
 them to the organization to read a note. Unknown dates stay unknown.
 Ordering does not decide a winner. The comparison is a checked snapshot,

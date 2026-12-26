@@ -228,7 +228,9 @@ impl FunctionHandler for Learning {
                 if result.is_err() {
                     review.failures.fetch_add(1, Ordering::SeqCst);
                 }
-                review.calls.fetch_add(1, Ordering::SeqCst);
+                if !matches!(&result, Ok(value) if value["status"] == "unchanged") {
+                    review.calls.fetch_add(1, Ordering::SeqCst);
+                }
             }
             result.map_err(|error| error.to_string())
         })
@@ -269,6 +271,7 @@ impl Learning {
         } else {
             None
         };
+        let mut unchanged = false;
         let target = if let Some(target) = args.target {
             let memory = self.memory.as_ref().ok_or(Error::AccessDenied)?;
             let memory = match &current_access {
@@ -279,6 +282,7 @@ impl Learning {
             if current.revision != target.revision {
                 return Err(Error::RevisionConflict);
             }
+            unchanged = current.note()?.same_text(&args.document);
             Some(super::LearningTarget {
                 space: target.space,
                 id: target.id,
@@ -340,6 +344,9 @@ impl Learning {
             },
         };
         state.apply(command, observed)?;
+        if unchanged {
+            return Ok(json!({"status":"unchanged","memory_written":false}));
+        }
         let candidate = state.candidates.get(&id).ok_or(Error::InvalidRecord)?;
         let status = match candidate.state {
             super::LearningState::Proposed => "proposed",

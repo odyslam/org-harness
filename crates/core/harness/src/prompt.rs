@@ -3,8 +3,8 @@ use crate::{
     AccountId, Error, MemoryId, Revision, Scope, SessionBinding, SessionId, TaskId,
     actions::{AccountActions, Action},
     memory::{
-        Access, MemoryEntry, MemoryKind, MemoryLimits, MemoryPage, MemoryRecord, MemorySpace,
-        NoteRevision, NoteState, ScopedMemory,
+        Access, MemoryHint, MemoryLimits, MemoryPage, MemoryRecord, MemorySpace, NoteRevision,
+        NoteState, ScopedMemory,
     },
 };
 use serde::Serialize;
@@ -14,29 +14,6 @@ mod workflow;
 pub use workflow::tool_guidance;
 pub const TASK_PROMPT_V1: &str = include_str!("prompt/task_v1.md");
 pub const TASK_PROMPT: &str = TASK_PROMPT_V1;
-
-#[derive(Clone, Debug, Serialize)]
-struct MemoryHint {
-    id: MemoryId,
-    revision: NoteRevision,
-    title: String,
-    summary: String,
-    kind: MemoryKind,
-    modified_at_ms: i64,
-}
-
-impl From<MemoryEntry> for MemoryHint {
-    fn from(entry: MemoryEntry) -> Self {
-        Self {
-            id: entry.id,
-            revision: entry.revision,
-            title: entry.title,
-            summary: entry.summary,
-            kind: entry.kind,
-            modified_at_ms: entry.modified_at_ms,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct MemoryIndex {

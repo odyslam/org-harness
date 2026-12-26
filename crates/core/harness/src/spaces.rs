@@ -608,6 +608,7 @@ pub async fn purge(
     })
     .collect();
     for sql in [
+        "DELETE FROM org_memory_terms WHERE space = $1",
         "DELETE FROM org_memory WHERE space = $1",
         "DELETE FROM org_memory_receipts WHERE space = $1",
     ] {

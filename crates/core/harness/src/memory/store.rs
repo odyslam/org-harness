@@ -1,6 +1,8 @@
+mod related;
 use super::*;
 use crate::{Error, MemoryId};
 use nanocode_durability_core::{Sql, SqlAccess, SqlRow, SqlStatement};
+pub use related::{RelatedEntry, RelatedPage};
 use std::sync::Arc;
 
 const NOTES: &str = "CREATE TABLE IF NOT EXISTS org_memory (space TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, state TEXT NOT NULL, search_text TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY (space,id))";
@@ -50,6 +52,14 @@ impl MemoryStore {
                 },
                 SqlStatement {
                     sql: sql.dialect().pick(&BY_EDIT),
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: related::TERMS,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: related::BY_TERM,
                     params: vec![],
                 },
                 SqlStatement {
@@ -147,6 +157,7 @@ impl ScopedMemory {
             NoteState::Active { note } => ("active", format!("{}\n{}", note.title, note.summary)),
             NoteState::Forgotten => ("forgotten", String::new()),
         };
+        let postings = related::postings(&search)?;
         let rows = self
             .store
             .sql
@@ -181,6 +192,14 @@ impl ScopedMemory {
                     SqlStatement {
                         sql: RECEIPT,
                         params: vec![&space, mutation.request.as_str()],
+                    },
+                    SqlStatement {
+                        sql: related::REMOVE,
+                        params: vec![&space, mutation.id.as_str()],
+                    },
+                    SqlStatement {
+                        sql: self.store.sql.dialect().pick(&related::INSERT),
+                        params: vec![&space, mutation.id.as_str(), &next, &encoded, &postings],
                     },
                 ],
             )

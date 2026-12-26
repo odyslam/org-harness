@@ -88,6 +88,13 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
         assert!(run(wrong).await.is_err());
     }
     let get = json!({"op":"control","control":{"op":"read"}});
+    let mut same = propose.clone();
+    same["draft"]["replacement"] = json!("Use board.\r\n");
+    let before = run(get.clone()).await?;
+    assert_eq!(run(same.clone()).await?["status"], "unchanged");
+    assert_eq!(run(get.clone()).await?,before);
+    same["proof"]["epoch"] = json!(9);
+    assert!(run(same).await.is_err());
     assert_eq!(run(propose.clone()).await?["memory_written"], false);
     assert!(run(propose.clone()).await.is_err());
     assert!(

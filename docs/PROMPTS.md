@@ -316,6 +316,11 @@ body only after a scoped read. The [parity check](../apps/cloudflare/checks/pinn
 also exercises withdrawal, access loss and preference drift. See
 [SQL memory in the loop](ORGANIZATION-MEMORY.md#sql-memory-in-the-loop).
 
+A gap in this page can trigger [related discovery and comparison](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
+The tool schema is shared by foreground and scheduled review. Only a
+requested read supplies a body. The ranking and comparison run on demand,
+so a turn pays no automatic cross-note search cost.
+
 ### Pinned memory drift
 
 The session binding remains immutable. `assemble_turn_context` separately inspects

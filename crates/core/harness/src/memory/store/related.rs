@@ -1,0 +1,223 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
+
+pub(super) const TERMS: &str = "CREATE TABLE IF NOT EXISTS org_memory_terms (space TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL, term TEXT NOT NULL, PRIMARY KEY(space,id,revision,term))";
+pub(super) const BY_TERM: &str =
+    "CREATE INDEX IF NOT EXISTS org_memory_lookup ON org_memory_terms(space,term,id,revision)";
+pub(super) const REMOVE: &str = "DELETE FROM org_memory_terms WHERE space=$1 AND id=$2 AND revision <> (SELECT revision FROM org_memory WHERE space=$1 AND id=$2)";
+pub(super) const INSERT: [&str; 2] = [
+    "INSERT INTO org_memory_terms(space,id,revision,term)
+     SELECT n.space,n.id,n.revision,t.value FROM org_memory n CROSS JOIN json_each($5) t
+     WHERE n.space=$1 AND n.id=$2 AND n.revision=$3 AND n.record=$4 AND n.state='active'
+     ON CONFLICT(space,id,revision,term) DO NOTHING",
+    r#"INSERT INTO org_memory_terms(space,id,revision,term)
+     SELECT n.space,n.id,n.revision,t.value FROM org_memory n CROSS JOIN jsonb_array_elements_text($5::text::jsonb) t
+     WHERE n.space=$1 AND n.id=$2 AND n.revision=$3 AND n.record=$4 AND n.state='active'
+     ON CONFLICT(space,id,revision,term) DO NOTHING"#,
+];
+
+const ANCHOR: &str = "SELECT revision FROM org_memory WHERE space=$1 AND id=$2 AND state='active'";
+const RANK: [&str; 2] = [
+    "WITH hits AS (
+        SELECT t.id,t.revision,count(*) AS score FROM json_each($2) q CROSS JOIN org_memory_terms t ON t.space=$1 AND t.term=q.value
+        GROUP BY t.id,t.revision
+     ), page AS (
+        SELECT h.id,h.revision,h.score FROM hits h CROSS JOIN org_memory n ON n.space=$1 AND n.id=h.id AND n.revision=h.revision AND n.state='active'
+        WHERE score < CAST($3 AS INTEGER) OR (score = CAST($3 AS INTEGER) AND h.id > $4)
+        ORDER BY score DESC,h.id LIMIT CAST($5 AS INTEGER)
+     )
+     SELECT n.id,n.revision,CASE WHEN json_type(record,'$.state.note.document')='text' THEN json_replace(record,'$.state.note.document','') END
+     FROM page p CROSS JOIN org_memory n ON n.space=$1 AND n.id=p.id ORDER BY p.score DESC,p.id",
+    r#"WITH hits AS (
+        SELECT id,revision,count(*) AS score FROM org_memory_terms
+        WHERE space=$1 AND term IN (SELECT value FROM jsonb_array_elements_text($2::text::jsonb))
+        GROUP BY id,revision
+     ), page AS (
+        SELECT h.id,h.revision,h.score FROM hits h JOIN org_memory n ON n.space=$1 AND n.id=h.id AND n.revision=h.revision AND n.state='active'
+        WHERE score < $3::text::bigint OR (score = $3::text::bigint AND h.id COLLATE "C" > $4)
+        ORDER BY score DESC,h.id COLLATE "C" LIMIT $5::text::bigint
+     )
+     SELECT n.id,n.revision,CASE WHEN jsonb_typeof(record::jsonb #> '{state,note,document}')='string' THEN jsonb_set(record::jsonb,'{state,note,document}','""'::jsonb)::text END
+     FROM page p JOIN org_memory n ON n.space=$1 AND n.id=p.id ORDER BY p.score DESC,p.id COLLATE "C""#,
+];
+const UNINDEXED: [&str; 2] = [
+    "SELECT id,revision,CASE WHEN json_type(record,'$.state.note.document')='text' THEN json_replace(record,'$.state.note.document','') END
+     FROM org_memory n WHERE space=$1 AND state='active' AND id>$2
+       AND NOT EXISTS (SELECT 1 FROM org_memory_terms t WHERE t.space=n.space AND t.id=n.id AND t.revision=n.revision)
+     ORDER BY id LIMIT CAST($3 AS INTEGER)",
+    r#"SELECT id,revision,CASE WHEN jsonb_typeof(record::jsonb #> '{state,note,document}')='string' THEN jsonb_set(record::jsonb,'{state,note,document}','""'::jsonb)::text END
+     FROM org_memory n WHERE space=$1 AND state='active' AND id COLLATE "C">$2
+       AND NOT EXISTS (SELECT 1 FROM org_memory_terms t WHERE t.space=n.space AND t.id=n.id AND t.revision=n.revision)
+     ORDER BY id COLLATE "C" LIMIT $3::text::bigint"#,
+];
+
+fn words(input: &str) -> BTreeSet<String> {
+    input
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+fn digest(s: &str) -> String {
+    nanocode_digest::blake3(s.as_bytes()).to_hex().to_string()
+}
+
+pub(super) fn postings(input: &str) -> Result<String, Error> {
+    encode(&words(input))
+}
+
+fn encode(input: &BTreeSet<String>) -> Result<String, Error> {
+    let mut hashed: Vec<_> = input.iter().map(|s| digest(s)).collect();
+    if hashed.is_empty() {
+        hashed.push(String::new());
+    }
+    Ok(serde_json::to_string(&hashed)?)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cursor {
+    query: String,
+    matches: usize,
+    id: MemoryId,
+    revision: NoteRevision,
+}
+
+#[derive(Serialize)]
+pub struct RelatedEntry {
+    #[serde(flatten)]
+    pub entry: MemoryHint,
+    pub matched: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct RelatedPage {
+    pub space: MemorySpace,
+    pub entries: Vec<RelatedEntry>,
+    pub next: Option<String>,
+}
+
+impl ScopedMemory {
+    pub async fn related(
+        &self,
+        space: &MemorySpace,
+        query: &str,
+        after: Option<&str>,
+        limits: MemoryLimits,
+    ) -> Result<RelatedPage, Error> {
+        self.access.check(space, false)?;
+        let terms = words(query);
+        if terms.is_empty() {
+            return Err(Error::InvalidInput("related search requires words".into()));
+        }
+        let key = serde_json::to_string(space)?;
+        let encoded = encode(&terms)?;
+        let fingerprint = digest(&format!("{key}\n{encoded}"));
+        let cursor = after.map(serde_json::from_str::<Cursor>).transpose()?;
+        if let Some(c) = &cursor {
+            if c.query != fingerprint || c.matches == 0 || c.matches > terms.len() {
+                return Err(Error::InvalidInput(
+                    "restart related search for this space and query".into(),
+                ));
+            }
+            let rows = self
+                .store
+                .sql
+                .run(
+                    SqlAccess::Read,
+                    "memory.anchor",
+                    &[SqlStatement {
+                        sql: ANCHOR,
+                        params: vec![&key, c.id.as_str()],
+                    }],
+                )
+                .await?;
+            if !matches!(rows.first().map(Vec::as_slice),Some([row]) if text(row,0)? == c.revision.get().to_string())
+            {
+                return Err(Error::RevisionConflict);
+            }
+        }
+        let score = cursor.as_ref().map_or(terms.len(), |c| c.matches);
+        let id = cursor.as_ref().map_or("", |c| c.id.as_str());
+        let maximum = limits.page_items.get() as usize;
+        let count = (u64::from(limits.page_items.get()) + 1).to_string();
+        let sql = &self.store.sql;
+        let mut best = BTreeMap::new();
+        let mut consider = |item: MemoryEntry| {
+            let tokens = words(&format!("{}\n{}", item.title, item.summary));
+            let matched: Vec<_> = tokens.intersection(&terms).cloned().collect();
+            let n = matched.len();
+            if n > 0 && (n < score || (n == score && item.id.as_str() > id)) {
+                best.insert(
+                    (Reverse(n), item.id.clone()),
+                    RelatedEntry {
+                        entry: item.into(),
+                        matched,
+                    },
+                );
+                if best.len() > maximum.saturating_add(1) {
+                    best.pop_last();
+                }
+            }
+        };
+        let rows = sql
+            .run(
+                SqlAccess::Read,
+                "memory.related",
+                &[SqlStatement {
+                    sql: sql.dialect().pick(&RANK),
+                    params: vec![&key, &encoded, &score.to_string(), id, &count],
+                }],
+            )
+            .await?;
+        for row in rows.first().ok_or(Error::InvalidRecord)? {
+            consider(entry(row, space, None)?);
+        }
+        let mut last = None;
+        loop {
+            let rows = sql
+                .run(
+                    SqlAccess::Read,
+                    "memory.unindexed",
+                    &[SqlStatement {
+                        sql: sql.dialect().pick(&UNINDEXED),
+                        params: vec![&key, last.as_ref().map_or("", MemoryId::as_str), &count],
+                    }],
+                )
+                .await?;
+            let page = rows.first().ok_or(Error::InvalidRecord)?;
+            for row in page {
+                let item = entry(row, space, last.as_ref())?;
+                last = Some(item.id.clone());
+                consider(item);
+            }
+            if page.len() <= maximum {
+                break;
+            }
+        }
+        let next = if best.len() > maximum {
+            best.pop_last();
+            let (_, tail) = best.last_key_value().ok_or(Error::InvalidRecord)?;
+            Some(serde_json::to_string(&Cursor {
+                query: fingerprint,
+                matches: tail.matched.len(),
+                id: tail.entry.id.clone(),
+                revision: tail.entry.revision,
+            })?)
+        } else {
+            None
+        };
+        let page = RelatedPage {
+            space: space.clone(),
+            entries: best.into_values().collect(),
+            next,
+        };
+        limits.check_result(&page)?;
+        Ok(page)
+    }
+}

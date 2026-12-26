@@ -4,7 +4,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(tag = "visibility", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MemorySpace {
     Personal {
@@ -142,7 +142,7 @@ impl NoteRevision {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MemoryKind {
     Preference,
@@ -326,6 +326,29 @@ pub struct MemoryEntry {
     pub kind: MemoryKind,
     pub provenance: Provenance,
     pub modified_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct MemoryHint {
+    pub id: MemoryId,
+    pub revision: NoteRevision,
+    pub title: String,
+    pub summary: String,
+    pub kind: MemoryKind,
+    pub modified_at_ms: i64,
+}
+
+impl From<MemoryEntry> for MemoryHint {
+    fn from(entry: MemoryEntry) -> Self {
+        Self {
+            id: entry.id,
+            revision: entry.revision,
+            title: entry.title,
+            summary: entry.summary,
+            kind: entry.kind,
+            modified_at_ms: entry.modified_at_ms,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

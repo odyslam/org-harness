@@ -207,7 +207,8 @@ try {
    const entry = after.entries.find((e:any)=>e.content.request===request)
    const draft = {...proposal.input,seq:entry.seq,entry:entry.entry,excerpt:entry.content.text,correction:request==='revision' ? correction : null}
    const memory = draft.correction ? {name:'memory_read',input:{space,id:target.id}} : noSignal[1]
-   await reviewFixture(other,'script',{steps:[noSignal[0],memory,{...proposal,input:draft},{name:'org_review_finish',input:{result:'proposals'}},null]})
+   const inspect = draft.correction ? [{name:'memory_search',input:{space,query:'evidence guidance',related:true}},memory,{...proposal,input:{...draft,document:copy.document}}] : [memory]
+   await reviewFixture(other,'script',{steps:[noSignal[0],...inspect,{...proposal,input:draft},{name:'org_review_finish',input:{result:'proposals'}},null]})
  }
  await propose('original')
  await review({op:'enable',revision:0,policy:bounded},other)
@@ -245,6 +246,8 @@ try {
  Assert.deepEqual(await review({op:'inspect',audience:'organization',id:target.id},peer,'fixture-engineer'),shared)
  const tailRequests = (await reviewFixture(other,'requests')).slice(prefixRequests.length)
  Assert.match(JSON.stringify(tailRequests),/PRIVATE_WINDOW_CORRECTION/)
+ Assert.match(JSON.stringify(tailRequests),/unchanged/)
+ Assert.match(JSON.stringify(tailRequests),/matched/)
  Assert.match(JSON.stringify(tailRequests),/Use concise evidence in answers/)
  Assert.doesNotMatch(JSON.stringify(tailRequests),/PRIVATE_WINDOW_ORIGINAL|PRIVATE_REVIEW_PREFERENCE/)
  await review({op:'enable',revision:resumed.revision,policy},other)

@@ -63,7 +63,11 @@ workbench, exact-session lease policy and approval rules outside nanocode.
 The same Rust brain serves native and WASM. SQLite and local workerd exercise
 this path. PostgreSQL execution remains unverified.
 
-Shared memory uses nanocode SQL. Private history uses `SqlGates`, `GateLogIndex`
+Shared memory uses nanocode SQL. The pinned MCP catalog keeps its immutable
+BM25 engine private to tool discovery. [Mutable note lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes)
+uses the same SQL transactions and dialect selection as note writes.
+The harness owns the audience, revision and evidence rules.
+Private history uses `SqlGates`, `GateLogIndex`
 and `LogQueryTools`. [Learning inputs](IDEAS.md#human-evidence) use
 `nanocode_gates::unframed`, SDK input classes, prompt types and private receipts.
 The pin exposes `prompt_id` but keeps keyed steer and edit IDs private.

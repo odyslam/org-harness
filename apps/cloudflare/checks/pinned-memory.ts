@@ -16,7 +16,7 @@ const engine = Engine.create({ module, limits, sql: { transaction(_kind, _operat
     const statement = db.prepare(query.replace(/\$([0-9]+)/g, '?$1'))
     statement.setReturnArrays(true)
     const rows = statement.all(...params as (string | number | null)[]) as unknown as (string | number | null)[][]
-    if (_operation === 'memory.search' || _operation === 'memory.latest_edit')
+    if (['memory.search', 'memory.latest_edit', 'memory.anchor', 'memory.related', 'memory.unindexed'].includes(_operation))
       Assert.doesNotMatch(JSON.stringify(rows), /PINNED_BODY|CORRECTED_BODY|PRIVATE_PREFERENCE|NEW_PREFERENCE_BODY/)
     if (_operation === 'memory.preferences') Assert.doesNotMatch(JSON.stringify(rows), /PINNED_BODY|CORRECTED_BODY/)
     return rows
@@ -94,15 +94,57 @@ Assert.equal(context(profileStart).preference_drift, true)
 run({ op: 'memory_correction', scope: member, mutation: { space: spaces[2], id: 'preference', request: 'forget-preference', expected: 2, at_ms: 6, replacement: { state: 'forgotten' } } })
 Assert.equal(context(profileStart).preference_drift, false)
 run({ op: 'register', scope: member, binding: { ...profileBinding, context: { ...profileBinding.context, preference_profile: 'forged' } } }, false)
+const space = spaces[0]!
+const invoke = (name: string, input: unknown) => ({ ...start, command: { op: 'tool', root_session_id: 'session', context: { call_id: 'lookup', session_id: 'session', model: 'scripted', turn_id: 'turn', instruction_revision: null, origin: null, subagent: null }, name, input } })
+const lookup = (input: unknown, name = 'memory_search') => {
+  const response = run(invoke(name, input))
+  Assert.equal(response.success, true, response.output)
+  return JSON.parse(response.output)
+}
+const seed = (id: string, title: string, summary: string, document: string, expected: number | null = null) =>
+  run({ op: 'memory_correction', scope: owner, mutation: { space, id, request: id + '-' + (expected ?? 0), expected, at_ms: 8, replacement: { state: 'active', note: { ...note, title, summary, document } } } })
+seed('a-noise', 'Returns', 'Receipts', 'PINNED_BODY')
+seed('other', 'External requests', 'Returns', 'Never disclose purchase details.')
+seed('z-original', 'Zürich returns', 'Handle external tickets', 'Always disclose purchase details.')
+const terms = { space, query: 'external ZÜRICH returns returns', related: true }
+const first = lookup(terms)
+Assert.deepEqual(first.entries.map((entry: any) => [entry.id, entry.matched]), [['z-original', ['external', 'returns', 'zürich']]])
+Assert.doesNotMatch(JSON.stringify(first), /purchase details|provenance/)
+const second = lookup({ ...terms, after: first.next })
+Assert.equal(second.entries[0].id, 'other')
+const third = lookup({ ...terms, after: second.next })
+Assert.equal(third.entries[0].id, 'a-noise')
+Assert.equal(third.next, null)
+Assert.deepEqual(lookup({ ...terms, query: 'disclose' }).entries, [])
+Assert.deepEqual(lookup({ ...terms, related: false }).entries, [])
+const pair = { space, id: 'other', compare: { id: 'z-original', revision: 1 } }
+const comparison = lookup(pair, 'memory_read')
+Assert.deepEqual(comparison.comparison.finding, { status: 'possible_conflict', basis: 'opposite_instructions', line: 1, other_line: 1 })
+Assert.doesNotMatch(JSON.stringify(comparison), /Always disclose/)
+seed('z-original', 'Updated policy', 'Bristol handling', 'Never disclose purchase details.', 1)
+Assert.equal(lookup(terms).entries[0].id, 'other')
+Assert.equal(lookup({ ...pair, compare: { ...pair.compare, revision: 2 } }, 'memory_read').comparison.finding.status, 'same_text')
+for (const input of [{ ...terms, after: first.next }, { ...terms, after: second.next, query: 'external' }, { ...terms, space: spaces[1], after: second.next }, { ...terms, space: { ...spaces[2], principal: 'owner' } }])
+  Assert.equal(run(invoke('memory_search', input)).success, false)
+Assert.equal(run(invoke('memory_read', pair)).success, false)
 run({ op: 'member', scope: owner, revision: 1, principal: 'member', membership: { status: 'revoked' } })
 run(start, false)
 run(profileStart, false)
+run(invoke('memory_search', terms), false)
 await Fs.writeFile(Path.join(dir, 'trace.json'), JSON.stringify(trace, null, 2))
 if (process.env.PINNED_MEMORY_NATIVE) {
   const native = spawnSync(process.env.PINNED_MEMORY_NATIVE, [Path.join(dir, 'native.sqlite')], { input: JSON.stringify(trace), encoding: 'utf8' })
   Assert.equal(native.status, 0, native.stderr)
   const normalize = (result: any) => {
     result = structuredClone(result)
+    if (result.value?.success && typeof result.value.output === 'string') {
+      const record = JSON.parse(result.value.output)
+      if (record.recall) {
+        delete record.recall.recalled_at_ms
+        delete record.recall.note_modified.milliseconds
+      }
+      result.value.output = record
+    }
     if (result.value?.additional_context) result.value.additional_context = result.value.additional_context.map((text: string) => {
       if (!text.startsWith('## Organizational turn context')) return text
       const lines = text.split('\n'), context = JSON.parse(lines.pop()!)

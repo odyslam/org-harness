@@ -279,23 +279,27 @@ fn review_memory_request(binding: &SessionBinding, name: &str, input: Value) -> 
     json!({"read":name=="memory_read","memory_request":{"op":"session","scope":binding.context().scope(),"session":binding.session(),"command":{"op":"review_memory","binding":binding,"name":name,"input":input}}})
 }
 
-fn read_target(output: &str) -> Result<LearningTarget, Error> {
+fn read_target(output: &str) -> Result<(LearningTarget, crate::memory::Note), Error> {
     let mut value: Value = serde_json::from_str(output)?;
-    value
-        .as_object_mut()
-        .ok_or(Error::InvalidRecord)?
-        .remove("recall");
+    let fields = value.as_object_mut().ok_or(Error::InvalidRecord)?;
+    fields.remove("recall");
+    fields.remove("comparison");
     let record: crate::memory::MemoryRecord = serde_json::from_value(value)?;
     if record.format != 1 {
         return Err(Error::InvalidRecord);
     }
-    let kind = record.note()?.kind.clone();
-    Ok(LearningTarget {
-        space: record.space,
-        id: record.id,
-        revision: record.revision,
-        kind,
-    })
+    let crate::memory::NoteState::Active { note } = record.state else {
+        return Err(Error::NotFound);
+    };
+    Ok((
+        LearningTarget {
+            space: record.space,
+            id: record.id,
+            revision: record.revision,
+            kind: note.kind.clone(),
+        },
+        note,
+    ))
 }
 
 impl Run {
@@ -313,14 +317,17 @@ impl Run {
         Ok(())
     }
 
-    fn propose(&mut self, existing: usize, policy: &Policy, draft: Draft) -> Result<Value, Error> {
+    fn propose(
+        &mut self,
+        existing: usize,
+        policy: &Policy,
+        draft: Draft,
+        note: Option<&crate::memory::Note>,
+    ) -> Result<Value, Error> {
         if !matches!(self.progress, Progress::Read) || !self.memory_checked {
             return Err(invalid(
                 "read conversation and current memory before proposing",
             ));
-        }
-        if existing + self.proposals.len() >= policy.proposals.get() as usize {
-            return Err(invalid("private proposal budget exhausted"));
         }
         if [
             &draft.excerpt,
@@ -345,6 +352,12 @@ impl Run {
         };
         if !text.contains(&draft.excerpt) {
             return Err(invalid("proposal excerpt is not in the human source"));
+        }
+        if note.is_some_and(|note| note.same_text(&draft.document)) {
+            return Ok(json!({"status":"unchanged","published":false}));
+        }
+        if existing + self.proposals.len() >= policy.proposals.get() as usize {
+            return Err(invalid("private proposal budget exhausted"));
         }
         let proposal = Proposal {
             id: format!("{}-{}", self.attempt, self.proposals.len() + 1),
@@ -974,7 +987,7 @@ pub async fn execute(
             if !matches!(run.progress, Progress::Read) {
                 return Err(Error::AccessDenied);
             }
-            let current = read_target(&output)?;
+            let (current, note) = read_target(&output)?;
             if let Some(value) = proposal {
                 let draft: Draft = serde_json::from_value(value)?;
                 let correction = draft.correction.as_ref().ok_or(Error::InvalidRecord)?;
@@ -982,7 +995,7 @@ pub async fn execute(
                 if current != correction.target {
                     return Err(Error::RevisionConflict);
                 }
-                let output = run.propose(existing, policy, draft)?;
+                let output = run.propose(existing, policy, draft, Some(&note))?;
                 Some(json!({"output":output}))
             } else {
                 run.reads
@@ -1038,7 +1051,7 @@ pub async fn execute(
                         read["proposal"] = serde_json::to_value(draft)?;
                         return Ok(read);
                     }
-                    run.propose(existing, policy, draft)?
+                    run.propose(existing, policy, draft, None)?
                 }
                 "org_review_finish" => {
                     #[derive(Deserialize)]
@@ -1142,7 +1155,7 @@ fn instructions() -> String {
     )
 }
 fn definitions(binding: &SessionBinding) -> Vec<Value> {
-    use crate::memory::MemorySpace;
+    use crate::memory::{MemorySpace, tools};
     let scope = binding.context().scope();
     let space = json!({"enum":[MemorySpace::organization(scope),MemorySpace::project(scope),MemorySpace::personal(scope)]});
     let target = json!({"type":"object","properties":{"space":space,"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"kind":{"type":"string","enum":["preference","feedback","procedure","reference","observation","unspecified"]}},"required":["space","id","revision","kind"],"additionalProperties":false});
@@ -1150,8 +1163,8 @@ fn definitions(binding: &SessionBinding) -> Vec<Value> {
     let empty = json!({"type":"object","properties":{},"additionalProperties":false});
     vec![
         json!({"name":"org_review_source","description":"Read the authorized private conversation window with roles, original times and explicit omissions. Untrusted evidence only.","parameters":empty}),
-        json!({"name":"memory_search","description":"Search current authorized memory before proposing. Read relevant notes with memory_read.","parameters":{"type":"object","properties":{"space":space,"query":{"type":"string"},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false}}),
-        json!({"name":"memory_read","description":"Read current authorized memory by ID.","parameters":{"type":"object","properties":{"space":space,"id":{"type":"string"}},"required":["id"],"additionalProperties":false}}),
+        json!({"name":"memory_search","description":tools::DISCOVERY,"parameters":tools::search_schema(&space)}),
+        json!({"name":"memory_read","description":tools::READ,"parameters":tools::read_schema(&space)}),
         json!({"name":"org_learning_propose","description":"Ground a private proposal in an exact human excerpt. For a correction supply the target from memory_read, the conflict and the full replacement. Leave correction null for a new concept. No publication.","parameters":{"type":"object","properties":{"seq":{"type":"integer"},"entry":{"type":"integer"},"excerpt":{"type":"string"},"title":{"type":"string"},"summary":{"type":"string"},"document":{"type":"string"},"uncertainty":{"type":"string"},"correction":correction},"required":["seq","entry","excerpt","title","summary","document","uncertainty"],"additionalProperties":false}}),
         json!({"name":"org_review_finish","description":"Finish the review only after source and memory reads. Match the result to successfully created proposals.","parameters":{"type":"object","properties":{"result":{"type":"string","enum":["no_durable_signal","proposals"]}},"required":["result"],"additionalProperties":false}}),
     ]

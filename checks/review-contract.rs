@@ -338,6 +338,20 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         wrong["correction"]["target"][field] = value;
         assert!(command(&sql, propose(&wrong)).await.is_err());
     }
+    let mut repeated = correction.clone();
+    repeated["document"] = note["document"].clone();
+    let checked = command(&sql, propose(&repeated)).await?;
+    let result = command(&sql, complete_read(&record, &checked["proposal"])).await?;
+    assert_eq!(
+        result["output"],
+        json!({"status":"unchanged","published":false})
+    );
+    repeated["excerpt"] = json!("invented evidence");
+    assert!(
+        command(&sql, complete_read(&record, &repeated))
+            .await
+            .is_err()
+    );
     let mut no_reason = correction.clone();
     no_reason["correction"]["conflict"] = json!(" ");
     assert!(command(&sql, propose(&no_reason)).await.is_err());
@@ -533,6 +547,22 @@ async fn joint(
     peer["session"] = json!("peer");
     peer["candidates"][0]["session"] = json!("peer");
     peer["candidates"][0]["draft"]["document"] = json!("OTHER_PRIVATE_PROPOSAL");
+    for (id, space, kind) in [
+        ("alternate", note["space"].clone(), "preference"),
+        ("copy", note["space"].clone(), "preference"),
+        (
+            "private",
+            json!({"visibility":"personal","organization":"fixture-org","principal":"owner"}),
+            "preference",
+        ),
+        ("guide", note["space"].clone(), "procedure"),
+    ] {
+        let mut draft = peer["candidates"][0].clone();
+        draft["id"] = json!(id);
+        draft["draft"]["correction"]["target"] =
+            json!({"space":space,"id":id,"kind":kind,"revision":2});
+        peer["candidates"].as_array_mut().unwrap().push(draft);
+    }
     let begin = control(
         json!({"op":"consolidate","revision":linked["state"]["revision"],"sources":["peer"]}),
     );
@@ -544,7 +574,7 @@ async fn joint(
     let plan = |pages: Value| json!({"op":"compare_plan","attempt":attempt,"snapshots":pages});
     assert!(command(sql, plan(json!([]))).await.is_err());
     let planned = command(sql, plan(json!([peer]))).await?;
-    assert_eq!(planned["reads"].as_array().unwrap().len(), 1);
+    assert_eq!(planned["reads"].as_array().unwrap().len(), 5);
     assert_eq!(planned["confirm"][0]["expected"], peer["revision"]);
     assert!(!planned.to_string().contains("OTHER_PRIVATE_PROPOSAL"));
     note.as_object_mut().unwrap().remove("recall");
@@ -559,8 +589,33 @@ async fn joint(
         .is_err()
     );
     note["revision"] = json!(3);
-    let done = command(sql, finish(json!([note]))).await?;
-    assert!(command(sql, finish(json!([note]))).await.is_err());
+    note["state"]["note"]["document"] = json!("Format: short");
+    let mut notes = vec![note.clone()];
+    for candidate in &peer["candidates"].as_array().unwrap()[1..] {
+        let target = &candidate["draft"]["correction"]["target"];
+        let mut other = note.clone();
+        other["id"] = target["id"].clone();
+        other["space"] = target["space"].clone();
+        other["revision"] = target["revision"].clone();
+        other["state"]["note"]["kind"] = target["kind"].clone();
+        other["state"]["note"]["title"] = json!(" STYLE ");
+        if target["id"] != "copy" {
+            other["state"]["note"]["document"] = json!("Format: detailed");
+        }
+        notes.push(other);
+    }
+    let done = command(sql, finish(json!(notes))).await?;
+    assert!(command(sql, finish(json!(notes))).await.is_err());
+    let groups = &done["comparison"]["groups"];
+    assert_eq!(
+        groups[1]["related"],
+        json!({"id":"style","revision":3,"finding":{"status":"possible_conflict","basis":"different_values","line":1,"other_line":1}})
+    );
+    assert_eq!(groups[2]["related"]["finding"]["status"], "same_text");
+    for i in [0, 3, 4] {
+        assert!(groups[i].get("related").is_none());
+    }
+    assert!(!done["state"].to_string().contains("Format: detailed"));
     assert_eq!(done["state"]["cursor"], initial["cursor"]);
     assert_eq!(done["state"]["pending"], initial["pending"]);
     assert!(!done["state"].to_string().contains("OTHER_PRIVATE_PROPOSAL"));

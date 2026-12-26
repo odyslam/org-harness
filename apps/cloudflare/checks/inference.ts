@@ -169,6 +169,7 @@ try {
   const preceding = Array.from({ length: 10 }, (_, i) => mutation('earlier-' + i, shared))
   for (const entry of preceding) await send({ op: 'memory_correction', scope: owner, mutation: entry })
   const later = await inference(engineer, other, 'lookup-after-edit', [
+    { name: 'memory_search', input: { query: 'procedure operating', related: true, space: shared } },
     { name: 'memory_read', input: { id: correction.id, space: shared } }, null,
   ])
   const firstPage = turnContext(later).memory[0]
@@ -178,8 +179,11 @@ try {
   Assert.equal(firstPage.latest_off_page_edit.revision, 2)
   Assert.match(JSON.stringify(later.requests[0]), /Corrected operating rule/)
   Assert.doesNotMatch(JSON.stringify(later.requests[0]), /CORRECTED_BODY_REQUIRES_READ|private-rule/)
-  Assert.match(toolResult(later.requests[1]), /CORRECTED_BODY_REQUIRES_READ/)
-  Assert.match(toolResult(later.requests[1]), /Still needs confirmation/)
+  Assert.match(toolResult(later.requests[1]), /shared-rule/)
+  Assert.match(toolResult(later.requests[1]), /matched/)
+  Assert.doesNotMatch(toolResult(later.requests[1]), /CORRECTED_BODY_REQUIRES_READ|private-rule/)
+  Assert.match(toolResult(later.requests[2]), /CORRECTED_BODY_REQUIRES_READ/)
+  Assert.match(toolResult(later.requests[2]), /Still needs confirmation/)
   for (const entry of preceding)
     await send({ op: 'memory_correction', scope: owner, mutation: { ...entry, request: 'retire-' + entry.id, expected: 1, at_ms: 3, replacement: { state: 'forgotten' } } })
   console.log('PASS fresh session sees off-page edit metadata before the scoped memory read, then the current body and uncertainty')

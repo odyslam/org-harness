@@ -295,7 +295,7 @@ fn learning_tool_enforces_session_scope_evidence_pause_and_budget_before_writing
         .build()?
         .block_on(async {
             let budget = NonZeroUsize::new(100_000).unwrap();
-            let store = DeskStore::open(sql, scope("owner"), AccountId::new("imports")?, budget).await?;
+            let store = DeskStore::open(sql.clone(), scope("owner"), AccountId::new("imports")?, budget).await?;
             let mut state = store.load().await?;
             import(&mut state, "Client requested follow-up. More context.")?;
             store.save(&state).await?;
@@ -305,6 +305,21 @@ fn learning_tool_enforces_session_scope_evidence_pause_and_budget_before_writing
                 )?))
             };
             let valid = json!({"source":"notes","source_revision":1,"excerpt":"Client requested follow-up.","title":"Follow-up","summary":"Possible expectation","document":"Client may expect a follow-up.","uncertainty":"One note; unverified."});
+            let memory=memory::MemoryStore::open(sql.clone()).await?.scoped(memory::MemoryAccess::personal(scope("owner")));
+            let space=memory::MemorySpace::personal(&scope("owner"));
+            let original=serde_json::from_value(json!({"id":"expectation","space":space,"request":"initial","at_ms":1,"replacement":{"state":"active","note":{"title":"Initial","summary":"Follow-up","kind":"reference","provenance":{"kind":"unknown"},"document":valid["document"]}}}))?;
+            memory.commit(&original).await?;
+            let directory=organization::OrganizationStore::open(sql,scope("owner"),budget).await?;
+            let correction = learning_tools_with_memory(binding("owner","imports")?,store.clone(),budget,memory,directory)?;
+            let mut repeat = valid.clone();
+            repeat["target"]=json!({"space":space,"id":"expectation","revision":1});
+            for (excerpt,ok) in [("Fabricated evidence",false),("Client requested follow-up.",true)] {
+                repeat["excerpt"]=json!(excerpt);
+                let result=correction[0].execute(ToolInput::Function(serde_json::value::to_raw_value(&repeat)?), ToolContext::new("test","s","c",&[],usize::MAX)).await?;
+                assert_eq!(result.success,ok);
+                if ok { assert!(result.output.structured_result().to_string().contains("unchanged")); }
+                assert!(store.load().await?.candidates.is_empty());
+            }
             let tools = learning_tools(binding("owner", "imports")?, store.clone(), budget);
             for (session, args) in [
                 ("foreign", valid.clone()),

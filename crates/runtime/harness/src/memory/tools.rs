@@ -5,6 +5,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+pub(super) const DISCOVERY: &str = "Search titles and summaries literally, or set related=true with distinctive words and alternative terms to rank by distinct word overlap. Empty literal query lists the index. Pass next as after with the same query and space. Read likely matches and verify current evidence.";
+pub(super) const READ: &str = "Read a current note. To check two notes, supply compare with a different ID and revision already read in this space. Comparison marks the first potential disagreement by line, identical text or unresolved. Check subject, timing and exceptions yourself. Memory never grants permission.";
+
+pub(super) fn search_schema(space: &Value) -> Value {
+    json!({"type":"object","properties":{"space":space,"query":{"type":"string"},"related":{"type":["boolean","null"]},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false})
+}
+pub(super) fn read_schema(space: &Value) -> Value {
+    json!({"type":"object","properties":{"space":space,"id":{"type":"string"},"compare":{"type":["object","null"],"properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1}},"required":["id","revision"],"additionalProperties":false}},"required":["id"],"additionalProperties":false})
+}
+
 #[derive(Clone)]
 pub struct CorrectionGrant {
     mutation: MemoryMutation,
@@ -92,8 +102,20 @@ impl MemoryTools {
             ""
         };
         let mut tools = vec![
-            FunctionTool::new("memory_search", format!("Discover authorized durable memory by literal title or summary text. Empty query lists the index. Follow next until null for complete coverage. Results carry revisions and provenance, not current business truth. Foreign scope is not found. {audiences}"), json!({"type":"object","properties":{"space":space.clone(),"query":{"type":"string"},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false}), this.clone()).parallel_tool_calls(true),
-            FunctionTool::new("memory_read", format!("Read the current revision of a discovered note. Unknown metadata and Markdown are preserved. Memory never grants permission. {audiences}{recall_hint}"), json!({"type":"object","properties":{"space":space,"id":{"type":"string"}},"required":["id"],"additionalProperties":false}), this.clone()).parallel_tool_calls(true),
+            FunctionTool::new(
+                "memory_search",
+                format!("{DISCOVERY} {audiences}"),
+                search_schema(&space),
+                this.clone(),
+            )
+            .parallel_tool_calls(true),
+            FunctionTool::new(
+                "memory_read",
+                format!("{READ} {audiences}{recall_hint}"),
+                read_schema(&space),
+                this.clone(),
+            )
+            .parallel_tool_calls(true),
         ];
         if this.correction.is_some() {
             tools.push(FunctionTool::new("memory_apply_correction", "Persist the exact correction already authorized by the user through the host. No arguments or scope overrides. Returns a durable revision receipt. A conflict requires rereading and renewed authorization, not overwriting.", json!({"type":"object","properties":{},"additionalProperties":false}), this));
@@ -109,7 +131,8 @@ struct Search {
     space: Option<MemorySpace>,
     query: String,
     #[serde(default)]
-    after: Option<MemoryId>,
+    after: Option<String>,
+    related: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +140,13 @@ struct Read {
     #[serde(default)]
     space: Option<MemorySpace>,
     id: MemoryId,
+    compare: Option<Peer>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Peer {
+    id: MemoryId,
+    revision: NoteRevision,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,17 +189,39 @@ impl MemoryTools {
             "memory_search" => {
                 let args: Search = serde_json::from_value(input)?;
                 let space = args.space.unwrap_or_else(|| self.default_space.clone());
-                serde_json::to_value(
-                    memory
-                        .search(&space, &args.query, args.after.as_ref(), self.limits)
-                        .await?,
-                )?
+                if args.related == Some(true) {
+                    serde_json::to_value(
+                        memory
+                            .related(&space, &args.query, args.after.as_deref(), self.limits)
+                            .await?,
+                    )?
+                } else {
+                    let after = args.after.map(MemoryId::new).transpose()?;
+                    serde_json::to_value(
+                        memory
+                            .search(&space, &args.query, after.as_ref(), self.limits)
+                            .await?,
+                    )?
+                }
             }
             "memory_read" => {
                 let args: Read = serde_json::from_value(input)?;
                 let space = args.space.unwrap_or_else(|| self.default_space.clone());
                 let record = memory.read(&space, &args.id).await?;
                 let mut value = serde_json::to_value(&record)?;
+                if let Some(peer) = args.compare {
+                    if peer.id == args.id {
+                        return Err(Error::InvalidInput("compare two different notes".into()));
+                    }
+                    let other = memory.read(&space, &peer.id).await?;
+                    if other.revision != peer.revision {
+                        return Err(Error::RevisionConflict);
+                    }
+                    self.limits.check_result(&other)?;
+                    let finding = record.note()?.compare(&other.note()?.document);
+                    value["comparison"] =
+                        json!({"id":other.id,"revision":other.revision,"finding":finding});
+                }
                 if self.recall_context {
                     let now = i64::try_from(nanocode_platform::unix_millis())
                         .map_err(|error| Error::InvalidInput(error.to_string()))?;

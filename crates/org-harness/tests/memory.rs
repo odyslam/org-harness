@@ -647,3 +647,184 @@ fn correction_budget_failure_happens_before_the_write() -> Result {
         Ok(())
     })
 }
+
+#[test]
+fn related_lookup_merges_legacy_rows_without_rewriting_or_resurrecting_them() -> Result {
+    let sql = sql()?;
+    runtime()?.block_on(async {
+        let store = MemoryStore::open(sql.clone()).await?;
+        let access = MemoryAccess::personal(scope("alice"));
+        let memory = store.scoped(access.clone());
+        let space = MemorySpace::personal(access.scope());
+        let seed = |id: &str, summary: &str| {
+            let mut m = mutation(id, id, None, "Body is never a term");
+            if let NoteState::Active { note } = &mut m.replacement {
+                note.title = "Site handoff".into();
+                note.summary = summary.into();
+            }
+            m
+        };
+        let original = seed("z", "İzmir warehouse");
+        let saved = memory.commit(&original).await?;
+        for id in ["a", "c", "b"] {
+            memory.commit(&seed(id, "İzmir")).await?;
+        }
+        sql.transaction(
+            "fixture.upgrade",
+            &[SqlStatement {
+                sql: "DELETE FROM org_memory_terms",
+                params: vec![],
+            }],
+        )
+        .await?;
+        let current = MemoryStore::open(sql.clone()).await?.scoped(access);
+        current.commit(&seed("d", "Warehouse")).await?;
+        let query = "İZMIR warehouse";
+        let page = limits(1, 10_000);
+        let mut after = None;
+        let mut ids = vec![];
+        loop {
+            let matches = current
+                .related(&space, query, after.as_deref(), page)
+                .await?;
+            ids.extend(matches.entries.into_iter().map(|item| item.entry.id));
+            after = matches.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        assert_eq!(
+            ids.iter().map(MemoryId::as_str).collect::<Vec<_>>(),
+            ["z", "a", "b", "c", "d"]
+        );
+        assert!(
+            current
+                .related(&space, "Body", None, page)
+                .await?
+                .entries
+                .is_empty()
+        );
+        assert!(current.related(&space, "---", None, page).await.is_err());
+        assert!(matches!(
+            current.related(&space, query, None, limits(1, 1)).await,
+            Err(Error::BudgetExceeded { .. })
+        ));
+        assert!(matches!(
+            current
+                .related(&MemorySpace::personal(&scope("bob")), query, None, page)
+                .await,
+            Err(Error::NotFound)
+        ));
+        let terms = |id: &'static str| async {
+            sql.transaction(
+                "fixture.postings",
+                &[SqlStatement {
+                    sql: "SELECT term FROM org_memory_terms WHERE id=$1",
+                    params: vec![id],
+                }],
+            )
+            .await
+        };
+        assert!(terms("z").await?[0].is_empty());
+        let mut change = seed("z", "Replacement");
+        change.expected = Some(saved.revision);
+        change.request = RequestId::new("replace")?;
+        let revised = current.commit(&change).await?;
+        current.commit(&original).await?;
+        let mut conflict = change.clone();
+        conflict.request = RequestId::new("stale")?;
+        conflict.replacement = original.replacement.clone();
+        assert!(current.commit(&conflict).await.is_err());
+        assert_eq!(
+            current
+                .related(&space, "replacement", None, page)
+                .await?
+                .entries[0]
+                .entry
+                .id,
+            original.id
+        );
+        let mut forget = change.clone();
+        forget.expected = Some(revised.revision);
+        forget.request = RequestId::new("forget")?;
+        forget.replacement = NoteState::Forgotten;
+        current.commit(&forget).await?;
+        current.commit(&change).await?;
+        assert!(
+            current
+                .related(&space, "replacement", None, page)
+                .await?
+                .entries
+                .is_empty()
+        );
+        assert!(terms("z").await?[0].is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn compare_surfaces_a_specific_difference_without_resolving_ambiguity() {
+    let NoteState::Active { mut note } =
+        mutation("id", "req", None, "Returns\nRoute: North").replacement
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        note.compare("Returns\r\nRoute: North\r\n"),
+        Comparison::SameText
+    );
+    assert_eq!(
+        note.compare("Route: South"),
+        Comparison::PossibleConflict {
+            basis: Basis::DifferentValues,
+            line: 2,
+            other_line: 1
+        }
+    );
+    for text in [
+        "Delivery: South",
+        "Route: North\nRoute: South",
+        "Routing south",
+        "",
+    ] {
+        assert_eq!(note.compare(text), Comparison::Unresolved);
+    }
+    note.document = "Always notify support.".into();
+    assert_eq!(
+        note.compare("Never notify support."),
+        Comparison::PossibleConflict {
+            basis: Basis::OppositeInstructions,
+            line: 1,
+            other_line: 1
+        }
+    );
+    assert_eq!(
+        note.compare("Never notify support on holidays."),
+        Comparison::Unresolved
+    );
+}
+
+#[test]
+fn distinctive_terms_find_a_distant_note_among_many_partial_matches() -> Result {
+    let sql = sql()?;
+    runtime()?.block_on(async {
+        let memory=MemoryStore::open(sql.clone()).await?.scoped(MemoryAccess::personal(scope("alice")));
+        let seed = mutation("common","seed",None,"Unrelated");
+        memory.commit(&seed).await?;
+        let mut rare = mutation("z-guide","rare",None,"Read to verify");
+        if let NoteState::Active{note} = &mut rare.replacement {
+            note.summary="Mailing conventions for Lisbon".into();
+        }
+        memory.commit(&rare).await?;
+        sql.transaction("fixture.populate",&[
+            SqlStatement{sql:"CREATE TEMP TABLE fixtures AS WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq WHERE x<10000) SELECT 'a-' || x AS id FROM seq",params:vec![]},
+            SqlStatement{sql:"INSERT INTO org_memory SELECT m.space,f.id,m.revision,m.state,m.search_text,json_replace(m.record,'$.id',f.id) FROM org_memory m CROSS JOIN fixtures f WHERE m.id='common'",params:vec![]},
+            SqlStatement{sql:"INSERT INTO org_memory_terms SELECT t.space,f.id,t.revision,t.term FROM org_memory_terms t CROSS JOIN fixtures f WHERE t.id='common'",params:vec![]},
+        ]).await?;
+        let page=memory.related(&seed.space,"writing LISBON writing",None,limits(1,1024)).await?;
+        assert_eq!(page.entries[0].entry.id,rare.id);
+        assert_eq!(page.entries[0].matched,["lisbon","writing"]);
+        assert!(page.next.is_some());
+        Ok(())
+    })
+}

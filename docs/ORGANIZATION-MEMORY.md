@@ -68,6 +68,81 @@ conversation. Follow these boundaries when changing the [native loop](PROMPTS.md
 The [routing trial](IDEAS.md#routing-transfer-trial) follows this chain into
 a second member’s read-only answer and a separate draft revision.
 
+## Finding and comparing related notes
+
+Start with the turn index. If the likely guide is missing or filed under
+another name, call `memory_search` with the relevant space and distinctive
+terms. The same tools run in the foreground and in opt-in review.
+
+```json
+{"space":{"visibility":"organization","organization":"example"},"query":"returns Lisbon refunds","related":true}
+```
+
+[Related search](../crates/core/harness/src/memory/store/related.rs) splits
+the title, summary and query into Unicode alphanumeric words and lowercases
+each word. A note needs at least one shared word. More distinct matches rank
+first, with ties ordered by ID. Each result gives the matched words and the
+same metadata as a turn hint. Repetition adds no weight. Include alternate
+words yourself. The index has no embeddings, language-specific stemming or
+body search. Omit `related` for literal search. An empty literal query lists
+the full index one page at a time.
+
+Pass `next` unchanged as `after` with the same space, terms and mode.
+The related cursor binds the normalized query and audience to a score,
+ID and revision. Restart after a cursor error or concurrent change when
+coverage matters. Each page reads current state. A search neither grants
+access nor proves that two records refer to the same subject.
+
+For a potential contradiction, read the first note and then request the
+second with the first note's ID and revision in `compare`.
+
+```json
+{"space":{"visibility":"organization","organization":"example"},"id":"refunds","compare":{"id":"returns","revision":4}}
+```
+
+The [comparison](../crates/core/harness/src/memory/comparison.rs) uses
+the current bodies of two distinct active notes in that one space. A stale
+peer revision fails. Only the requested note returns its body and counts
+as a read of a correction target. The optional finding gives one lead.
+
+| Finding | Interpretation |
+| --- | --- |
+| `same_text` | Body lines agree, allowing CRLF and a final newline. Metadata and evidence may differ. |
+| `possible_conflict` | A unique `Label: value` differs, or `Always` and `Never` precede the same instruction. `line` and `other_line` are one-based positions in the requested note and peer respectively. |
+| `unresolved` | No supported difference was isolated. Paraphrases, repeated labels and qualified exceptions need interpretation. |
+
+Read the context around both lines. Check whose rule it is, when it applies
+and what changed. Prefer a current, authorized source. An expired exception,
+a similarly named team or a repeated observation alone warrants no change.
+Preserve the reason and conditions for a durable rule. If the evidence
+cannot settle a material conflict, surface the uncertainty for a member.
+A comparison can never choose a winner, merge notes or authorize an action.
+
+For a targeted correction, the issue, import and private conversation tools
+return `unchanged` when the replacement repeats the existing body. The
+ordinary evidence and authority checks still apply. No proposal is queued
+and the stored revision stays put. A reviewer with no other proposals can
+finish with `no_durable_signal`. A member can still edit metadata directly.
+
+### Index integrity
+
+`org_memory_terms` holds one digest per distinct discovery word, keyed by
+space, note ID and revision. The digest keeps index keys fixed in size.
+It provides no confidentiality. An approved edit replaces the previous
+postings in the same SQL transaction as the record and receipt. Forgetting
+or purging a space clears those postings. Retrying an old receipt cannot
+restore them.
+
+Older records may lack terms. A read-only compatibility query checks the
+selected space for missing revisions and merges their metadata in bounded
+pages. It never rewrites a note. Indexed matches and older rows use the
+same ranking and result budget. Checking coverage still costs work with
+the size of the audience, and broad terms can match most records. The
+[scale and upgrade checks](../crates/org-harness/tests/memory.rs) cover
+10,000 distractors, ties across pages, mixed index generations, stale
+replays and withdrawal. These checks measure retrieval mechanics. Model
+choices under ambiguity need [separate evaluation](IDEAS.md#next-evaluation).
+
 ## Distinct knowledge lifetimes
 
 | Surface | Scope and behavior |
@@ -193,8 +268,9 @@ after reading it. A person checks the current revision, edits a separate
 copy and approves the intended audience. See [hosted review](CLOUDFLARE.md#hosted-proposal-review-api). Access to another session through a history
 tool does not authorize scheduled learning from it. [Joint review](CLOUDFLARE.md#joint-correction-review)
 requires each source to opt into one coordinator under the same member,
-project and account. It compares typed corrections and returns the evidence
-only to that member. Pausing removes the session’s link.
+project and account. It compares typed corrections and flags other current notes with the
+same normalized title, kind and audience among those targets. Only that
+member receives the comparison. Pausing removes the session’s link.
 
 [Learning evidence](IDEAS.md#human-evidence) requires a private admission
 receipt for conversation text. A foreground CLI receipt stores the session
