@@ -579,6 +579,33 @@ The same envelope accepts [joint review](#joint-correction-review) and
 [proposal controls](#hosted-proposal-review-api).
 An ambiguous response calls for a fresh read before any further mutation.
 
+#### Context at review boundaries
+
+Set `adjacent_gates` to a positive integer in the `enable` or `retry` policy
+to let a reviewer resolve a reference across a page boundary. Omit it to
+keep the default of one review window. Choose a gate count that can cover
+a complete turn. This option extends private reads within the bound session.
+It grants no access to another session. Upgrade the Worker before setting it.
+Older controllers reject policies containing the new field.
+
+The model calls `org_review_source` with `{}` first. When the window starts
+after the beginning of the session, it can then request
+`{"adjacent":"before"}`. When `through` is below `available`, it can request
+`{"adjacent":"after"}`. Each request scans at most `adjacent_gates` native
+gates under the same `page_bytes` bound. The read cannot pass the end
+of the history available when the attempt began. It returns only the neighboring turn on that side.
+Repeated reads cannot walk farther. The normal model request and time
+limits still apply.
+
+The [Rust reader](../crates/runtime/harness/src/memory/hosted/adjacent.rs)
+uses nanocode's gate ranges and the same role projection and human
+receipts as the review window. Missing, compacted, unfinished or
+unverifiable context cannot stand in for a complete turn. The reviewer
+must leave uncertain changes alone. It can cite only a human excerpt
+from the current window in a proposal. Before advancing the cursor, Rust
+rereads each returned neighbor and checks its digest. A mismatch leaves
+the attempt incomplete. Only the current window advances.
+
 #### One alarm per private session
 
 `SessionObject.alarm()` calls Rust `org_harness_desk::alarm`. Nanocode's

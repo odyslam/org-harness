@@ -269,9 +269,15 @@ execution under a space identity. Its private history catalog stays scope-bound.
 ## Review and retention
 
 The [hosted schedule](CLOUDFLARE.md#private-scheduled-memory-review) starts
-paused and covers one private foreground session. A review can propose a
-change. For an existing note the reviewer can propose an exact target
-after reading it. A person checks the current revision, edits a separate
+paused and covers one private foreground session. If a correction says
+“that team” just after a page break, the reviewer can use
+[opt-in adjacent context](CLOUDFLARE.md#context-at-review-boundaries) to
+recover the subject. A following turn can reveal that a request was
+temporary. Only the current window can supply new evidence. See the
+[handoff exercise](IDEAS.md#memory-across-handoffs) for both directions.
+
+For an existing note, the reviewer must read the current revision before
+proposing a replacement. A person checks the revision, edits a separate
 copy and approves the intended audience. See [hosted review](CLOUDFLARE.md#hosted-proposal-review-api). Access to another session through a history
 tool does not authorize scheduled learning from it. [Joint review](CLOUDFLARE.md#joint-correction-review)
 requires each source to opt into one coordinator under the same member,

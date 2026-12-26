@@ -460,6 +460,35 @@ mechanics offline before testing independent choices.
    and the requests, then check the receipts after restart. Both arms use
    the same triage instructions, so this stage tests shared behavior.
 
+### Verifying memory across handoffs
+
+The [handoff exercise](IDEAS.md#memory-across-handoffs) uses two returning
+sessions in an isolated local Worker. The reviewer and the returning
+colleague make separate live decisions. Keep the setup and simulated
+member decisions out of model usage totals. Obtain authorization before
+using subscription quota.
+
+1. Freeze inputs, acceptance checks, approved copies, adapter and build
+   hashes. Seed a large SQL index with nearby names, including a separate
+   training rule. Keep the intended guide off page one. Give each member a
+   private marker. Save a pending draft in the second session after reading
+   the old guide.
+2. Submit earlier turns through the first session and advance its review
+   cursor with a scripted pass. Restart and admit a new review. Place a
+   reference or a qualification just outside the window in the boundary
+   cases. Record the actual reads and check the cursor and visible range.
+3. Restart before inspecting proposals. Deny the wrong member and premature
+   approval. Only a qualifying proposal can receive a predefined review
+   copy. Restart after editing. Exercise both explicit approval and withholding.
+4. Resume the second conversation with its original history. Check new tool
+   results separately from the old read. Compare the durable draft ID,
+   recipient, revision, content and pending state across a final restart.
+   Check that other guides and private evidence stayed isolated. Leave
+   delivery disconnected.
+5. Keep every attempt in the denominator. Reconcile calls with SQLite,
+   including partial usage on errors. Report review judgment, approved
+   changes and downstream use separately.
+
 ## Changing a dependency
 
 1. Find the actual consumer in the [crate map](../crates/README.md) or

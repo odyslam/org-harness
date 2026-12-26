@@ -120,5 +120,7 @@ require separate permission and can spend quota. The [launch trial](docs/IDEAS.m
 supplied a reviewed decision. The [routing trial](docs/IDEAS.md#routing-transfer-trial)
 left discovery to the model. The [memory review exercise](docs/IDEAS.md#semantic-memory-review)
 checks when the reviewer should [leave a note alone](docs/ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
-All three use synthetic organizations. Real workloads
-and production deployments need separate validation.
+The [handoff exercise](docs/IDEAS.md#memory-across-handoffs) follows a correction
+through review and restart into a colleague’s existing draft. All exercises
+use synthetic organizations. Real workloads and production deployments
+need separate validation.
