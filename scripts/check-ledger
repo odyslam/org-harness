@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Check ledger bookkeeping and local guide links without SDK or model access."""
+"""Check the ledger, guide links, dependency diagrams and documented pins offline."""
 from collections import Counter, defaultdict
 from pathlib import Path
+import json
 import re
+import tomllib
 
 root = Path(__file__).resolve().parents[1]
 ledger = (root / "docs/IDEAS.md").read_text()
@@ -105,9 +107,53 @@ for label, sources, boundary in rows(section("Research-to-implementation reconci
         evidence.append(family)
 require(evidence == [f"E{i}" for i in range(1, 19)], "expected original evidence families E1 through E18")
 
+
+def manifest(directory):
+    return tomllib.loads((directory / "Cargo.toml").read_text())
+
+
+def node(name):
+    return "facade" if name == "org-harness" else name.removeprefix("org-harness-").replace("-", "_")
+
+
+layout = root / "crates/README.md"
+crate_guide = layout.read_text()
+members = [manifest(root / path) for path in manifest(root)["workspace"]["members"]]
+packages = {member["package"]["name"] for member in members}
+edges = set()
+for member in members:
+    name = member["package"]["name"]
+    require(f"`{name}`" in crate_guide, f"missing package in crate guide: {name}")
+    for group in [member, *member.get("target", {}).values()]:
+        for alias, spec in group.get("dependencies", {}).items():
+            dependency = spec.get("package", alias) if isinstance(spec, dict) else alias
+            if dependency in packages:
+                edges.add(f"{node(name)} --> {node(dependency)}")
+diagrams = re.findall(r"^```mermaid\nflowchart TD\n(.*?)^```$", crate_guide, re.M | re.S)
+require(diagrams, "missing dependency diagrams in crates/README.md")
+arrows = [line.strip() for diagram in diagrams for line in diagram.splitlines() if line.strip()]
+require(len(arrows) == len(set(arrows)), "duplicate crate diagram arrow")
+require(set(arrows) == edges, f"crate diagram mismatch: {sorted(set(arrows) ^ edges)}")
+
+readme = root / "README.md"
+guides = sorted(root.glob("docs/*.md"))
+indexed = set(re.findall(r"\]\(docs/([^#)]+)", readme.read_text()))
+for guide in guides:
+    require(guide.name in indexed, f"missing README entry for {guide.name}")
+sdk = (root / "docs/SDK.md").read_text()
+for repo in ("nanocode", "nanocode-ts"):
+    revision = (root / f"{repo}.rev").read_text().strip()
+    require(f"/{repo}/commit/{revision})" in sdk, f"stale {repo} pin in SDK guide")
+
 links = 0
-for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", *root.glob("docs/*.md")]:
-    for target in re.findall(r"\]\(([^()\s]+)\)", file.read_text()):
+for file in [readme, root / "AGENTS.md", layout, *guides]:
+    source = file.read_text()
+    for example in re.findall(r"^ *```json\n(.*?)^ *```$", source, re.M | re.S):
+        try:
+            json.loads(example)
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"ledger: {file.name} invalid JSON example {example[:40]!r}: {error}") from error
+    for target in re.findall(r"\]\(([^()\s]+)\)", source):
         if "://" in target or target.startswith("mailto:"):
             continue
         name, _, anchor = target.partition("#")
@@ -121,4 +167,5 @@ for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", 
 
 totals = counts["All capabilities"]
 print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, {len(mapped)} Checked IDs mapped, "
-      f"{totals['SDK']} SDK decisions, {totals['Excluded']} exclusions, totals and {links} local links")
+      f"{totals['SDK']} SDK decisions, {totals['Excluded']} exclusions, totals and {links} local links, "
+      f"{len(guides)} guides, {len(packages)} packages and {len(edges)} dependency arrows")

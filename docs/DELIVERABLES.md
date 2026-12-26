@@ -4,6 +4,20 @@ The operator and task worker can produce saved text, Markdown, CSV and JSON file
 The authenticated artifact API reads and edits their exact stored bytes.
 Saving a task summary alone does not create a file.
 
+## Choose the destination
+
+| Need | Operation | What survives |
+| --- | --- | --- |
+| Resume a private report | [`artifact_write`](#host-integration) for a member or `artifacts_write` for an installed model tool | Immutable revisions under the member, project and account. The current head can change. |
+| Work with teammates | [`space_artifact`](#space-documents) with a reviewed copy | A separate space record with contributor attribution. Updating the private original leaves this copy unchanged. |
+| Transform an existing file | [`workbench_run`](WORKBENCH.md#private-artifact-revisions) with an exact input revision | Scratch expires after the call. A successful explicit save creates a checked private revision. |
+| Record a reusable fact or request action | [Review a note](ORGANIZATION-MEMORY.md#review-and-retention) or [prepare a draft](ACTIONS.md) | A separate record with its own audience, evidence and approval state. |
+
+After a restart, use [session work references](PROMPTS.md#session-continuity)
+as a starting point. Read the latest head before editing the same ID.
+For a handoff, give the reader the exact saved revision, what changed and
+what still needs checking. A file ID alone grants no access.
+
 ## Evidence boundary
 
 Session artifacts are scoped work products. [Nanoeval](SDK.md#offline-nanoeval)
@@ -29,7 +43,7 @@ Exports remain private unless explicitly shared outside the harness.
 
 ## Boundaries
 
-Each file belongs to one organization, member, project and bound account.
+Each private file belongs to one organization, member, project and bound account.
 Other sessions in that exact scope can discover and revise it.
 Organization-memory access does not grant access to another member's files.
 Model tools recheck membership before access and before returning results.
@@ -40,8 +54,7 @@ Saving one does not trigger learning, publish a note, approve a message, send co
 The periodic memory reviewer receives no artifact tools.
 Its source coverage does not silently expand to generated material.
 
-No preview UI is bundled. Returned bytes preserve content, including potentially
-unsafe spreadsheet formulas.
+The API returns the original bytes, including potentially unsafe spreadsheet formulas.
 Inspect untrusted content before opening it in another application.
 The authenticated Team API also accepts opaque binary revisions. It never
 executes or renders the contents, opens arbitrary paths or fetches links.

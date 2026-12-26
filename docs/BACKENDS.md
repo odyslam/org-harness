@@ -2,6 +2,7 @@
 
 The organizational harness uses the backend enabled by the host's nanocode instance.
 A model served through Claude wire compatibility is not its own native backend.
+Check the [acceptance limits](#acceptance-limits) before relying on a provider.
 
 `org_harness::prompt::HarnessPolicy` implements nanocode Rust `LoopGuard`:
 
@@ -15,6 +16,20 @@ Nanocode owns the inference loops, upstream prompts, tool schemas and recovery.
 `RuntimeBuilder::loop_guard` installs the policy. `SpawnBuilder::loop_guard` can select
 one for a session. Routed children inherit the guard and remain subject to its root checks.
 `ClaudePrompt` preserves the existing native Claude integration API.
+
+## Choose an execution surface
+
+| Where the model runs | What the host can install | Start here |
+| --- | --- | --- |
+| Local Rust application | Claude, Codex, Antigravity or Pi with an explicit route | [Local setup](#local-setup) and [per-run consent](#per-run-consent) |
+| Example Worker | Claude directly or Codex through the plan relay | [Configure a plan](CLOUDFLARE.md#configure-a-plan) |
+| Custom Cloudflare adapter | Four guarded backends with a matching WASM module and host transport | [Session binding](CLOUDFLARE.md#connect-native-inference) and [hand limits](WORKBENCH.md#deployment-boundary) |
+| Local evaluation | Scripted Codex and Claude by default. A separate live command uses a local ChatGPT plan. | [Nanoeval](SDK.md#offline-nanoeval) |
+
+An adapter check establishes which hooks run. Credentials, model availability
+and permission to disclose a particular workspace are separate decisions.
+[The Rust composer](../crates/integrations/nanocode/src/lib.rs) checks the
+installed tools, model family and loop guards before returning a runtime.
 
 ## Cloudflare binding
 
@@ -66,10 +81,10 @@ The adapter adds policy separately from each backend's upstream prompt.
 
 | `OPERATOR_BACKEND` | Enabled local credential route | Authorization suffix |
 | --- | --- | --- |
-| `claude` (default) | `ANTHROPIC_API_KEY` | `anthropic` |
-| `codex` | `OPERATOR_AUTH=chatgpt` or `api-key` | `openai` |
-| `antigravity` | Gemini API key, through nanocode endpoint configuration | `google` |
-| `pi` | OpenAI Responses API key and an OpenAI model | `openai` |
+| `claude` (default) | `OPERATOR_AUTH=api-key` (default) with `ANTHROPIC_API_KEY` or `OPERATOR_AUTH=subscription` | `anthropic` |
+| `codex` | `OPERATOR_AUTH=chatgpt` or `api-key` with `OPENAI_API_KEY` | `openai` |
+| `antigravity` | `GEMINI_API_KEY` on the Gemini API route | `google` |
+| `pi` | `OPENAI_API_KEY` and an OpenAI model on the Responses route | `openai` |
 
 Unsupported backends, routes, models and missing credentials fail during setup.
 Other nanocode credential routes need a bounded host adapter before this desk enables them.
@@ -86,19 +101,24 @@ If the browser runs on another machine, paste the final callback URL into the co
 The command writes to `OPERATOR_AUTH_FILE` when set, otherwise to nanocode's own file.
 It makes no model request and does not enable a backend or authorize disclosure.
 
-The desk owner can also sign in through the JSON `settings_sign_in` command. It uses the same SDK flow and file.
+The local desk owner can also sign in through the JSON `settings_sign_in` command. It uses the same SDK flow and file.
 A desk whose chat is configured for a ChatGPT subscription starts without chat when the file is absent.
-Chat then starts after the Settings sign-in, without a restart, under the configured authorization and limits.
-Re-authenticate replaces the credential and chat loads it. Sign out removes the file and turns that chat off.
+After `settings_sign_in` completes, chat can start under its configured limits
+without a restart. Reauthentication replaces the credential. The owner can
+remove it and disable this chat with `settings_sign_out`.
 Sign out is refused while a foreground turn runs.
-A pending sign-in must finish or expire before sign-out; a running foreground turn must finish or stop before changing credentials. Settings names the credential file: re-authentication replaces it and sign-out removes it for every client sharing that file. Other already running processes may retain their loaded credential. Missing credentials never bypass model, member, disclosure or budget configuration checks.
+A pending sign-in must finish or expire before sign-out. Stop or finish
+the running foreground turn before changing credentials. The settings
+response names the file. Replacing or removing that file affects all clients
+sharing it. Running processes may retain a credential they already loaded.
+Missing credentials never bypass model, member, disclosure or budget checks.
 
 Other members cannot read Settings or start a sign-in. `scripts/check-settings` covers the rejected-redirect path.
 API-key mode requires `OPENAI_API_KEY` instead.
 
 ### Claude subscription
 
-The claude backend can also use a Claude Pro or Max subscription instead of
+The Claude backend can also use a Claude Pro or Max subscription instead of
 `ANTHROPIC_API_KEY`. Set `OPERATOR_AUTH=subscription`, then run
 `target/debug/org-harness-local login claude` or use the owner-only `settings_sign_in` command.
 The SDK stores the credential in `$NANOCODE_HOME/claude.json` (default `~/.nanocode`).
@@ -106,7 +126,16 @@ Anthropic may not support subscription access through third-party clients, and
 it can restrict the account. Requests go to the subscription Messages endpoint
 under the same model, byte, token and request limits. `scripts/setup` offers both routes.
 
+### Codex operator example
+
+The following example assumes the local binary has been built and the desk
+stopped. The final command sends workspace data to the provider. Use a
+dedicated authentication file if you want to isolate other clients. Direct
+binary calls read the process environment. Only the launcher scripts load
+`.env`. Use a subshell to limit consent to these commands.
+
 ```sh
+(
 export OPERATOR_BACKEND=codex
 export OPERATOR_AUTH=chatgpt
 export OPERATOR_AUTH_FILE="$HOME/.codex/auth.json"
@@ -120,6 +149,7 @@ export OPERATOR_TIMEOUT_MS=120000
 target/debug/org-harness-local --operator-preflight
 printf '%s\n' 'Inspect the imported notes and prepare a draft. Do not send.' |
   scripts/operator /path/to/desk-state owner new executive
+)
 ```
 
 Preflight validates configuration without a model request. It does not prove remote credential validity.
@@ -134,6 +164,33 @@ Antigravity's host layer applies the exact configured output-token limit to its 
 New sessions use UUIDv7 IDs. Reopening requires the stored backend and model to match configuration.
 A change requires a new session, not migration or fallback. Existing legacy sessions retain their identity.
 The same authorized history tools can recall earlier sessions without sharing private transcripts.
+
+## Per-run consent
+
+Use [`scripts/setup`](../scripts/setup) after bootstrap or edit a private copy
+of [`.env.example`](../.env.example) at `.env`. The [loader](../scripts/load-env)
+reads literal values. Exported variables win. Keep authorizations and retention
+choices out of the file. The loader rejects them even when their value is empty.
+
+For each model process, set `OPERATOR_AUTHORIZE=workspace-data-to-PROVIDER`
+using the suffix in [local setup](#local-setup). Set the model and positive
+request, output, byte and timeout limits. Each additional feature requires
+its own choice for that process.
+
+| Process or feature | Additional environment for that invocation |
+| --- | --- |
+| [Standalone operator](LOCAL-DESK.md#standalone-operator) or [one task turn](TASKS.md#local-task-api) | No further model consent. Stop the desk to release its lock. |
+| [Foreground chat](LOCAL-DESK.md#foreground-conversation-api) | `DESK_CHAT_AUTHORIZE=workspace-data-to-PROVIDER`, member and turn budget |
+| [Task worker](TASKS.md#local-task-api) | `TASK_WORKER_AUTHORIZE=periodic-workspace-data-to-PROVIDER`, member, turn and request budgets |
+| [Periodic review](LOCAL-DESK.md#optional-periodic-reviewer) | `AUTOREVIEW_AUTHORIZE=periodic-workspace-data-to-PROVIDER`, member, cadence, recheck and attempt budget |
+| Capture new CLI prompts for review | `OPERATOR_RECORD_USER_TURNS=review-explicit-user-prompts` |
+| [Copy a retained page](LOCAL-DESK.md#retained-foreground-history) without inference | `HISTORY_IMPORT_AUTHORIZE=copy-retained-user-prompts-for-review` alone |
+| Copy retained pages during authorized review | `AUTOREVIEW_IMPORT_HISTORY=retained-member-operator-prompts` |
+
+Use command-scoped assignments. Unset inherited chat consent before starting a
+desk that should serve only deterministic commands. A login supplies credentials
+only. Each mode still needs its own authorization, and none grants approval to
+send, publish shared knowledge or accept a task.
 
 ## Subscription evaluation
 
@@ -190,3 +247,41 @@ through the same literal loader; ordinary launchers default to the repository's
 `scripts/check-setup` and `scripts/check-settings` use synthetic inputs, isolated
 credential paths and rejected callbacks. They do not complete provider sign-in,
 refresh a real token or establish provider permission for third-party clients.
+
+## Opt-in live-model memory check
+
+`scripts/live-memory NEW_OUTPUT_DIRECTORY` runs the two memory phases against
+Anthropic instead of scripted responses. It uses a new isolated store, synthetic
+preferences and source records, and no provider-send or approval tool. It is not
+included in `scripts/check` and has not been live-validated. Normal demos never
+switch to live inference merely because an API key exists.
+
+Configure `ANTHROPIC_API_KEY` locally, not in chat or source control. Every policy
+below must be chosen explicitly; the live command has no spending defaults:
+
+| Environment variable | Required policy |
+|---|---|
+| `LIVE_AUTHORIZE` | Exactly `synthetic-memory`, acknowledging paid requests and transmission of the synthetic scenario |
+| `LIVE_MODEL` | A Claude model supported by the pinned SDK and your API account |
+| `LIVE_MAX_REQUESTS_PER_PHASE` | Positive HTTP model-request dispatch limit, separately for each of the two processes |
+| `LIVE_MAX_OUTPUT_TOKENS` | Positive per-request output-token limit |
+| `LIVE_MAX_REQUEST_BYTES` | Positive per-request uncompressed JSON byte limit |
+| `LIVE_TIMEOUT_MS` | Positive wall-clock limit for each phase |
+| `LIVE_FRAME_BYTES` | Positive local tool-frame byte limit |
+
+`target/debug/org-harness-local --live-preflight` validates configuration and
+prints only non-secret policy, without making requests. The live transport checks
+the fixed Anthropic Messages URL and the exact outgoing output-token setting,
+and counts dispatched requests even when they fail. **These are resource limits,
+not a dollar cap.** Confirm pricing/account limits separately before authorizing a run.
+
+The live scenario requires a persisted correction and a single unsent proposal for
+the actual synthetic source record. It records all attempted phases, including
+failures; a failed phase stops the run rather than retrying until it passes. A new
+run uses a new directory. Inspect the actual response and `action-prepared.json`
+for usefulness, tone, grounding, and whether the model used memory appropriately.
+Mechanical success is not a semantic quality score or a reference comparison.
+
+`compose_claude_configured` exposes caller model, thinking, and optional output-token
+limits while retaining the original composition APIs. The portable library makes
+no credential or network-transport choices for its host.

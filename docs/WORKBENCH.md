@@ -5,6 +5,32 @@ The periodic memory reviewer does not receive it.
 No additional credential or live connection is required for computation.
 Model requests still require the operator's existing authorization and budgets.
 
+## Where computation happens
+
+```mermaid
+flowchart TD
+    B["Brain checks session, scope and permit"] --> I["Resolve declared inputs and limits"]
+    I --> H["Nanocode hand transport"]
+    H --> W["Offline workbench in fresh scratch"]
+    W --> R["Check completion, outputs and current authority"]
+    R -->|"Inline"| T["Bounded tool result"]
+    R -->|"Explicit save"| A["Check target revision and read back file"]
+    H -.->|"Lost response"| U["Reconcile original call before further work"]
+```
+
+The [workbench](../crates/integrations/workbench/src) receives only declared
+inputs. [Artifact staging](../crates/integrations/workbench/src/artifacts.rs)
+keeps the store outside the shell. The hosted brain owns the destination.
+A script can still print private inputs. Inspect the script and trust the
+hand before releasing data.
+
+| Installation | How to use it |
+| --- | --- |
+| Local operator or task worker | A loopback hand runs [structured requests](#tool-contract) on all four guarded backends. |
+| Custom hosted adapter | [Attach a reviewed lease](CLOUDFLARE.md#authenticated-computation-hand) for Claude, Codex or Antigravity. Pi fails setup on this route. |
+| Example Worker | No hand is attached. Installing the SDK or enabling a plan does not add a computation route. |
+| Periodic reviewer | Receives no computation or artifact tools. |
+
 ## Relationship to evaluation
 
 The [Nanoeval adapter](SDK.md#live-codex-comparison) runs a trusted verifier in
@@ -174,7 +200,8 @@ These checks do not establish live model quality.
 Cloudflare can attach the same Rust workbench through a one-use, session-bound
 bearer lease. Its TS host uses nanocode Remote and LoaderCells; the Rust harness
 validates the lease, catalog, session/root and dispatch/result authority. It does
-not expose host files or peer-transfer operations. See [host composition](CLOUDFLARE.md#authenticated-computation-hand).
+not expose host files or peer-transfer operations. See [host composition](CLOUDFLARE.md#authenticated-computation-hand)
+and [grant issuance and revocation](CLOUDFLARE.md#authenticated-desk-grant-controls).
 
 The hosted adapter supports native Claude, Codex and Antigravity Code Mode. Pi is
 rejected at setup for this adapter, rather than silently losing hand routing.

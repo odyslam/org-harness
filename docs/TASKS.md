@@ -24,40 +24,35 @@ Use the `tasks` API or `scripts/task` to record a title, rationale, execution co
 and operating role. Recording starts no work; explicit `start` makes a durable
 continuation ready.
 
-Use the opt-in worker to execute tasks while the local API remains available. Configure
-the operator model authorization and per-turn limits in the README, plus:
+Configure [operator settings and limits](BACKENDS.md#local-setup) first.
+This example uses an existing Codex configuration. Replace the suffix in
+both consent values for a different [provider](BACKENDS.md#per-run-consent).
 
 ```sh
-export TASK_WORKER_AUTHORIZE=periodic-workspace-data-to-anthropic
-export TASK_WORKER_MEMBER='an-active-member-id'
-export TASK_WORKER_MAX_TURNS_PER_PROCESS='positive-maximum-task-turn-attempts'
-export TASK_WORKER_MAX_REQUESTS_PER_PROCESS='positive-maximum-model-request-attempts'
-scripts/desk-tasks /path/to/desk-state
+OPERATOR_AUTHORIZE=workspace-data-to-openai \
+TASK_WORKER_AUTHORIZE=periodic-workspace-data-to-openai \
+TASK_WORKER_MEMBER=owner TASK_WORKER_MAX_TURNS_PER_PROCESS=10 \
+TASK_WORKER_MAX_REQUESTS_PER_PROCESS=60 \
+  scripts/desk-tasks "$HOME/org-harness-desk"
 ```
 
-The existing operator settings are required, not inferred from a key:
-`OPERATOR_AUTHORIZE=workspace-data-to-anthropic`, `ANTHROPIC_API_KEY`,
-`OPERATOR_MODEL`, `OPERATOR_MAX_REQUESTS`, `OPERATOR_MAX_OUTPUT_TOKENS`,
-`OPERATOR_MAX_REQUEST_BYTES`, and `OPERATOR_TIMEOUT_MS`. Each turn has these
-request/output/byte/time limits; the worker additionally shares the process-wide
-request and turn limits above. Limits are not a dollar cap. Turn attempts count
-from durable reservation, including setup failures. Request attempts count at the
-authorized egress gate, including requests subsequently denied by per-turn limits.
-Rejected authorization and already-exhausted process requests are not dispatched.
+Operator request, output, byte and timeout limits apply to each turn.
+The worker also shares the chosen request and turn limits across this
+process. These limits cannot guarantee a dollar amount. A turn counts
+from durable reservation, including setup failures. Request attempts
+count at the authorized egress gate, including subsequent per-turn denials.
+Rejected authorization and exhausted process budgets block dispatch.
 
-**Start task**, **Save answer & queue**, explicit user follow-ups and due check-ins
-resume the same native session without a manual command. The worker scans on the
-desk's configured `sweep_interval_ms`, and drains runnable work sequentially while
-budget remains. The HTTP command owner never waits on inference. Only the explicitly
-selected member's tasks run; there is no organization-wide impersonation grant.
-The task API exposes worker budgets, active session and durable attempt receipts.
-Other members cannot see those private execution records.
+The worker scans on `sweep_interval_ms` and drains runnable work sequentially
+while budget remains. A start, answer, explicit follow-up or due check-in
+can resume the task without a manual command. The API stays responsive and
+reports the selected member's worker budgets, active session and attempts.
+Other members cannot read those private records.
 
-`scripts/desk-auto-tasks` additionally runs the memory reviewer. It requires the
-reviewer's separate authorization and limits from the README; task authorization
-never enables learning-model disclosure on its own. Task and review budgets are
-separate. The ordinary `scripts/desk` remains model-free even if all credentials
-and authorization variables exist. `scripts/desk-auto` enables only memory review.
+`scripts/desk-auto-tasks` also requires the [reviewer's consent and limits](LOCAL-DESK.md#optional-periodic-reviewer).
+The two workers have independent budgets. All [desk modes](LOCAL-DESK.md#choose-a-mode)
+can separately enable foreground chat. Ordinary `scripts/desk` runs neither
+automatic worker.
 
 The separate foreground `scripts/task-run STATE_DIR MEMBER TASK_ID` remains
 available with explicit operator authorization and limits. Stop the desk first:
@@ -133,6 +128,33 @@ memory publication or approval accompanies the task.
 
 ## Lifecycle
 
+The diagram follows the common paths in [`TaskState`](../crates/core/harness/src/tasks/mod.rs).
+A running task has a continuation to process. Check its [attempt](#durability)
+to find out whether a worker actually ran. Each return to `running` preserves
+the task and session IDs. An unresolved attempt can still block dispatch.
+
+```mermaid
+flowchart TD
+    R["recorded"] -->|"Start"| A["running"]
+    R -->|"Arm"| E["waiting_for_event"]
+    E -->|"Exact signal"| A
+    A --> I["waiting_for_input"]
+    A --> F["waiting_for_followup"]
+    A --> W["waiting_for_action"]
+    A --> V["reviewable"]
+    I -->|"Answer"| N["running with a new event"]
+    F -->|"Due"| N
+    W -->|"Verified readback"| N
+    V -->|"Accept"| C["completed"]
+    V -->|"Watch verified message"| Q["waiting_for_reply"]
+    Q -->|"Reply or expiry"| N
+```
+
+Cancelling any nonterminal task ends it. Cancelling only a reply watch
+restores the prior reviewable outcome. Read the [writer contract](ACTIONS.md)
+before attaching an action. A verified readback and a direct reply answer
+different questions. Expiry proves only that the deadline passed.
+
 A task starts as `recorded`. An explicit start changes it to `running` and creates
 an outbox event in the same SQL transaction. Recording alone creates no event.
 
@@ -151,7 +173,9 @@ A due check-in resumes the existing task once. Elapsed time gives no evidence ab
 
 Withdrawing a question or follow-up queues a reassessment. If the current model
 turn persists a newer stop condition, the older reassessment becomes superseded.
-A human accepts `reviewable` as `completed`. Models have no acceptance or answer tool.
+A human accepts `reviewable` as `completed`. An explicit human follow-up can
+reopen completed work, supersede a running instruction or replace an action
+wait. Cancellation closes the task. Models have no acceptance or answer tool.
 
 The [outcome tool](../crates/runtime/harness/src/tasks/tools.rs) asks for
 evidence and outstanding decisions. Its stored result is a summary string.
@@ -396,8 +420,7 @@ start execution, submit a worker outcome, grant an account or authorize a send.
 Tasks and their answers remain private to the bound member/project scope, except
 a shared space's tasks, which belong to the space. Any contributor of the space
 can start, answer, follow up, accept or cancel them through
-`SpaceMember`, which records `answered_by` and `accepted_by`. The task worker does
-not run space tasks yet: its permit requires a member scope. Task
+`SpaceMember`, which records `answered_by` and `accepted_by`. The automatic executor requires a member scope and cannot run space tasks. Task
 execution reads shared organizational memory through existing membership permissions.
 No task answer automatically becomes an organizational memory or user approval.
 The local executor also installs scoped native history recall. It can retrieve

@@ -5,6 +5,15 @@ It has no connector installer, credential store, policy engine or parallel model
 loop. A catalog describes **host-reviewed, already installed** capabilities; it
 cannot create an account grant, approve an action or publish memory.
 
+## Which record answers the question?
+
+| Question | Read | Check before proceeding |
+| --- | --- | --- |
+| What did the host install? | [Host health](#host-diagnostics), `catalog_read` and the actual [tool manifest](CLOUDFLARE.md#behavioral-endpoints) | Compare account configuration, tool definitions and provider/model with the binding. A recorded account may be unavailable. |
+| What guidance is active? | [Selected procedures](#compose-and-refresh), [server guidance](#server-guidance) and [reviewed guides](#reviewed-connection-guides) | Inspect the exact revision in the model request. Discovery can return unselected metadata. |
+| Is a fact current? | [Source detail](#compact-source-results) on the exact account | Verify identity, observation time, omissions and coverage. A catalog listing cannot answer this. |
+| Did the account change? | [Recovery](#account-recovery) and [session review](LOCAL-DESK.md#session-identity-and-recovery) | Preserve prior work, replace the catalog against its revision and review a new binding. Never migrate credentials or approvals. |
+
 ## Admit a catalog
 
 A `catalog::CatalogStore` is keyed by the exact organization/member/project
@@ -96,9 +105,9 @@ current facts using the authorized source.
    `CatalogStore::prepare(context, max_bytes)` or `context.with_catalog(record,
    max_bytes)`. This pins selected procedures, explicit writing references and a
    digest of the complete catalog. No catalog preserves legacy unconfigured use.
-3. Review/register the resulting immutable `SessionBinding`. The local desk's
-   new-session dialog displays the complete reviewed catalog and preference copy;
-   changed review digests are rejected. Existing sessions show catalog drift.
+3. Review/register the resulting immutable `SessionBinding`. The [Team API](../crates/runtime/desk/src/desk/sessions.rs)
+   returns the complete catalog and preference copy for review. A changed
+   digest prevents creation. `sessions` reports `catalog_drift` on existing bindings.
 4. Compose using the Rust harness and authentic installed tools. The composer
    checks the exact provider/model and every available catalog capability's
    description/schema. An unavailable account's advertised tool cannot remain
@@ -191,17 +200,19 @@ connector, editing memory, accepting a task or retrying an action.
 
 ## Host controls
 
-The local desk's authenticated `/api` accepts:
+Both [Team hosts](CLOUDFLARE.md#worker-and-adapter-coverage) accept this
+read through `POST /api`.
 
 ```json
 {"op":"catalog_read"}
 ```
 
-and `{"op":"catalog_replace","expected":null,"catalog":{...}}` for initial
-admission, or the current revision for replacement. The Rust host chooses the
+Send `catalog_replace` with the complete `catalog`. Set `expected` to `null` for
+initial admission or the current revision for replacement. The Rust host chooses the
 member scope and `local-imports` namespace; requests cannot choose another member.
 There is no catalog-editing form. Session-review commands return the admitted
-catalog. API clients must satisfy the normal bearer and origin checks.
+catalog. Authenticate with the local bearer or Worker Access identity and
+meet the corresponding origin checks.
 
 Cloudflare's internal organization RPC accepts `catalog_read`, `catalog_replace`
 with authenticated `scope` and `account`, and `context_review` with `scope` plus
@@ -223,6 +234,12 @@ then feeds it through the existing coverage accumulator. Validation checks accou
 configuration, health, identity, provenance and detail routing; it neither
 summarizes nor fetches data. A summary is still untrusted content, not authority.
 Legacy imported-source tools keep their existing document response shape.
+
+For a paged [`SourceReader`](../crates/core/harness/src/evidence.rs), verify
+the account, connection revision, requested cursor and cursor progression
+on every page. Keep observed records labelled incomplete after an error.
+A final page timestamp describes the end of observation. A complete traversal
+cannot rule out late arrivals or prove a consistent provider snapshot.
 
 The [Worker GitHub Issues source](CLOUDFLARE.md#github-issues) installs this
 contract for a reviewed account. The [Rust adapter](../crates/runtime/harness/src/evidence/github.rs)

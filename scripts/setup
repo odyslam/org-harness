@@ -194,7 +194,7 @@ if [ -n "$login" ]; then
     if preflight "$provider" .env && grep -q '"signed_in":true' "$work/preflight.log"; then
         printf '  %sAlready signed in.%s\n' "$g" "$r"
     else
-        if confirm 'Sign in now? (No: sign in later from the desk Settings tab)' y; then
+        if confirm 'Sign in now? (You can sign in later with settings_sign_in)' y; then
             printf '  %sCtrl-C skips the sign-in.%s\n' "$d" "$r"
             # A handler, unlike an ignored signal, resets in the child: Ctrl-C stops
             # the login and setup continues.
@@ -206,7 +206,7 @@ if [ -n "$login" ]; then
             printf '  %sSigned in.%s\n' "$g" "$r"
         else
             signed=
-            printf '  %sNot signed in. Sign in later from the desk Settings tab, or rerun scripts/setup.%s\n' "$c" "$r"
+            printf '  %sNot signed in. Use the owner settings_sign_in command or rerun scripts/setup.%s\n' "$c" "$r"
         fi
     fi
     echo
@@ -241,13 +241,13 @@ else script=desk; fi
 if [ -z "$signed" ] && { [ -n "$tasks" ] || [ -n "$review" ]; }; then
     printf '%sThe task worker and reviewer start only after sign-in.%s\n' "$b" "$r"
     if [ -n "$chat" ]; then
-        printf 'Until then, start chat only and sign in from Settings:\n\n'
+        printf 'Until then, start chat only and use settings_sign_in as the owner.\n\n'
         start_command desk-chat 1 '' ''
     fi
     printf '%sAfter sign-in, start the full desk:%s\n\n' "$b" "$r"
     start_command "$script" "$chat" "$tasks" "$review"
 elif [ "$script" = desk ]; then
-    printf '%sDone. Start the desk (no model work):%s\n\n%s  scripts/desk ~/org-harness-desk%s\n\n' "$b" "$r" "$c" "$r"
+    printf '%sDone. Start the desk with chat disabled.%s\n\n%s  env -u DESK_CHAT_AUTHORIZE scripts/desk ~/org-harness-desk%s\n\n' "$b" "$r" "$c" "$r"
 else
     printf '%sDone. Start the desk, giving consent for this run:%s\n\n' "$b" "$r"
     start_command "$script" "$chat" "$tasks" "$review"

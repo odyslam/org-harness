@@ -2,7 +2,49 @@
 
 The organizational harness adapts nanocode's prompts and hooks. It does not
 replace the SDK's model loop, upstream prompt, Code Mode guidance, tool schemas,
-session history, checkpoints or compaction.
+session history, checkpoints or compaction. See [how the harness chooses
+what to surface next](#choosing-the-next-operation) for the workflow rules.
+
+## Inside one turn
+
+[`HarnessPolicy`](../crates/runtime/harness/src/prompt/policy.rs) answers
+the SDK's `LoopGuard`. [Native composition](../crates/integrations/nanocode/src/lib.rs)
+installs it directly. The [Worker adapter](../apps/cloudflare/src/Session.ts)
+forwards typed invocations through the Rust bridge. The diagram shows
+an admitted turn. Any denied check stops the corresponding operation.
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant N as Nanocode loop
+    participant R as Rust policy
+    participant S as Scoped stores
+    participant P as Provider
+    H->>N: Bind context and tools
+    N->>R: TurnStart
+    R->>S: Check scope and load state
+    R-->>N: Authorized context
+    loop Model rounds within host limits
+        N->>H: Request dispatch
+        H->>P: After authority and budget checks
+        P-->>N: Tool call or answer
+        opt Tool call
+            N->>R: BeforeTool
+            R-->>N: Check session and task
+            N->>S: Run scoped tool
+            S-->>N: Observation or explicit failure
+        end
+    end
+    N->>R: TurnStop
+    R-->>N: Check task handoff
+    N-->>H: Native result or interruption
+```
+
+`Resume` rechecks authority like `BeforeTool`. It does not refresh the whole
+turn snapshot. A blocked stop returns control to the native driver. Follow
+[lifetimes](#lifetimes), [account pins](#effective-catalogs),
+[memory drift](#pinned-memory-drift), [work references](#session-continuity)
+and [task stops](#attached-tasks) when debugging a request.
 
 ## Measuring the contribution of context
 
@@ -171,11 +213,14 @@ and Pi instructions. It does not replace the upstream system prompt. Changing th
 policy requires a new local operator session. The public session binding and
 SDK persisted formats are unchanged; optional catalog pins are application context fields.
 
-New local operator sessions use `desk-v3` preference profiles with the `desk-v2` department policy. Existing `desk-v1`
-sessions retain their original policy and remain eligible for authorized history
-import. The live compatibility templates reside in `packs/legacy/`. Neither
-resuming a session nor importing its history rewrites its pinned policy.
-Unknown versions and same-version policy drift fail validation.
+New local sessions pin a [stored role revision](../crates/runtime/desk/src/roles.rs)
+as `role.<revision>.<id>` and select a preference profile. [Role seeds](LOCAL-DESK.md#roles)
+come from `packs/`. The shared memory guidance and workspace frame also
+participate in verification. Keep a reader for old bindings before changing
+the frame. Existing `desk-v1`, `desk-v2`, `desk-v3` and `task-v1` bindings
+still resolve against compiled guidance, including [legacy packs](../packs/legacy).
+Resume and history import preserve the pinned policy. Unknown versions
+and same-version drift fail validation.
 
 ## Effective catalogs
 
@@ -423,11 +468,17 @@ deterministic approval mechanism. A dismissal does not schedule a continuation.
 
 ## Composition API
 
-`org-harness` remains the compatibility facade. Core prompt values live in
-`org_harness::prompt`; `TurnContextSource` and `assemble_turn_context` are generic
-runtime contracts. `ClaudePrompt` belongs to the Claude adapter. The application
-provides the clock and source implementation; the local operator and periodic
-reviewer use `apps/local/src/context.rs`.
+For a new host, follow [backend-generic composition](BRAIN.md#compose).
+The [operator](../apps/local/src/operator.rs) gets its policy and fresh context
+from `Brain`. The [local reviewer](../apps/local/src/review.rs) can use
+[`WorkspaceContextSource`](../crates/runtime/harness/src/prompt/workspace.rs)
+without the operator's full tool surface. `assemble_turn_context` lives in
+the runtime. The facade preserves existing import paths.
+
+`HarnessPolicy::turn_context` adds a source and a byte limit. The Claude
+compatibility API uses [`ClaudePrompt`](../crates/backends/claude/src/prompt.rs)
+to install project instructions through `ClaudeEnvironment` and register
+Claude hooks.
 
 ```rust
 let prompt = ClaudePrompt::new(&binding)?
@@ -471,18 +522,18 @@ Task mode adds a separate application policy only when the host attaches a task
 store and installs every required task tool. Ordinary foreground sessions retain
 their existing policy. The immutable binding selects the task, account and member.
 
-The native UserPromptSubmit hook adds fresh `task_start` data. It includes the
-job, rationale, description, revision, stop condition and latest resolved input.
-The native Stop hook requires a durable question, external wait or reviewable outcome.
+`TurnStart` adds fresh `task_start` data including the task, revision,
+stop condition and resolved input. `TurnStop` checks durable state. A
+running task must record a question, wait or reviewable outcome before
+a normal stop. A store failure cannot approve completion. The native driver
+owns the response to a blocked stop. Do not assume a common retry count
+across providers or install another critic loop.
 
-Native Stop permits one corrective continuation. A second block fails explicitly
-and retains completed assistant content. No application critic or inference loop
-replaces this behavior. Store errors block rather than approve completion.
-
-Tool receipts supersede the turn-start snapshot. Questions and resolved events
-are historical data, not approval for external effects. Task mode advertises no
-browser takeover or connected provider capability.
-
+Tool receipts supersede the turn-start snapshot. Questions and resolved
+events supply evidence. Neither grants external approval. A host may
+explicitly install [task source reads](CLOUDFLARE.md#github-issues) or a
+[verified action wait](TASKS.md#verified-action-waits). A task binding
+alone provides neither capability.
 
 Automatic task turns additionally install a host authorization supplement through
 nanocode's existing native lifecycle and pre-tool hooks. It rechecks the current

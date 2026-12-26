@@ -3,6 +3,28 @@
 The organizational harness sits above nanocode. `org-harness::organization` is
 portable Rust (native and WASM); `apps/local` owns HTTP credentials and transport. Neither layer depends on Cloudflare Durable Objects. The host supplies `Sql`.
 
+## What crosses a boundary
+
+```mermaid
+flowchart TD
+    A["Verified human turn or private import"] -->|"Opted-in review"| P["Private proposal"]
+    I["Current issue and exact note"] -->|"Authorized correction"| P
+    P --> R["Member edits evidence, audience and text"]
+    R -->|"Explicit approval"| C["Check grant and expected revision"]
+    S["One selected space post"] --> Q["Contributor reviews separate copy"]
+    Q -->|"Space or own organization grant"| C
+    C -->|"Conflict"| X["Reread and review again"]
+    C -->|"Commit"| M["Canonical note, index and receipt"]
+    M --> D["Authorized search or index page"]
+    D --> B["Read current body and verify mutable facts"]
+```
+
+The diagram follows reviewed learning. It excludes direct member edits
+and narrowly scoped [correction grants](PROMPTS.md#memory-discovery-and-authority).
+A session may recall old text after the canonical note changes. Search
+returns discovery metadata. The current note and source evidence answer
+different questions.
+
 ## Use it
 
 1. Start `scripts/desk` and authenticate JSON commands with the private owner bearer.
@@ -48,6 +70,14 @@ fresh task. It does not silently replace an older session's context snapshot.
 The local foreground operator defaults its memory tools to organization memory;
 their descriptions also identify the authorized project and personal spaces.
 Searching one audience does not automatically search the others.
+[Search](../crates/core/harness/src/memory/store.rs) matches literal text in
+active note titles and summaries and pages by ID. It does not search the
+Markdown body or rank by meaning. Read the current record for the body and
+[provenance](PROMPTS.md#memory-recall-at-the-point-of-use).
+
+[`CorrectionGrant::exact`](../crates/runtime/harness/src/memory/tools.rs)
+binds one host-selected mutation. The model cannot substitute a different
+note, audience or replacement through that tool.
 
 `MemoryTools::with_membership(directory)` checks the live organization directory
 on **every actual tool call**, including exact correction grants. It rejects
@@ -87,7 +117,7 @@ notes (its project memory). Space IDs never reuse a member or project ID.
   read its transcript. To use a personal note there, share a reviewed copy first.
 - **Turns and steering:** before prompting a space session, the host authenticates
   the member and records them with `SpaceTurns::admit`. A session has one running
-  turn. A later message joins it, as in Amp: record its sender with
+  turn. For hosts that support steering, record the additional sender with
   `SpaceTurns::steer`, then pass it to nanocode with `Turn::steer_with_id` under
   the same ID. Turn start, resume and every tool call recheck that the space is
   open and that the turn's sender and every steer's sender are still contributors.
@@ -95,7 +125,7 @@ notes (its project memory). Space IDs never reuse a member or project ID.
 - **Context:** each turn's context names the space, its goal and the turn's sender.
 - **Review:** the [shared queue](LOCAL-DESK.md#space-learning) accepts an
   explicit selection of one space post. It never sweeps private transcripts.
-  `SpaceMember` lets any contributor accept them into the space's notes, or into
+  `SpaceMember` lets contributors publish an edited copy to the space or to
   organization memory under their own grant, approve the space's drafts, and start,
   answer, follow up, accept or cancel its tasks. Each records that member: the
   note's `MemberReview` reviewer, the draft's approval actor, and the task's
@@ -138,8 +168,9 @@ execution under a space identity. Its private history catalog stays scope-bound.
 
 The [hosted schedule](CLOUDFLARE.md#private-scheduled-memory-review) starts
 paused and covers one private foreground session. A review can propose a
-change. A person selects the correction target, reviews the exact text and
-approves the intended audience. Access to another session through a history
+change. For an existing note the reviewer can propose an exact target
+after reading it. A person checks the current revision, edits a separate
+copy and approves the intended audience. See [hosted review](CLOUDFLARE.md#hosted-proposal-review-api). Access to another session through a history
 tool does not authorize scheduled learning from it. [Joint review](CLOUDFLARE.md#joint-correction-review)
 requires each source to opt into one coordinator under the same member,
 project and account. It compares typed corrections and returns the evidence
@@ -171,6 +202,20 @@ Mutations retain existing CAS, idempotent receipt and content-free tombstone
 behavior. A stale edit cannot overwrite a newer correction or revive a forgotten
 note. A member leaving does not erase their shared contributions. Attribution
 remains attached to the last reviewed revision, not an invented authorship claim.
+
+### Recover a write
+
+The [memory store](../crates/core/harness/src/memory/store.rs) binds a
+mutation to a stable request ID. Read the receipt for that same mutation
+after a lost response. A verified receipt can describe a prior revision,
+so read the current note as well. Reusing an ID for a different mutation
+fails. Receipts retain digests. Forgetting leaves a content-free tombstone.
+
+The [private review controller](../crates/runtime/harness/src/memory/hosted/publication.rs)
+can reconcile an outstanding publication. Only explicit retry may resubmit
+the same approved mutation. [Space review](LOCAL-DESK.md#space-learning)
+has a separate queue for one exact post. Neither path grants permission
+to read a private transcript, dispatch an action or start a task.
 
 ## Applying a correction across members
 

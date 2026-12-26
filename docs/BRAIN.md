@@ -25,6 +25,11 @@ The host authenticates the caller and supplies the organization owner's scope.
 It creates or loads the caller's exact `SessionBinding` through trusted policy.
 Do not construct that binding from model-supplied role, account or scope fields.
 
+For a private session, follow the [operator](../apps/local/src/operator.rs)
+and [provider adapter](../apps/local/src/backend.rs). This Rust fragment
+assumes host-supplied storage, limits, a task binding factory and a backend
+configured with authorized provider transport.
+
 ```rust
 let brain = Arc::new(Brain::open(
     organization_sql,
@@ -32,17 +37,20 @@ let brain = Arc::new(Brain::open(
     binding,
     BrainLimits { state_bytes, memory: memory_limits },
 ).await?);
-let prompt = ClaudePrompt::from_brain(brain.clone())?;
+let policy = HarnessPolicy::from_brain(brain.clone())?.foreground();
 let tools = brain.tools(task_binding_factory)?;
-let runtime = compose_claude_with_prompt(
-    prompt,
-    client,
-    options,
-    gate_facts,
-    Some(remote_hand),
-    tools,
+let runtime = org_harness::compose_harness(
+    configure, policy, model, gate_facts, remote_hand, tools,
 ).await?;
 ```
+
+[`compose_harness`](../crates/integrations/nanocode/src/lib.rs) passes the
+supplemental instructions to `configure`, checks the selected backend
+and installs the native guard. Pass `None` for a missing hand. For a task,
+install the [task policy and tools](#task-intake) in place of `foreground()`.
+Reserve `compose_ephemeral_harness` for disposable inference without tools.
+The [Claude adapter](../crates/backends/claude/src) preserves the earlier
+integration API. New shared behavior belongs in the generic path.
 
 `Brain::open` checks current membership and registers the immutable binding.
 Conflicting session reuse fails rather than replacing the stored policy.
@@ -55,6 +63,20 @@ brain composition. Review-only callers use it without action metadata or executi
 
 The host still bounds model requests and checks authorization at provider egress.
 Membership checks do not cancel an external request that has already left the host.
+
+## State and recovery
+
+| Question | Read first | Recovery rule |
+| --- | --- | --- |
+| Which member, account and session? | [Session registry](../crates/core/harness/src/session.rs) and current membership | Reuse the reviewed ID and digest to recover a creation receipt. Never replay a claimed start to reconstruct missing native state. |
+| Did the model receive the request? | Native gates, intake and [private receipts](CLOUDFLARE.md#private-receipts-and-waits) | Distinguish admission, partial output and completion. Resolve interruption before a new request. |
+| What was saved? | [Artifact](DELIVERABLES.md#revisions), [task](TASKS.md#durability), [action](ACTIONS.md#recovery-and-continuation) or [note](ORGANIZATION-MEMORY.md#review-and-retention) by exact identity | Read current state and the original receipt. A missing answer cannot disprove a write. |
+| What will wake it? | [Organization reservations](../crates/runtime/desk/src/task/schedule.rs) and [session alarm](../crates/runtime/desk/src/alarm.rs) | Recompute due work from persisted state. A wake grants neither authority nor a new attempt. |
+
+To reopen a session, call `SessionRegistry::load` with the authenticated scope
+and exact session ID. Keep runtime handles,
+SQL and provider credentials inside that boundary. A session ID is a lookup
+key. It carries no proof of identity.
 
 ## Shared space sessions
 
@@ -89,7 +111,8 @@ native `SessionLog`. Organization state and session intake can use different SQL
 The function flushes intake before acknowledging the organizational task outbox.
 Retrying an unacknowledged event retains its deterministic request ID.
 
-`advance_due_tasks(tasks, now_ms)` advances eligible one-shot follow-ups.
+[`advance_due_tasks(tasks, now_ms)`](../crates/runtime/harness/src/tasks/inbox.rs)
+checks for verified action results and advances due follow-ups and reply deadlines.
 Repeated or early wakeups do not start extra turns. The host must schedule wakeups
 and apply its authenticated task-admission and spending policy before inference.
 
@@ -115,11 +138,12 @@ let permit = Arc::new(TaskPermit::admit(
 let client = client.with_http_layer(AuthorizedRequests::new(
     binding, permit.clone(), budget_layer,
 ));
-let prompt = ClaudePrompt::from_brain(brain)?.authorization(permit);
+let policy = HarnessPolicy::from_brain(brain)?.authorization(permit);
 ```
 
-Build the complete request layer once. `ClaudeClient::with_http_layer` replaces
-the previous layer. `AuthorizedRequests` delegates to the supplied inner layer,
+This fragment shows the request layer on a Claude client. Add the task
+store and required tools before composition. `ClaudeClient::with_http_layer`
+replaces the previous layer. `AuthorizedRequests` delegates to the supplied inner layer,
 so callers retain their request, byte and output-token limits instead of discarding them.
 The local automatic task worker uses this arrangement.
 
@@ -138,8 +162,8 @@ Checks cannot revoke a request that already left the host.
 The Rust composition builds for native and WASM. The local host supplies SQLite
 storage and its local hand transport. The [Cloudflare organization service](CLOUDFLARE.md)
 runs the same behavior over nanocode-ts SQL in a private Durable Object. It is not
-a deployed Cloudflare service. Its `Session.connect` binding now invokes the same
-behavior inside nanocode-ts's native inference loop.
+a deployed Cloudflare service. [`Session.connect`](../apps/cloudflare/src/Session.ts) forwards
+guard calls from the SDK's Rust loop to the organizational WASM bridge.
 
 A cloud host must supply an organization SQL adapter and session-specific native
 GateLog/intake storage. They need not share one transaction or one Durable Object.

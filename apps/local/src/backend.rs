@@ -76,7 +76,7 @@ pub(crate) fn subscription() -> Option<Subscription> {
     }
 }
 
-/// The subscription the Settings tab offers: Claude for the claude backend, otherwise ChatGPT.
+/// The settings API offers Claude for the claude backend and ChatGPT otherwise.
 pub(crate) fn settings_subscription() -> Subscription {
     match selected() {
         Ok("claude") => Subscription::Claude,
@@ -224,7 +224,7 @@ impl Credentials {
                 Err(std::env::VarError::NotPresent) | Ok("api-key") => Self::Claude(secret("ANTHROPIC_API_KEY")?),
                 Ok("subscription") => {
                     if !signed_in(Subscription::Claude)? {
-                        return Err("OPERATOR_AUTH=subscription requires a Claude sign-in: run org-harness-local login claude or use the desk's Settings tab".into());
+                        return Err("OPERATOR_AUTH=subscription requires a Claude sign-in: run org-harness-local login claude or use the owner settings_sign_in command".into());
                     }
                     Self::ClaudeSubscription
                 }

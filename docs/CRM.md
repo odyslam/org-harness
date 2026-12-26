@@ -12,8 +12,28 @@ It cannot create records, send messages, merge or delete.
 
 Rust owns context selection, evidence checks, Attio request shapes, pagination, review, persistence and readback.
 Nanocode owns the native inference loop and lifecycle hooks.
-The HTTP adapter exposes canonical state and authenticated commands; no UI is bundled.
+The local HTTP adapter exposes canonical state and authenticated commands.
 No new SDK primitive is required.
+
+## Choose an evidence path
+
+The [optional workflow](FOUNDATION.md#optional-workflows) is available to
+a configured native host. The Worker has no CRM transport. A host can
+reuse the [evidence primitives](FOUNDATION.md#ephemeral-evidence) without
+installing this connector or its writer.
+
+| Input | What can persist | What the receipt permits |
+| --- | --- | --- |
+| [Explicit import](#private-context) | The approved document itself | Prepare a note against a snapshot. Only import material intended for retention. |
+| [Live metadata](#live-source-attachment) | IDs, timestamps and direction | Cite the observed activity with its limitations. No inference about message content. |
+| [Observed text](#ephemeral-observed-text-summaries) | Screened summary, evidence IDs and coverage limits | Prepare an explicitly incomplete addition for separate review. |
+| [Confirmed day](#confirmed-complete-day-summaries-and-writer-handoff) | Summary and coverage evidence after two matching traversals | Fill the exact pending summary in an existing plan. A separate designated writer owns application. |
+
+The [authenticated local API](LOCAL-DESK.md#connect-without-a-ui) wraps each
+[CRM command](../apps/local/src/crm.rs) inside `{"op":"crm","command":{"op":"context"}}`.
+Replace the inner object for other operations. A model tool name and a
+host command have different authority. Review all [host settings](#host-configuration)
+before connecting an account.
 
 ## Private context
 
@@ -130,7 +150,8 @@ Human review remains responsible for semantic fit and confidential content.
 
 An uncertain dispatch retains a durable per-target claim, including after restart.
 A different request ID cannot write around that claim.
-Use **Read back only** to inspect the intended field without another PATCH.
+Use `{"op":"crm","command":{"op":"reconcile","id":"RUN_ID"}}` with the
+saved ID to inspect the intended field without another PATCH.
 A matching result verifies observed state, not which actor caused it or broader business success.
 A mismatch remains uncertain and blocks further writes until an authorized operational reconciliation.
 There is intentionally no automatic unlock, lease-expiry retry or emergency overwrite.
@@ -150,8 +171,10 @@ They include incomplete pagination, duplicate membership, stale evidence, change
 No live CRM account, source account or model credentials are needed by these checks.
 Scripted results do not establish model effectiveness, live provider acceptance or cloud deployment.
 
-Metadata-only live source collection is described below. Ephemeral observed-text summaries are described below. Confirmed available-history day traversal and summary-only workflow-plan handoff are described below. Account onboarding, live acceptance, hosted CRM controls and broader mutations remain separate work.
-The portable Rust service accepts a host transport; the Cloudflare desk does not install that transport yet.
+The [portable service](../crates/workflows/crm/src) accepts a host transport.
+Test the [local binding](../apps/local/src/desk/team.rs) separately from
+the [contract and store](../crates/workflows/crm-core/src). Neither the
+foundation nor the Cloudflare bridge acquires this dependency.
 
 ## Live source attachment
 
@@ -264,7 +287,7 @@ Cloudflare source transport is not installed; presentation is a separate project
 
 ## Ephemeral observed-text summaries
 
-The desk's **Collect observed-only summary** reads one completed UTC day from the
+The `collect_semantic` command reads one completed UTC day from the
 same reviewed peer/reader. It sends only selected message IDs/text plus the exact
 current procedure, canonical memories and observation metadata to a separate
 nanocode Rust run. It does not pass raw messages to the foreground agent.
@@ -275,7 +298,7 @@ summaries, infer silence, or expand a peer/company mapping. The existing approve
 writer remains authoritative; enabling this helper grants no CRM write authority.
 Historical memory never authorizes reinstating an old transcript-sync design.
 
-### Host configuration
+### Semantic model configuration
 
 Keep the existing `sources` attachment and its metadata authorization. Add a
 `semantic` object to the private `CRM_CONFIG`:
@@ -312,8 +335,8 @@ Separately authorize disclosure:
 export CRM_SEMANTIC_AUTHORIZE=selected-message-bodies-to-configured-model-ephemeral
 ```
 
-The desk displays the model and requires confirmation for that collection. Model
-tools are available only after host authorization. Unsupported/mismatched backend,
+Confirm the configured model and the target before enabling this route.
+The host grant makes model tools available within that scope. Unsupported/mismatched backend,
 expired attachment/model grant, source read failure or input budget overflow
 fails closed; there is no truncation, fallback or automatic retry.
 
@@ -366,13 +389,13 @@ collection request and `semantic_source` with its ID. Cite `semantic:<id>`, revi
 The addition prefixes the UTC day and incomplete-coverage label, so that limitation
 travels into CRM rather than existing only in a private review. Include the
 entire returned coverage warning in `uncertainty`; the Rust evidence check enforces
-this. The desk prefills and locks that summary and labelled addition. A distinct proposed change needs
+this. Pass the saved summary and labelled addition unchanged. A distinct proposed change needs
 separate evidence rather than rewriting a validated summary.
 
 The existing review digest, designated writer, dispatch claim and intended-field
 readback remain mandatory. No sends, stage/priority changes, tasks, new records or
-memory publication are enabled. Hosted semantic transport and complete-day
-routine-writer integration remain unimplemented.
+memory publication are enabled. The Worker has no semantic transport. For a complete-day receipt, use the
+[separate plan handoff](#confirmed-complete-day-summaries-and-writer-handoff).
 
 
 ## Confirmed complete-day summaries and writer handoff
@@ -536,12 +559,12 @@ writes denied. The new flag does not admit commands outside the served read list
   content kinds and extraction policy. Formats one through three keep their old
   meaning. Policy/instruction changes affect the current context digest and
   invalidate old handoffs; recollect and review rather than reusing approval.
-  The desk shows enabled formats, budgets, disclosure consent and coverage limits.
+  Review the configured formats, budgets, disclosure consent and coverage limits.
 
 ### Supply the existing approved writer, do not replace it
 
-1. Inspect a complete-day receipt and select **Fill approved workflow plan**.
-2. Choose the exact existing version-one dry-run JSON. Review the displayed
+1. Inspect the exact complete-day receipt with `semantic_source`.
+2. Use `summary_plan_digest` on the existing version-one dry-run JSON. Review the
    summary and confirm confidentiality/accuracy. Rust requires a fresh plan
    (not future or older than three hours), no read errors, supported write
    classes and valid interaction identities. This is structural validation,
@@ -552,14 +575,14 @@ writes denied. The new flag does not admit commands outside the served read list
    supported; person-linked destinations and incomplete incremental-day plans
    are refused rather than guessed. Direction and participant classification
    stay owned by the existing writer, not inferred from `out` flags.
-4. Download the plan. Rust changes only that interaction's `summary`, preserving
+4. Save the plan returned by `fill_summary_plan`. Rust changes only that interaction's `summary`, preserving
    every other value and its original generation time. Input/output digests bind
    the handoff; no refreshed timestamp, cursor update, CRM request, apply command
    or approval record is created. Already-filled summaries are not overwritten.
-   Continue from the exact downloaded file for other pending summaries.
+   Continue from the exact saved file for other pending summaries.
 5. Run the existing writer's `sync --validate-plan <exact-file>`, review the
    **whole** exact plan and use its existing isolated, approved apply path.
-   Validation and this download are not apply authority. Stop on apply errors;
+   Validation and export grant no apply authority. Stop on apply errors;
    reconcile previous effects before retrying, and verify intended fields.
 
 Desk API operations are `collect_day`, `semantic_source`, `summary_plan_digest`

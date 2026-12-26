@@ -45,7 +45,23 @@ deployment and effectiveness on real work remain separate gates.
 **Checked** means a credential-free check exercises the stated contract.
 The evidence and limits column identifies the host, data and failure modes
 covered. Run `scripts/check-ledger` to validate IDs, counts, decisions,
-evidence mappings and local links. Run the referenced checks to verify behavior.
+evidence mappings, guide links, SDK pin references and workspace dependency
+arrows. Run the referenced checks to verify behavior.
+
+## Navigate the ledger
+
+| Follow a change | Contract families | Implementation guides |
+| --- | --- | --- |
+| Run a turn | [Foreground](#foreground-operation), [prompt and loop](#prompt-and-loop), [backends](#backend-portability) | [Brain](BRAIN.md), [prompt sequence](PROMPTS.md#inside-one-turn), [installed providers](BACKENDS.md#choose-an-execution-surface) |
+| Carry a correction across people | [Memory](#memory-and-learning), [history](#private-history), [spaces](#shared-spaces) | [Knowledge boundaries](ORGANIZATION-MEMORY.md#what-crosses-a-boundary), [private review](CLOUDFLARE.md#hosted-proposal-review-api) |
+| Finish a delegated job | [Actions](#actions-and-review), [tasks](#attached-tasks), [continuation](#continuation-and-attention) | [Writer states](ACTIONS.md#writer-lifecycle), [task lifecycle](TASKS.md#lifecycle), [alarm ownership](CLOUDFLARE.md#object-topology) |
+| Extend the available tools | [Tools](#tools-and-product), [optional CRM](#optional-workflow-example-bounded-crm) | [Catalog](CATALOG.md), [workbench](WORKBENCH.md), [deliverables](DELIVERABLES.md), [CRM](CRM.md) |
+
+For a new claim, identify its [evidence family](#research-to-implementation-reconciliation),
+follow its capability ID to the [verification map](#verification-map), and
+inspect the check at the named host boundary. Keep [scope decisions](#scope-decisions)
+out of the implementation queue. Use the [acceptance questions](#acceptance-beyond-local-checks)
+to distinguish a passing fixture from a measured business outcome.
 
 ## Architecture rule
 
@@ -65,9 +81,9 @@ Cross-session history composes existing `SqlGates`, `GateLogIndex` and `LogQuery
 It needs no new SDK inference loop, transcript format or TypeScript memory implementation.
 The organization object stores bindings and shared knowledge. Private session objects own native transcripts.
 
-The foundation and optional workflow dependency boundaries are described in
-`docs/FOUNDATION.md`. CRM is an example adapter, not the acceptance target for
-organizational behavior. Generic evidence extraction has no connector, local
+The [architecture](FOUNDATION.md#architecture) and [workspace dependencies](../crates/README.md#workspace-dependencies)
+show how the optional CRM adapter stays separate from the foundation.
+Generic evidence extraction has no connector, local
 account, source-day or business-destination requirement.
 
 ## Foreground operation
@@ -196,7 +212,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | T05 | Questions persist and answers resume the exact task. | Typed requests, exact answers and same-session hosted Codex continuation | Checked | Shared-space sender admission remains separate. |
 | T06 | Update/delete a pending question without losing identity. | Exact question ID/revision and reassessment event | Checked | Keep one active question. A new answer must match the pending request and exact revision. Concurrent independent questions need separate tasks. |
 | T07 | One-shot external follow-up is distinct from recurring automation. | Due/update/cancel state and same-session continuation | Checked | One stop condition per task. [C04](TASKS.md#direct-reply-watches) handles direct replies separately from timers. No parallel watches on one task. |
-| T08 | Stop only after durable question, follow-up or reviewable handoff. | Native Rust Stop hook and task state | Checked | [Reviewable](TASKS.md#lifecycle) stores a summary. The guard does not inspect the referenced work. Compare the claimed revision, coverage and effects with canonical records before counting an outcome. |
+| T08 | Stop only after durable question, follow-up or reviewable handoff. | Rust [turn-stop guard](PROMPTS.md#attached-tasks) and task state | Checked | [Reviewable](TASKS.md#lifecycle) stores a summary. The guard does not inspect the referenced work. Compare the claimed revision, coverage and effects with canonical records before counting an outcome. |
 | T09 | Reviewable is distinct from human acceptance. | Hosted owner acceptance after review and refusal for an unrelated member | Checked | Validate real workflow decisions. |
 | T10 | An authorized worker can execute tasks while the desk stays available. | Local worker, Rust owner pass, [cross-session quotas](TASKS.md#hosted-task-quota), SDK wake indexes, session driver and independent acknowledgment recovery. | Checked | [Worker checks](../apps/cloudflare/checks/host.ts) exercise signed cancellation after dispatch. [Recovery](../apps/cloudflare/checks/host-tasks.mjs) covers interrupted handoff, settlement and acknowledgment. Production faults remain unverified. |
 | T11 | Per-event permits survive state changes without renewing old authority. | Rust checks the latest event, reservation, original start and timeout before provider admission. Cold settlement rejects withdrawn success. [Transport checks](../apps/cloudflare/checks/host-tasks.mjs) withdraw at both dispatch awaits. [Worker HTTP](../apps/cloudflare/checks/host.ts) cancels after a tool read during the next scripted Codex request. | Checked | [Account loss](../checks/attention-contract.rs) revokes and reconnects the reviewed account across cold restart. The old event cannot charge again or settle as success. A sent request can still have effects. |

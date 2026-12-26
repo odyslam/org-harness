@@ -1,830 +1,118 @@
 # Organizational harness
 
-Give a nanocode agent a job that spans conversations and people. The
-Rust harness lets it use the team's reviewed knowledge, recover private
-context, revise existing work and wait for a decision. People choose what
-to share and which actions may proceed.
+This Rust harness lets a nanocode agent carry work across conversations and
+people. A colleague can correct a release date once, let an authorized reviewer
+publish it, and have the next person revise the existing checklist. The
+private conversation stays with its owner. A customer message stays pending
+until someone makes a separate decision about it.
 
-**Try the [five-person release exercise](docs/CLOUDFLARE.md#release-decision-check).**
-Leadership changes a date. Operations adds a rollback requirement during
-review. Engineering needs both facts. Legal withholds sign-off. Accounts
-prepares a conditional customer update. The exercise checks what reached
-each person, which revisions survived restart and why both drafts remain
-pending. Separate cases cover a correction discovered from an issue and
-a task waiting for readback and a direct reply. All use a local Worker, synthetic identities
-and scripted model responses.
+[Architecture and principles](docs/FOUNDATION.md) · [Crate map](crates/README.md) ·
+[Capability ledger](docs/IDEAS.md) · [Contributor guide](AGENTS.md)
 
-- [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
-  explains the Rust, nanocode and host boundaries.
-- The [capability ledger](docs/IDEAS.md) maps checked contracts to evidence.
-  [Scope decisions](docs/IDEAS.md#scope-decisions) explain what nanocode owns
-  and which behaviors we excluded.
-  [Source corrections](docs/CLOUDFLARE.md#source-corrections) turn a checked
-  discovery into a private proposal for a member to review.
-  The [live launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes) measures
-  saved work, reminders and token use across a late decision change.
-  [Session continuity](docs/PROMPTS.md#session-continuity) connects existing files
-  to current procedures. The [hosted request limit](docs/CLOUDFLARE.md#api-admission-and-recovery)
-  disables speculative duplicate calls, reserves room to report results and
-  requires acknowledgment after interruption.
-  The [organizational week](docs/IDEAS.md#organizational-week) defines the larger test.
-  [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
-- [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
-  The [local preview](docs/LOCAL-DESK.md#preview-the-chat-ui) runs separately.
-- [Choose a backend](docs/BACKENDS.md). Operator, reviewer and task loops support
-  Claude, Codex, Antigravity and Pi. Unsupported capabilities fail at setup.
-  [Local Codex](docs/BACKENDS.md#local-setup) accepts a ChatGPT subscription
-  or API key. The [example Worker](docs/CLOUDFLARE.md#host-worker) supports
-  ChatGPT via the nanocode relay and Claude directly.
-- [Review procedures and account context](docs/CATALOG.md), inspect
-  [server guidance](docs/CATALOG.md#server-guidance) and
-  [select private documents](docs/LOCAL-DESK.md#select-private-documents).
-  [Session continuity](docs/PROMPTS.md#session-continuity) restores references
-  after restart. Read the current revision before editing.
-- [Extend the foundation](docs/FOUNDATION.md) with a host or optional connector.
+## Try it without credentials
 
-## Where to build
+Use Git, the [pinned Rust toolchain](rust-toolchain.toml) with rustfmt, Clippy
+and `wasm32-unknown-unknown`, Python 3.11+ and Node.js 24+ with npm for the
+full checks. Use Node 26 for the [Worker](docs/CLOUDFLARE.md).
+Run commands from the repository root. Bootstrap fetches the
+[matched SDK](docs/SDK.md#pinned-build-inputs) and locked dependencies.
+The demo builds offline and needs only local loopback access.
 
-| Need | Start here |
-| --- | --- |
-| Inference, persistence, provider protocols, hands and generic hooks | [Nanocode SDK and matched fork pins](docs/SDK.md) |
-| Memory audiences, task transitions, approval and prompt context | [Rust crates](crates/README.md) and [brain composition](docs/BRAIN.md) |
-| Identity, SQL placement, alarms and private session routing | [Local desk](docs/LOCAL-DESK.md) or [Cloudflare host](docs/CLOUDFLARE.md) |
-| Domain-specific evidence and writers | [Optional workflows](docs/FOUNDATION.md#optional-workflows) |
-| Grading, attempted rows and token accounting | [Nanoeval](docs/SDK.md#offline-nanoeval) |
+```sh
+export SHIPPY_REMOTE_BUILD=0
+scripts/bootstrap
+mkdir -p output
+run=$(mktemp -d output/example-XXXXXX)
+scripts/operator-demo "$run/operator"
+```
 
-Use the same Rust policy on both targets. The two SDK forks still carry
-generic changes pending upstream adoption. Routine product changes belong
-in this repository.
+Inspect the JSON reports under `"$run/operator"`. The scenario saves a
+correction, reopens work, revises a draft and loses a synthetic provider
+response. Recovery reconciles the original attempt without sending twice.
+The model and provider are scripted. SQLite, the nanocode loop, tool calls
+and process restarts are real. See [all three demos](docs/SDK.md#native-demonstrations).
 
 ## Use the local backend
 
-After bootstrap (below), run `scripts/desk /path/to/persistent-state`.
-The compatibility `desk` command starts a loopback JSON API, not a browser app.
-It prints an API connection descriptor and writes `desk-url.txt`; the fragment
-contains a private per-process bearer token, not a web login. Keep it private.
-Send JSON commands to `/api` with `Authorization: Bearer <token>` and
-`Content-Type: application/json`. GET routes serve no UI or workspace data.
-See [the local API contract](docs/LOCAL-DESK.md) for a credential-safe example.
+```sh
+env -u DESK_CHAT_AUTHORIZE scripts/desk "$HOME/org-harness-desk"
+```
 
-The backend retains source import, exact-revision memory corrections, private
-learning proposals, attention, canonical draft review, task questions/answers,
-planning, private artifacts, session binding and current membership checks.
-No source data is preloaded. Ordinary mode performs deterministic extraction;
-foreground inference, periodic model review and task execution each need their
-own explicit authorization and budgets. Copy approval is never send authority.
+The desk serves a headless JSON API on loopback. Keep its printed URL and
+`desk-url.txt` private. The fragment contains the per-process owner bearer.
+In a second terminal, [read a snapshot](docs/LOCAL-DESK.md#connect-without-a-ui).
+Use a dedicated directory, reuse it on restart and back it up with the process
+stopped. Local state is unencrypted. The machine operator can access it.
 
-This is a local multi-member API, not hosted identity or an OS-user sandbox.
-Shared organizational knowledge does not expose private sources or transcripts.
-Use a dedicated state directory, not a repository or home directory. Reuse it on
-restart; back it up with the process stopped. [Membership and sharing](docs/ORGANIZATION-MEMORY.md)
-describes revocation, separate audiences and publication boundaries.
+The command above enables no model worker. To use OpenAI locally, choose
+Codex and a ChatGPT login or API key in [backend setup](docs/BACKENDS.md#local-setup).
+Claude, Antigravity and Pi also have guarded local routes. Review
+[per-run consent](docs/BACKENDS.md#per-run-consent) before enabling chat,
+automatic tasks or paid review. The [optional preview](docs/LOCAL-DESK.md#preview-the-chat-ui)
+runs separately.
 
-## Source-to-CRM notes
+## How it works
 
-The optional CRM API and native operator can prepare an evidence-backed addition to
-an existing company's relationship notes. Rust reads the selected procedure and
-memory, checks the provider schema and complete list membership, preserves existing
-notes, and requires exact human approval through the designated writer.
-Readback verifies the intended field; uncertain writes never replay.
+```mermaid
+flowchart TD
+    Member["Authenticated member"] --> Host["Local desk or Cloudflare Worker"]
+    Host --> Team["Rust Team commands"]
+    Host --> Session["Private nanocode session"]
+    Session <-->|"Loop guards and scoped tools"| Brain["Rust organizational brain"]
+    Brain --> Store["Scoped records and reviewed knowledge"]
+    Team --> Store
+    Session --> History["Private transcript and intake"]
+    Session -.->|"Optional"| Hand["Bounded computation hand"]
+```
 
-This bounded workflow accepts imported snapshots and optional live visible-message
-metadata from an existing authenticated Tellatio reader. The desk can collect and
-inspect private receipts; no message bodies reach storage, model history or shared
-memory. The [complete-day handoff](docs/CRM.md#confirmed-complete-day-summaries-and-writer-handoff)
-covers confirmed available history. Full account coverage remains unverified.
-It is disabled until a host explicitly configures a reviewed connector route.
-See [CRM setup, private context import and recovery](docs/CRM.md).
+Nanocode runs inference and recovery. Rust selects authorized context,
+checks the task at stopping time and controls changes to canonical records.
+The host binds identity, budgets and resources. A shared note grants no
+access to a colleague's private transcript, credentials or hand. The
+[decision walkthrough](docs/FOUNDATION.md#how-a-decision-travels) traces
+one change through those boundaries.
 
-## Computation
-
-The local operator and task worker can transform authorized data using `workbench_run`.
-It assembles nanocode’s Rust virtual filesystem, bounded shell and authenticated hand transport.
-Scratch files exist only for one call. [Exact private revisions](docs/WORKBENCH.md#private-artifact-revisions)
-can supply inputs and receive a checked output across calls and restarts.
-Inline results can also become private deliverables through `artifacts_write`.
-The authenticated Team API supports [private binary uploads, inspection
-and exact downloads](docs/DELIVERABLES.md#opaque-binary-delivery).
-The [workbench](docs/WORKBENCH.md#binary-files) can pass raw bytes
-between revisions without routing base64 through the conversation.
-No host files, credentials, network access or external programs are available.
-See [workbench](docs/WORKBENCH.md) for limits, supported tools and cloud boundaries.
-
-## Deliverables
-
-The artifact store holds private reports, plans, Markdown documents, CSVs and JSON files.
-An enabled operator or task worker can save a concrete work product instead of leaving only prose in chat.
-Use exact-revision read/write APIs to inspect evidence and uncertainty or export a saved version.
-
-Files retain exact revisions and remain separate from shared memory, message approval and task acceptance.
-Artifact content is data, never executable instructions.
-See [deliverables](docs/DELIVERABLES.md) for scope, budgets and recovery boundaries.
-
-The local and hosted Team APIs support [archive and reopen](docs/LOCAL-DESK.md#archive-and-reopen),
-[space documents](docs/DELIVERABLES.md#space-documents)
-and [space task decisions](docs/TASKS.md#space-task-decisions). Each contributed
-revision records its author. Answering a shared task does not start a worker.
-
-## Attached tasks
-
-Recording work starts no model. An owner can [arm a recorded task](docs/TASKS.md#one-shot-event-waits)
-to start on an exact signal. After start, durable answers and timed follow-ups
-resume the same task and session through nanocode’s inbox. For tasks that
-depend on execution, a trusted writer can supply [verified readback](docs/TASKS.md#verified-action-waits)
-for the exact draft. The waiting task resumes once. After it settles,
-the owner can [watch a direct reply](docs/TASKS.md#direct-reply-watches)
-until a deadline. A trusted adapter supplies receipt metadata. An expired
-watch cannot establish silence or authorize another send. The example
-ships without a message sender or inbox reader.
-
-A new session can [find existing drafts](docs/PROMPTS.md#draft-awareness)
-on the bound account by paging through metadata. Read the current draft by
-ID before revising it. This keeps earlier copies and their approvals distinct.
-
-[Source-backed proposals](docs/TASKS.md#source-backed-proposals)
-check a current import and existing tasks before recording a private follow-up.
-[Morning planning](docs/LOCAL-DESK.md#quiet-unchanged-work) can snooze or dismiss
-an exact task or draft revision without changing approval or execution.
-
-`scripts/desk-tasks` keeps the desk open while an explicitly authorized, bounded
-worker executes queued tasks, resumes answers and runs due follow-ups through the
-same native inbox/session. `scripts/desk-auto-tasks` also enables separately
-authorized periodic memory review. Ordinary `scripts/desk` makes no model calls unless foreground chat is separately authorized.
-The separate `scripts/task-run` command remains available for one foreground turn.
-
-See [Attached tasks](docs/TASKS.md) for commands and [hosted recovery](docs/TASKS.md#hosted-execution) for missed or cancelled work.
-
-## Preferences and private sessions
-
-Rust session commands review personal preference revisions, admitted catalog and
-operating policy before preparing an immutable binding. Changed, added or forgotten
-preferences produce drift; confirmation rejects a stale digest. Retry the same
-session ID and digest to recover a lost creation receipt, never a new identity.
-
-A replacement creates another session without rewriting the old binding or copying
-its transcript, task identity, approvals, hands or credentials. Shared knowledge
-remains available only through authorized memory tools. Personal preferences are
-not automatically published. Retained private/provider history cannot be erased by
-forgetting a canonical memory note.
-
-Creation makes no model call. Foreground start/continuation uses the original Rust
-backend and model. Team `session_new` generates a UUIDv7. Explicit Team
-review accepts a canonical UUID, while the Workspace adapter requires UUIDv7.
-First start is claimed once and
-missing native state never permits silent replay. Old profile-bearing bindings
-require a compatible reader; keep a stopped-workspace backup before upgrading.
+| I want to… | Read |
+| --- | --- |
+| Add a feature or change a dependency | [Placement rules](docs/FOUNDATION.md#adding-a-capability), [crate dependencies](crates/README.md), [SDK pins and reuse](docs/SDK.md) |
+| Understand what a model sees | [Brain composition](docs/BRAIN.md), [prompt lifecycle](docs/PROMPTS.md), [procedures and accounts](docs/CATALOG.md) |
+| Run or embed a host | [Local API](docs/LOCAL-DESK.md), [Cloudflare routes](docs/CLOUDFLARE.md), [provider support](docs/BACKENDS.md) |
+| Teach a correction and check its audience | [Memory and learning](docs/ORGANIZATION-MEMORY.md), [hosted review](docs/CLOUDFLARE.md#hosted-proposal-review-api) |
+| Resume work after a question, timer or direct reply | [Task lifecycle](docs/TASKS.md#lifecycle), [approval and recovery](docs/ACTIONS.md) |
+| Save a versioned file or compute offline | [Deliverables](docs/DELIVERABLES.md), [workbench](docs/WORKBENCH.md) |
+| Integrate a department workflow | [Foundation boundary](docs/FOUNDATION.md#optional-workflows), [optional CRM example](docs/CRM.md) |
+| Assess a claim | [Checked contracts](docs/IDEAS.md#verification-map), [scope decisions](docs/IDEAS.md#scope-decisions), [organizational outcomes](docs/IDEAS.md#organizational-week) |
 
 ## Hosted backend
 
 The [example Worker](docs/CLOUDFLARE.md#worker-and-adapter-coverage) authenticates
-`POST /api` and routes Team commands to the Rust desk. Members can review
-a session binding, select retained documents, revise a draft and answer task
-questions. Use `{"op":"copy_preview","id":"draft","revision":1}` to inspect
-the exact account, destination, text, origin and task. Edits invalidate the
-endorsement. Copy endorsement never sends a message. Only the configured owner
-has automatic task execution. A recorded task needs an explicit start.
-Human delegation can record and start it in one command.
-
-Private conversation and [scheduled review](docs/CLOUDFLARE.md#hosted-proposal-review-api)
-run in the session object. Each enabled session tracks complete turns
-independently. The reviewer can suggest a correction to an exact note
-revision. [Joint review](docs/CLOUDFLARE.md#joint-correction-review)
-compares suggestions from explicitly linked sessions against that note.
-A member must edit and approve a separate copy before publication.
-The example Worker enables bounded recall in foreground chat within the same
-organization, member, project and read account. It leaves the optional hand
-disconnected. Members can exchange attributed space messages and page the
-[space history catalog](docs/LOCAL-DESK.md#space-history). Only the
-[local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.
-
-Use [`host_health`](docs/CATALOG.md#host-diagnostics) and
-[`account_recovery`](docs/CATALOG.md#account-recovery) to inspect recorded
-capabilities and stale bindings. A member with a [reviewed GitHub account](docs/CLOUDFLARE.md#github-issues)
-can check a current issue or [request one sample of assignments](docs/CLOUDFLARE.md#connection-learning)
-for a personal note or procedure. The owner can separately
-[schedule attention](docs/CLOUDFLARE.md#scheduled-attention) to propose a
-task. Connecting alone starts none of these operations.
-
-For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)
-and [acceptance beyond local checks](docs/IDEAS.md#acceptance-beyond-local-checks).
-
-## Foreground conversation API
-
-Configure the existing `OPERATOR_*` backend, authorization and per-turn limits
-as described below. Then explicitly enable foreground access for one member:
-
-```sh
-export DESK_CHAT_AUTHORIZE=workspace-data-to-openai # Codex/Pi; anthropic for Claude, google for Antigravity
-export DESK_CHAT_MEMBER=owner
-export DESK_CHAT_MAX_TURNS_PER_PROCESS=20
-scripts/desk-chat output/desk
-```
-
-The value `20` is an example caller budget, not a built-in allowance.
-With these variables set, `scripts/desk`, `scripts/desk-tasks`, and the automatic
-review desks can also enable chat. Task execution and memory review still need
-their own authorization. Provider credentials stay in the host, not in API responses.
-
-Review/create a session through the API, then use authenticated conversation
-read/send/stop commands. Progress exposes public assistant text, tool/compaction
-status and completion receipts; there is no parallel inference loop.
-Each input and request ID are persisted privately before dispatch. Retrying that
-ID cannot execute another turn. Concurrent foreground submissions are rejected.
-
-A stopped, failed or interrupted turn never retries automatically. Review existing
-work and explicitly acknowledge the interruption before sending a new message.
-Stopping cannot undo tool effects. A host restart preserves receipts and marks
-unfinished work uncertain when opened. Missing native state requires a new session.
-
-Desk receipts include only messages submitted here and their public assistant text.
-Native history still owns the full conversation and tool record, including CLI turns.
-Chat does not capture prompts for learning review, publish transcripts, approve drafts,
-or attach hands. Explicitly enabled history review remains a separate workflow.
-The configured workspace byte budget bounds each conversation receipt log; overflow
-fails explicitly. Use `conversation_page` for bounded reads. A `waiting` receipt
-keeps the question private while the model is idle. Reply with a fresh request
-and `after` set to the waiting request ID. See [receipt paging and waits](docs/CLOUDFLARE.md#private-receipts-and-waits).
-For a single question about a file, use [`inspect-attachment`](docs/PROMPTS.md#disposable-attachment-inspection)
-in an isolated local turn. Durable conversations still require approved retained
-documents. The hosted Worker has no disposable attachment endpoint.
-
-## Opt-in foreground operator
-
-The local desk can also be used with a real foreground turn through any supported backend.
-The operator reads the same member's imported documents and authorized memories,
-and can prepare drafts and grounded memory proposals that appear in the desk.
-It can also inspect canonical tasks across sessions, record a source-grounded
-follow-up for explicit user start, and revise or withdraw the same unstarted task.
-Recording never starts paid execution or approves an external action.
-Model-proposed observations show their exact source excerpt and uncertainty;
-they become memory only after member review. A contributor can explicitly publish
-the reviewed text as organization-wide knowledge, or choose a narrower audience.
-Raw sources and private source identifiers are not automatically shared. An existing
-memory is replaced only after a member reviews the complete new text, has write access
-to its audience, and the original revision remains current. An unchanged dismissed proposal is
-not re-opened. The operator searches organization memory by default; it can also
-search authorized project and personal memory explicitly. Reads show observation
-age separately from note-save age and preserve unknown provenance and inference
-uncertainty; a recent review does not make an old fact current.
-Its tool-aware workflow directs investigation before drafting, same-ID draft
-revision, explicit withdrawal, evidence-backed handoff and source-grounded
-learning proposals. A proposal still requires human review before memory changes.
-The operator can use a [sandboxed hand](docs/WORKBENCH.md) and explicitly
-installed adapters. It has no general message sender, browser or host shell.
-For supported issue accounts the Worker offers [private correction review](docs/CLOUDFLARE.md#source-corrections).
-The reviewer compares corrections to the same note ID.
-The [local importer](#import-retained-operator-history-without-model-calls)
-can copy verified foreground text for private review. A bounded live Codex
-check covered draft persistence, restart and a memory-driven revision.
-See the [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage)
-for separate local workerd checks and deployment limits.
-
-1. Create the local desk first, import documents and review or teach memory.
-   Stop the desk before starting the operator; both take the same workspace lock.
-2. Configure a provider key locally, explicitly authorize disclosure of the
-   prompt and accessed workspace information to that provider, and set every limit.
-   This example selects Claude; see [backend setup](docs/BACKENDS.md#local-setup) for other routes:
-
-   ```sh
-   export OPERATOR_BACKEND=claude
-   export ANTHROPIC_API_KEY='your-key'
-   export OPERATOR_AUTHORIZE=workspace-data-to-anthropic
-   export OPERATOR_MODEL='your-supported-claude-model'
-   export OPERATOR_MAX_REQUESTS='your-positive-request-limit'
-   export OPERATOR_MAX_OUTPUT_TOKENS='your-positive-per-request-token-limit'
-   export OPERATOR_MAX_REQUEST_BYTES='your-positive-per-request-byte-limit'
-   export OPERATOR_TIMEOUT_MS='your-positive-total-timeout-in-milliseconds'
-   ```
-
-   These limits are **not a dollar cap**. The model, exact output limit, endpoint,
-   request bytes and request count are checked before each dispatch. Supply keys via
-   the environment, not a workspace document. Provider requests can incur cost. Unset the
-   authorization and key when finished.
-
-   To avoid exporting these each time, run `scripts/setup`. It asks for the backend,
-   key or subscription sign-in, and limits, then writes `.env` and runs preflight.
-   Alternatively, run `cp .env.example .env` and edit `.env`.
-   It is gitignored, so it can hold your key. `scripts/operator`, `task-run` and the
-   `desk*` scripts load it; variables already in your shell take precedence. The file
-   cannot set `*_AUTHORIZE`, `OPERATOR_RECORD_USER_TURNS` or `AUTOREVIEW_IMPORT_HISTORY`.
-   Pass those per run, for example
-   `OPERATOR_AUTHORIZE=workspace-data-to-anthropic scripts/operator ...`.
-3. Start a new session. The member must already be active in the desk; the local
-   machine's operator can choose any member, so this is **not hosted member
-   authentication**. Roles are organization data: every desk starts with `executive` and
-   `business-development`, and the owner can add or edit roles through the API:
-
-   ```sh
-   printf '%s' 'Review the imported notes and prepare a follow-up draft.' | \
-     scripts/operator /path/to/your/desk-state owner new executive
-   ```
-
-   The session ID is printed before the first model request. To continue, replace
-   `new` with that ID and keep the same role. Session history is retained; memory
-   tools read current permitted notes, not a silently updated prompt snapshot.
-   Every admitted turn also includes fresh workspace status, membership revision,
-   host observation time, bound-account action metadata across the member's
-   sessions and tasks, and the first configured page of each currently authorized
-   organization/project/personal memory index. Titles and summaries are untrusted
-   discovery hints, not note bodies or new instructions. Further pages and relevant
-   bodies require tool reads. These snapshots and accessed tool results remain in
-   runtime history. See [prompt lifetimes](docs/PROMPTS.md).
-   Action metadata omits draft bodies and does not authorize an edit or send.
-   Read the canonical record before revising or withdrawing it. New sessions pin the
-   role's latest revision (`role.<revision>.<id>`) and a preference snapshot. Existing
-   `desk-v1`, `desk-v2` and `desk-v3` sessions keep their original pinned policy.
-   To additionally retain **new explicit user prompts** as private review sources,
-   set `OPERATOR_RECORD_USER_TURNS=review-explicit-user-prompts` before the operator.
-   Each prompt is captured before dispatch even if the turn later fails; paused
-   learning skips capture. Captures contain neither prior history nor assistant replies,
-   and an isolated prompt can lack crucial context. Unset this variable to stop capture.
-   A separately enabled automatic reviewer may later transmit these sources to its explicitly authorized provider.
-4. Reopen the desk to inspect and edit the prepared draft. An approval of local
-   copy is not authority to send. No provider-send operation is available. If a
-   request fails or times out, inspect drafts and the session before repeating;
-   a failure does not prove no local draft was created.
-
-Model inferences/shared-learning writes use desk format 2. Captured user prompts,
-model-review checkpoints, and corrections targeting an existing memory use format 3.
-Importing retained operator history upgrades the member's record to format 4.
-Older builds reject newer records. Stop the desk and
-back up the **whole state directory** before upgrading; do not open upgraded state
-with an older binary. Source changes invalidate proposals until grounded again.
-
-Only the explicit `operator`, `task-run`, `desk-auto`, `desk-tasks` and
-`desk-auto-tasks` commands use model configuration.
-`scripts/desk` and normal checks do not make model requests, even if a key is present. The normal integration checks use scripted transports; the bounded live Codex check
-is described in [backend acceptance limits](docs/BACKENDS.md#acceptance-limits).
-See [the desk contract](docs/LOCAL-DESK.md) for isolation and retention limits.
-
-## Opt-in periodic memory review
-
-`scripts/desk-auto /path/to/your/desk-state` starts the same interactive local
-application **and**, for one explicitly selected member, a periodic nanocode
-memory-review worker. The worker reads that member's imported documents and any
-explicitly captured or imported user prompts; it can search memory that
-member is currently authorized to read. For captured turns, it can retrieve nearby
-human/assistant context from only that authenticated source session using native
-history queries. It proposes evidence-linked additions or
-complete replacements of existing notes, but cannot write canonical memory, prepare
-actions, send messages, or access connected accounts. A member must inspect and
-approve every proposal, including its audience, before it becomes memory.
-
-Before starting it, configure the operator model variables above plus all of:
-
-```sh
-export AUTOREVIEW_AUTHORIZE=periodic-workspace-data-to-anthropic
-export AUTOREVIEW_MEMBER='an-active-member-id'
-export AUTOREVIEW_INTERVAL_MS='positive-milliseconds-between-attempts'
-export AUTOREVIEW_RECHECK_MS='positive-milliseconds-before-revisiting-an-unchanged-source'
-export AUTOREVIEW_MAX_REVIEWS_PER_PROCESS='positive-maximum-review-attempts'
-scripts/desk-auto /path/to/your/desk-state
-```
-
-To also import that member's **retained foreground operator prompts** automatically,
-set `AUTOREVIEW_IMPORT_HISTORY=retained-member-operator-prompts` before starting
-`desk-auto`. This is a separate opt-in: old prompts that were not captured for learning
-may be copied into the member's private desk and subsequently sent to the explicitly authorized provider. The
-worker imports at most one bounded page per review interval and stops when the worker's
-process review limit is reached. Unset the variable and restart the process to stop further history imports.
-
-This explicitly authorizes paid recurring calls and disclosure of selected sources
-and accessible memories to the selected provider. Use the matching authorization suffix
-from [backend setup](docs/BACKENDS.md#local-setup). The operator request, output, byte and timeout
-limits apply **per review**, and `AUTOREVIEW_MAX_REVIEWS_PER_PROCESS` limits review
-attempts until the process stops. None of these is a dollar cap. Unset authorization
-and the key when finished. Use plain `scripts/desk` to reopen without model requests.
-The desk and foreground operator cannot hold the workspace lock at the same time.
-
-Each attempt is durably marked running before dispatch. The worker reads one exact
-source revision, checks authorized memory, and records completion only after the
-source was read, the model explicitly finished, and the runtime completed cleanly.
-A completed zero-proposal review means **the model reported no durable signal**,
-not that none exists. A failed, interrupted, paused or stale-source review does not
-advance coverage or repeat automatically. On restart, unfinished attempts become
-incomplete; inspect any proposals in Learning and explicitly allow a retry. A retry
-may cost money and the earlier attempt may already have created proposals. An enabled
-worker may revisit unchanged sources after the configured recheck period, and always
-prefers new/revised sources first. Pause learning to prevent new reviews and proposals.
-A review already in progress may continue model and memory calls within its authorized
-limits; stop the process to halt it. Already disclosed data cannot be recalled. The
-worker does not wake the machine or run in Cloudflare.
-
-Coverage is deliberately limited: local imports and opt-in single user messages,
-including retained messages from recognized foreground operator sessions when history
-import is enabled. It excludes assistant responses, other chat applications,
-connected apps, and other members' private sources. Compacted-away or unreadable
-history is not reconstructed. The [input checks](docs/IDEAS.md#human-evidence)
-exclude generated events, pending corrections and superseded text.
-Shared memory is the default search audience, but
-personal messages and source identifiers never become shared automatically. The
-local collaboration preview is not production identity isolation. The periodic reviewer has not been live-validated; its checks use scripted provider transports.
-
-## Import retained operator history without model calls
-
-The history importer is local and optional. It copies only verified human text from
-recognized sessions created by this harness's foreground operator, under the selected
-active member's current scope. It does not read a single-user design’s historical data, assistant
-answers, other nanocode applications' sessions, or connected apps. The model reviewer
-can later transmit the copied prompts if you separately run the authorized `desk-auto`
-mode. A prompt may lack the conversation context needed to interpret it safely.
-
-Stop the desk and foreground operator, back up the whole state directory, and run:
-
-```sh
-export HISTORY_IMPORT_AUTHORIZE=copy-retained-user-prompts-for-review
-scripts/history /path/to/your/desk-state your-member-id
-# Choose a listed session, then import one bounded page:
-scripts/history /path/to/your/desk-state your-member-id SESSION_ID
-unset HISTORY_IMPORT_AUTHORIZE
-```
-
-The first command lists recognized session IDs, not conversation text. Repeat the
-second while `more_available` is true. The returned checkpoint is a local read/copy
-receipt, **not** a model review or proof that every historical event survived. The
-Learning screen shows the retained-log checkpoint and any possible compaction gap.
-Each page reads committed nanocode gates and checks exact text against a private
-chat receipt or a digest recorded by the foreground CLI. Imported messages and
-the cursor are saved together. A missing receipt, including for older CLI turns,
-or an unsupported, corrupt or oversized input stops the page. Imported prompts that were
-already captured are not duplicated; removing one after its checkpoint has passed does
-not rewind the checkpoint. A prompt removed before its first history scan can be copied
-by a later authorized import. Learning must be enabled, and member access is rechecked
-before the local write; this is not transactional hosted revocation.
-
-This local import command lets the machine operator choose any active member.
-It does not authenticate a hosted identity. History sources, logs, accepted memories, exports, and backups are
-separate retained copies. Removing a source does not delete the original runtime log or
-an accepted memory. Direct recovery handles supported inline prompts and plain chunk
-rows found in the same gate, within the configured limits. Older compressed chunks,
-references outside the gate, retired rows, and other unsupported shapes may still block
-a page. Increasing a limit cannot restore unavailable data. These commands make no
-model requests.
-
-## Run
-
-Install Rust 1.97.1 with rustfmt, clippy, and the `wasm32-unknown-unknown` target.
-The check suite also uses Python 3 and Node.js; the built desk does not need them.
-Then acquire the pinned SDK and locked dependencies separately from offline builds:
-
-```sh
-scripts/bootstrap /path/to/existing/nanocode
-scripts/demo output/demo
-scripts/memory-demo output/memory-demo
-scripts/operator-demo output/operator-demo
-```
-
-Without an argument, bootstrap clones the SDK from its GitHub repository.
-It checks out the exact [fork revision](docs/SDK.md#pinned-build-inputs).
-The demo directory must not exist. Use a new directory for another run.
-
-The demo starts a real nanocode Claude runtime with scripted model responses.
-It calls the organizational context tool through a loopback Code Mode hand.
-The hand reads a fixed synthetic source fixture. A second process reopens the durable session.
-
-It checks that the previous observations remain available and a different principal
-cannot load the organizational binding. In-process duplicate requests reuse their
-result. After restart, this pinned SDK rejects a completed request ID as already
-finished rather than returning its old result. The demo checks that rejection
-dispatches no model request or hand read; it does not retry with a new ID.
-No provider credentials, model spending, messages, or provider writes are involved.
-
-The final text is scripted. It is not evidence of model quality or autonomous decision-making.
-`start.json` and `resume.json` contain measured request counts, hand reads, and verification flags.
-SQLite files hold actual runtime state and organizational session bindings.
-
-The memory demo starts from an old synthetic preference. An exact user-authorized
-correction is persisted and read back through real nanocode tools. A second
-process creates a new task under a business-development pack, selects revision 2,
-and reads the current synthetic source. The transport asserts that the actual
-model request contains the correction and selected procedure, not the old preference.
-`memory-learn.json` and `memory-recall.json` record the observations. These are
-scripted integration checks, not evidence that a live model chooses the right memory.
-
-The operator demo runs eight separate child processes. It saves a correction,
-starts a fresh task, reads two source pages, prepares a draft, and applies a
-synthetic reviewer's edit. A mock provider accepts once, then loses its response.
-The next process reconciles and checks the exact payload without resending.
-Later processes queue action events into nanocode's SQL `SessionLog`, exit before
-acknowledging the outbox, redeliver, and continue the originating session through
-native `TurnInbox`. Another restart verifies terminal turns are not requeued.
-Finally the demo queries the native historical correction and checks scope isolation.
-
-No HTML preview is generated. The JSON reports
-beside it hold the measured assertions. The reviewer, source, provider, and model
-decisions are synthetic; the runtime, tools, SQL transactions, hand socket, queue,
-and process restarts are real. Nothing is sent to an external account.
-
-## Opt-in live-model memory check
-
-`scripts/live-memory NEW_OUTPUT_DIRECTORY` runs the two memory phases against
-Anthropic instead of scripted responses. It uses a new isolated store, synthetic
-preferences and source records, and no provider-send or approval tool. It is not
-included in `scripts/check` and has not been live-validated. Normal demos never
-switch to live inference merely because an API key exists.
-
-Configure `ANTHROPIC_API_KEY` locally, not in chat or source control. Every policy
-below must be chosen explicitly; the live command has no spending defaults:
-
-| Environment variable | Required policy |
-|---|---|
-| `LIVE_AUTHORIZE` | Exactly `synthetic-memory`, acknowledging paid requests and transmission of the synthetic scenario |
-| `LIVE_MODEL` | A Claude model supported by the pinned SDK and your API account |
-| `LIVE_MAX_REQUESTS_PER_PHASE` | Positive HTTP model-request dispatch limit, separately for each of the two processes |
-| `LIVE_MAX_OUTPUT_TOKENS` | Positive per-request output-token limit |
-| `LIVE_MAX_REQUEST_BYTES` | Positive per-request uncompressed JSON byte limit |
-| `LIVE_TIMEOUT_MS` | Positive wall-clock limit for each phase |
-| `LIVE_FRAME_BYTES` | Positive local tool-frame byte limit |
-
-`target/debug/org-harness-local --live-preflight` validates configuration and
-prints only non-secret policy, without making requests. The live transport checks
-the fixed Anthropic Messages URL and the exact outgoing output-token setting,
-and counts dispatched requests even when they fail. **These are resource limits,
-not a dollar cap.** Confirm pricing/account limits separately before authorizing a run.
-
-The live scenario requires a persisted correction and a single unsent proposal for
-the actual synthetic source record. It records all attempted phases, including
-failures; a failed phase stops the run rather than retrying until it passes. A new
-run uses a new directory. Inspect the actual response and `action-prepared.json`
-for usefulness, tone, grounding, and whether the model used memory appropriately.
-Mechanical success is not a semantic quality score or a reference comparison.
-
-`compose_claude_configured` exposes caller model, thinking, and optional output-token
-limits while retaining the original composition APIs. The portable library makes
-no credential or network-transport choices for its host.
-
-## Memory contracts
-
-A contributor can [select one shared message](docs/LOCAL-DESK.md#space-learning)
-for review on either Team API. Another contributor can save an edited
-copy to that space. Publishing it to the organization requires the
-reviewer’s own write grant. Posting a message alone publishes nothing.
-
-- Personal memory is organization/principal scoped and can span that principal's projects.
-- Project and organization memory require explicit host-issued read/write grants.
-- Markdown is stored verbatim, including absent types, unknown frontmatter, and links.
-- The searchable index is derived from the same canonical rows, so note/index writes cannot diverge.
-- Every edit names its expected revision and stable request ID. Conflicts are visible.
-- Retries return a durable receipt; reusing a request ID for another edit is rejected.
-- Forgetting leaves a content-free tombstone. Stale writes and old retries cannot resurrect it.
-- Receipts retain digests, not old note bodies. Existing session snapshots, transcripts,
-  backups, and external exports have separate retention; forgetting is not retroactive erasure of those.
-- Search is literal title/summary matching with explicit pagination. Oversized results
-  fail rather than silently dropping entries. There is no semantic ranking yet.
-- Provenance distinguishes unknown, user statements, observations, and inferences.
-  Modification time never certifies source freshness.
-
-`MemoryAccess` and `CorrectionGrant` are trusted-host inputs, not model-supplied authority.
-The model can discover/read authorized memory and apply an exact host-approved correction;
-it cannot arbitrarily rewrite preferences or promote private knowledge into a shared scope.
-The library exposes host CRUD for other authorized editing surfaces.
-
-`assemble_context` loads selected revisions, checks capability requirements on
-procedures, and enforces the caller's byte budget. Existing session context remains
-pinned; current tool reads and fresh-task snapshots have deliberately different lifetimes.
-Procedure packs are selected by the host rather than inferred from task keywords.
-
-## Historical recall and source evidence
-
-[Import coverage](docs/LOCAL-DESK.md#import-coverage) records the last revision
-checked for learning and attention independently. Pausing one preserves its checkpoint.
-
-Use [`Brain::history_tool`](docs/BRAIN.md#history-composition) for local
-organizational recall. It rechecks membership, filters private sessions by
-member, project and account, and includes permitted space sessions under
-each space's own account. The [Worker](docs/CLOUDFLARE.md#private-history)
-offers paged private foreground recall. Neither path authorizes learning
-or publication.
-
-The lower-level `history::history_tool` is for a static trusted host. It
-snapshots the registered scope without live membership or account filtering.
-All three paths reuse nanocode's gate logs.
-
-History is evidence of past observations, not current business truth. Native query
-limits report `truncated`; consumers must paginate or narrow queries rather than
-call partial results complete. Query bounds are supplied by the host.
-
-`SourceReader` verifies the account, connection revision, requested pagination
-cursor, and cursor progression on every page. Authentication, permission,
-rate-limit, availability, and schema failures remain incomplete coverage. Records
-already observed remain available with that caveat; failure is never an empty
-successful read. The fixture hand and [GitHub Issues adapter](docs/CATALOG.md#compact-source-results)
-exercise these contracts. The [hosted issue workflow](docs/CLOUDFLARE.md#github-issues)
-returns repair guidance for malformed calls and stale detail IDs. A denied
-read leaves the agent free to inspect its existing private brief. Completion describes
-the returned pages, not a provider-wide consistent snapshot or absence of late arrivals.
-The observation timestamp belongs to the final page, not to every collected record.
-
-## Reviewable actions and continuation
-
-[Space writers](docs/LOCAL-DESK.md#space-writers) use a host-supplied
-space account grant for exact draft approval. The authenticated local and
-Worker APIs record the contributor and have no space send route.
-
-The canonical action belongs to an organization/principal/project and retains its
-originating session and task. It survives a change of session within that scope.
-
-- The model may prepare, read, list, and revise a proposal. It cannot approve or dispatch.
-- The [Rust writer contract](crates/core/harness/src/actions/writer.rs) maps
-  action format 1 to `message.v1`. A host uses `writer_preview` with current
-  account authority and `approve_preview` with the exact reviewed value.
-  The dispatch ticket and verified action expose that same preview. The
-  preview itself grants no authority. A disconnected copy cannot be used
-  as an effect preview.
-- Review binds the exact payload digest, revision, account connection revision,
-  reviewer, and expiry. Editing invalidates approval. Model revisions preserve the destination.
-- The host must supply current account authority again at dispatch; revoked,
-  expired, rebound, stale, and dismissed work cannot receive a dispatch ticket.
-- A durable compare-and-swap yields one non-cloneable dispatch ticket. Concurrent
-  claimants cannot both acquire it, even when they use the same attempt ID.
-- A provider timeout or lost response is `outcome_unknown`, not failure-with-safe-retry.
-  Executing and unknown work cannot acquire another ticket after restart.
-- Provider acceptance, exact readback, and a successful business outcome are distinct.
-  Receipts correlate attempt, account, and payload. Readback must match the provider
-  object and reviewed message; neither proves the recipient read it.
-- Each transition and its minimal outbox event commit atomically. Failed event
-  persistence rolls back the action. Events contain references, not copied messages.
-
-`relay_action_event` verifies the persisted event and originating binding, submits
-a stable request ID to nanocode's durable SQL `SessionLog`, flushes, and only then
-acknowledges the application outbox. `enqueue_action_event` exposes the pre-ack
-step for recovery-aware hosts. Repeated delivery reuses the admitted native turn;
-it does not re-execute a provider operation. Queue admission is not turn completion.
-The host owns pumping `TurnInbox`, surfacing failed/cancelled turns, and reconnecting
-the hand. It must not replace this receiver with an in-memory notification and
-retain the same acknowledgment rule.
-
-The action-event demo relays every revision to expose recovery behavior. It does
-not wire provider reply watchers, production action-event wake coalescing or an
-external sender. The local worker and [hosted task executor](docs/TASKS.md#hosted-execution)
-support durable questions and one-shot timers. Set [`TASK_QUOTA`](docs/TASKS.md#hosted-task-quota)
-to bound automatic turns and provider requests across the owner's private task sessions.
-Each private hosted session uses
-one alarm for task recovery and [opt-in memory review](docs/CLOUDFLARE.md#private-scheduled-memory-review).
-Recurring external actions still require separate scheduling and approval.
-
-## Ownership
-
-- `crates/core/harness`: backend-independent domain primitives, scoped memory,
-  context, procedures, actions, learning, and persistence through SDK contracts.
-- `crates/runtime/harness`: backend-generic history policy and native-session
-  continuation, scoped tool adapters and fresh turn-context assembly through
-  nanocode's existing APIs.
-- `crates/runtime/desk` owns the shared team API, task admission and private alarm
-  decisions. It uses nanocode's agent and turnlog crates directly.
-- `crates/backends/claude`: Claude-specific composition; retains the pinned native
-  upstream prompt and adds the organizational policy separately.
-- `crates/integrations/nanocode`: portable guarded composition for any supported native backend.
-- `crates/integrations/workbench`: bounded offline computation and file readback on a hand, using nanocode primitives.
-- `crates/workflows`: optional business workflow contracts and adapters; no foundation dependency on these.
-- `crates/org-harness`: compatibility facade re-exporting those crates.
-- `packs/executive`: supplemental operating guidance. The library accepts other policy packs.
-- `apps/local`: local review desk, bounded provider adapters, task/review workers, SQLite host and scripted checks.
-- `apps/cloudflare` contains the Rust WASM bridge, host adapters and an example
-  Worker. See [Cloudflare ownership](docs/CLOUDFLARE.md#ownership) for the individual boundaries.
-- `.deps/` holds detached dependencies. The Rust and TS pins select the SDK
-  pair. `nanoeval.rev` pins evaluation tooling only. Edit each dependency in
-  its owning repository.
-
-Nanocode owns inference, transcript, tool execution, and durable session recovery.
-The organizational library owns scope and the effective context snapshot.
-The application supplies authentication, stores, transports, and the machine-backed hand.
-
-`compose_claude` accepts the model and thinking policy from the host. Its supplemental
-context is applied through `ClaudeEnvironment`; it does not replace the upstream system prompt.
-The local operator and reviewer use `HarnessPolicy::turn_context` through native
-`LoopGuard` boundaries for fresh metadata. The existing Claude lifecycle adapter
-and static composition functions remain available. No separate inference loop is introduced.
-The host creates one runtime for a binding and opens only that binding's session,
-after `SessionRegistry::load` has checked its trusted scope. The raw SDK runtime is
-not an authenticated public API and must not be exposed directly to untrusted callers.
-
-`Scope` must come from a trusted host. A session ID is not an authentication token.
-This local demo does not implement a public login or organization membership service.
-The fixture hand exposes no arbitrary file, shell, network, or mutation tools.
-The operator hand adds an offline virtual [workbench](docs/WORKBENCH.md), never access to host files or programs.
+Cloudflare Access requests to `POST /api`. Its plan routes are Claude and
+Codex. It supports private foreground recall, scheduled review, owner task
+execution and optional GitHub evidence. Hosted spaces support people,
+shared documents, proposal review and task decisions. Agent mentions run
+only locally. The Worker leaves the optional hand disconnected.
+
+Try the [five-person release exercise](docs/CLOUDFLARE.md#release-decision-check)
+to see a changed date, a concurrent rollback requirement, a legal hold
+and two pending drafts survive restart. This runs in local workerd. The
+fixture needs no deployed Worker, real accounts or provider credentials.
 
 ## Verify
 
-```sh
-scripts/check
-```
+Run each row after the previous prerequisites are installed. Acquisition
+uses the network. The checks use local fixtures.
 
-Run `scripts/check-ledger` offline to verify IDs, counts, scope decisions,
-evidence mappings and local links. Each checked contract needs exactly one
-entry in the verification map.
-The full check also runs formatting, Clippy, contract and fault-injection tests, a
-portable-library WASM check, and all three native demonstrations. Dependencies
-must already be cached.
-The demo uses a caller policy of 30 seconds and 1 MiB per remote frame.
-Override those with `DEMO_TIMEOUT_MS` and `DEMO_FRAME_BYTES`.
+| Scope | Acquire once | Check |
+| --- | --- | --- |
+| Documentation and ledger | Python 3.11+ | `scripts/check-ledger` |
+| Native, portable Rust and local API | `scripts/bootstrap` | `scripts/check` |
+| Worker, SDK bindings and four scripted providers | `scripts/bootstrap-cloudflare` | `scripts/check-cloudflare` |
+| Seven frozen scenarios on scripted Codex and Claude | `scripts/bootstrap-eval` after the Worker build | `scripts/check-eval` |
 
-### One decision across five people
-
-After [Cloudflare setup](docs/CLOUDFLARE.md#build-and-verify), run the
-complete Worker gate or just its release scenario.
-
-```sh
-SHIPPY_REMOTE_BUILD=0 scripts/check-cloudflare
-# Focused rerun against the built modules
-(cd apps/cloudflare && node checks/host.ts --decision)
-```
-
-The [scenario](docs/IDEAS.md#first-acceptance-case) exercises the
-authenticated application routes with scripted decisions. It contributes
-no points to the independent evaluation suites.
-
-### Offline organizational evaluations
-
-After the [Cloudflare build](docs/CLOUDFLARE.md#build-and-verify), run the
-[Nanoeval suite](docs/SDK.md#offline-nanoeval) with the same Node toolchain.
-
-```sh
-scripts/bootstrap-eval
-SHIPPY_REMOTE_BUILD=0 scripts/check-eval
-```
-
-The first command acquires the pinned evaluation dependency. The second runs
-seven scenarios against both scripted Codex and Claude transports in local
-workerd. It exercises the Rust harness and checks the resulting model requests,
-durable records and recovery behavior. Each run prints a new evidence directory.
-See the [coverage and limits](docs/IDEAS.md#offline-evaluation-coverage).
-
-### Live Codex comparison
-
-The [authorized comparison](docs/SDK.md#live-codex-comparison) spends ChatGPT
-subscription quota. It runs all seven frozen tasks in two modes, with identical
-scoped tools. The baseline omits the organizational instruction and context
-layers while keeping permission checks. The model chooses its own tool calls.
-The [Rust guidance](docs/PROMPTS.md#choosing-the-next-operation) uses selected
-procedures directly and points the model to the exact memory entry before
-requesting more discovery. Compare delivered answers, persisted work, provider
-calls and cached input separately. [Prompt reuse](docs/PROMPTS.md#prompt-reuse)
-keeps stable guidance first and refreshes scoped memory on each turn. The
-[separate workflow suite](https://github.com/odyslam/org-harness/pull/22)
-checks revisions and private handoffs across restarts.
-An exact scripted expectation can fail even when useful work occurred. Read
-the [ledger](docs/IDEAS.md#live-codex-comparison) alongside the raw score.
-The [launch handoff trial](docs/IDEAS.md#the-first-independent-trial) uses
-a separate protocol. The seven-task command does not run that trial.
-
-### Formatting
-
-Format only the owned packages:
-
-```sh
-cargo fmt -p org-harness -p org-harness-local
-```
-
-Do not use `cargo fmt --all`: it also traverses local path dependencies.
-
-The workspace Cargo overrides preserve nanocode's selected serde, TLS, and support implementations.
-The compiler wrapper remains enabled. Remote build-cache acquisition is disabled.
-Native SQLite uses the SDK's owning worker and full synchronization.
-The macOS development profile preserves the SDK's unpacked/no-strip configuration.
-
-## Current boundaries
-
-The portable library composes nanocode's Rust APIs. A WASM compile check does not prove a Cloudflare deployment or JavaScript binding.
-The native hand runs locally over authenticated loopback transport. A separate
-[Cloudflare attachment adapter](docs/CLOUDFLARE.md#authenticated-computation-hand)
-connects the bounded workbench using a one-use session grant and nanocode's existing
-remote protocol. Its native Claude, Codex and Antigravity paths pass local workerd
-checks; Pi attachment fails setup explicitly. No cloud service is deployed.
-The operator demo restarts with a synthetic provider outcome unknown and between
-durable queue admission and outbox acknowledgment. It does not prove real-provider
-reconciliation or recovery during arbitrary mid-tool crashes and compaction.
-
-Explicit corrections and reviewed reference learning persist across tasks. The local
-review API, incremental imported-source index, deterministic attention, and reminders
-work without credentials. Live-model memory selection/quality, semantic learning and
-consolidation, live connector access, provider effects, conversational question/reply
-routing, production wakeups and live compaction quality need separate acceptance.
-Cloud hosts must provide a `Sql + Send + Sync` store/bridge for tool handlers.
-The maintained Cloudflare adapter also has runtime checks in local workerd;
-these are not proof of production identity, deployment or live-provider quality.
-
-## Portable brain
-
-The local operator uses the portable organizational `Brain` composition.
-It accepts nanocode SQL hosts and keeps shared organization state separate from
-native session intake and GateLog. See [Brain composition](docs/BRAIN.md) for
-host responsibilities, remote-hand wiring and the current cloud boundary.
-
-### Headless hand attachment
-
-The native `hand-attach` command accepts a host-issued one-use grant. Local API
-operations also connect authenticated cloud controls, inspect the exact binding
-and limits, issue/connect a hand, and revoke a reviewed lease. Credentials remain
-in Rust process memory; uncertain outcomes require readback, not automatic retry.
-No browser forms or production login are bundled. See
-[cloud controls](docs/CLOUDFLARE.md#authenticated-desk-grant-controls) and
-[SDK pins](docs/SDK.md).
-
-The local desk can collect [ephemeral observed-text CRM summaries](docs/CRM.md#ephemeral-observed-text-summaries)
-through the enabled Rust backend. Raw messages stay outside durable conversation
-and memory stores. Validated drafts still require exact human CRM review.
-Observed-only receipts cannot fill a routine plan. [Complete-day mode](docs/CRM.md#confirmed-complete-day-summaries-and-writer-handoff)
-requires two matching raw-history traversals. It can fill only an exact pending
-summary in an existing approved-workflow plan. It never applies the plan.
-The live reader, provider and writer each require separate verification.
+[Worker build details](docs/CLOUDFLARE.md#build-and-verify) explain the
+artifact checks. [Offline Nanoeval](docs/SDK.md#offline-nanoeval) checks
+behavior under scripts. The [live comparison](docs/SDK.md#live-codex-comparison)
+and [live memory exercise](docs/BACKENDS.md#opt-in-live-model-memory-check)
+require separate permission and can spend quota. The [launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes)
+reports its own historical results. Local checks establish neither production
+readiness nor effectiveness on real organizational work.

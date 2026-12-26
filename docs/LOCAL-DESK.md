@@ -15,31 +15,149 @@ The desk serves JSON only. The optional preview has its own loopback process.
 The [live evaluation](SDK.md#live-codex-comparison) uses isolated temporary
 objects. It never needs a desk bearer or an existing state directory.
 
+## Choose a mode
+
+Start in a dedicated directory you can keep private. Reuse it after a restart.
+Only one process can own that directory at a time. Stop it and back up the
+entire directory before changing versions. The [local trust boundary](#local-privacy-and-security)
+includes the OS user and any process that can read the bearer or database.
+
+| Launcher | What it enables |
+| --- | --- |
+| `env -u DESK_CHAT_AUTHORIZE scripts/desk STATE_DIR` | [JSON commands](#connect-without-a-ui), source indexing, review by people, reminders and queue admission. No model worker. |
+| `scripts/desk-chat STATE_DIR` | [Foreground chat](#foreground-conversation-api) for one member, including authorized space mentions |
+| `scripts/desk-auto STATE_DIR` | [Periodic review](#optional-periodic-reviewer) for one member |
+| `scripts/desk-tasks STATE_DIR` | [Automatic task execution](TASKS.md#local-task-api) for one member |
+| `scripts/desk-auto-tasks STATE_DIR` | Both workers, each with its own consent and limits |
+
+All desk launchers check `DESK_CHAT_AUTHORIZE`. Setting it opts into chat
+even with `scripts/desk` or a worker mode. Missing settings can then prevent
+startup. A credential alone never opts in. See [per-run consent](BACKENDS.md#per-run-consent).
+
+[Roles](#roles), [private documents](#select-private-documents), [spaces](#spaces),
+[planning](#planning-and-durable-delegation), [tasks](#task-controls) and
+[deliverables](#deliverables) are API operations. The [preview](#preview-the-chat-ui)
+is a separate client. For one-off CLI work, see the [standalone operator](#standalone-operator)
+and [retained history](#retained-foreground-history).
+
 ## Connect without a UI
 
-Run `scripts/desk /path/to/state`, then send JSON to the loopback `/api` endpoint.
-The private `desk-url.txt` connection descriptor contains the origin and a
-`token` fragment. The fragment is not sent over HTTP; pass its value as a bearer.
-This example keeps it out of command-line arguments and logs:
+Run `env -u DESK_CHAT_AUTHORIZE scripts/desk "$HOME/org-harness-desk"`.
+The private `desk-url.txt` descriptor contains the origin and a `token` fragment.
+Use the fragment value as a bearer. In a second terminal, run this read-only
+request. It checks the response without printing workspace data or credentials.
 
-```python
+```sh
+python3 - <<'PYTHON'
 import http.client, json, urllib.parse
 from pathlib import Path
-url = urllib.parse.urlsplit(Path('/path/to/state/desk-url.txt').read_text().strip())
-token = urllib.parse.parse_qs(url.fragment)['token'][0]
-connection = http.client.HTTPConnection(url.netloc)
-connection.request('POST', '/api', json.dumps({'op': 'snapshot'}), {
-    'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+descriptor = Path.home() / "org-harness-desk" / "desk-url.txt"
+url = urllib.parse.urlsplit(descriptor.read_text().strip())
+token = urllib.parse.parse_qs(url.fragment)["token"][0]
+connection = http.client.HTTPConnection(url.netloc, timeout=10)
+connection.request("POST", "/api", json.dumps({"op": "snapshot"}), {
+    "Authorization": "Bearer " + token, "Content-Type": "application/json",
 })
 response = connection.getresponse()
-print(response.status, response.read().decode())
+if response.status != 200:
+    raise SystemExit(f"Snapshot failed with HTTP {response.status}")
+snapshot = json.load(response)
 connection.close()
+if "desk" not in snapshot:
+    raise SystemExit("Unexpected response")
+print("Snapshot received")
+PYTHON
 ```
 
-The response can contain private workspace data; do not publish it. All GET routes,
-including former `/`, `/next`, script and style paths, return 404. Restart rotates
-credentials. Member credentials are issued through owner-only `team_invite`;
-there is no clickable invitation or sign-in page.
+All GET routes return 404. Restart rotates credentials. The owner issues
+member credentials through `team_invite`. See [membership](ORGANIZATION-MEMORY.md#use-it).
+
+## Foreground conversation API
+
+Configure the backend, model, operator limits, chat member and turn budget
+through [setup](BACKENDS.md#local-setup-and-checks). For Codex with an
+existing login and `.env` settings, start the desk in place of the first command.
+
+```sh
+OPERATOR_AUTHORIZE=workspace-data-to-openai \
+DESK_CHAT_AUTHORIZE=workspace-data-to-openai \
+DESK_CHAT_MEMBER=owner DESK_CHAT_MAX_TURNS_PER_PROCESS=20 \
+  scripts/desk-chat "$HOME/org-harness-desk"
+```
+
+The example allows 20 turns for this process.
+With these variables set, `scripts/desk`, `scripts/desk-tasks`, and the automatic
+review desks can also enable chat. Task execution and memory review still need
+their own authorization. The host keeps provider credentials private.
+
+Review the binding with `{"op":"session_new","role":"executive"}`. Once
+you have checked its contents, pass the returned session, role and digest
+to `session_create`. For a private chat use `conversation_send` with a
+fresh `request` ID, `session` and `prompt`. Read `conversation` to inspect
+the result or use `conversation_stop` for the running request. Progress
+exposes public assistant text, tool and compaction status and completion
+receipts from the SDK loop.
+Each input and request ID are persisted privately before dispatch. Retrying that
+ID cannot execute another turn. Concurrent foreground submissions are rejected.
+
+A stopped, failed or interrupted turn never retries automatically. Review existing
+work and explicitly acknowledge the interruption before sending a new message.
+Stopping cannot undo tool effects. A host restart preserves receipts and marks
+unfinished work uncertain when opened. Missing native state requires a new session.
+
+Desk receipts include only messages submitted here and their public assistant text.
+Native history still owns the full conversation and tool record, including CLI turns.
+The chat receipt alone grants no learning, publication, draft approval or
+remote hand attachment authority. Explicitly enabled history review remains a separate workflow.
+The configured workspace byte budget bounds each conversation receipt log; overflow
+fails explicitly. Use `conversation_page` for bounded reads. A `waiting` receipt
+keeps the question private while the model is idle. Reply with a fresh request
+and `after` set to the waiting request ID. See [receipt paging and waits](CLOUDFLARE.md#private-receipts-and-waits).
+For a single question about a file, use [`inspect-attachment`](PROMPTS.md#disposable-attachment-inspection)
+in an isolated local turn. Durable conversations still require approved retained
+documents. The hosted Worker has no disposable attachment endpoint.
+
+### Session identity and recovery
+
+`session_new` generates a UUIDv7. Review the role, preferences, account and
+catalog before confirming the session ID and digest with `session_create`.
+Use `session_review` for an explicit canonical UUID. The separate hosted
+[Workspace adapter](CLOUDFLARE.md#hosted-workspace-api) requires UUIDv7.
+See [session operations](../crates/runtime/desk/src/desk/sessions.rs).
+
+Creation makes no model request. A stale digest requires fresh review. For
+a lost creation response, use the same ID and digest. The first start is
+claimed once. If the native state is missing, inspect the existing work
+before opening a replacement. A new session can see current authorized
+memory. Its binding carries no old transcript, task identity, approval,
+hand or credential. [Catalog refresh](CATALOG.md#compose-and-refresh)
+and [memory drift](PROMPTS.md#pinned-memory-drift) have different rules.
+
+## Standalone operator
+
+1. Initialize the desk, import approved documents and stop the desk.
+2. Use [backend setup](BACKENDS.md#local-setup) to choose a provider, model
+   and limits. Only authorize transmission of data this member may disclose.
+3. With a configured Codex route, start one private session.
+
+```sh
+printf '%s\n' 'Review the imported notes and prepare a draft. Do not send.' |
+  OPERATOR_AUTHORIZE=workspace-data-to-openai \
+  scripts/operator "$HOME/org-harness-desk" owner new executive
+```
+
+The CLI prints the session ID before dispatch. Replace `new` with that ID
+to continue with the same member, role, backend and model. The local machine
+operator can choose any active member. Check [what enters a turn](PROMPTS.md)
+before giving the process access. Inspect existing [drafts](ACTIONS.md),
+tasks and native history after an error. A failed response can leave work saved.
+
+To capture explicit CLI prompts for private review, pass
+`OPERATOR_RECORD_USER_TURNS=review-explicit-user-prompts` on that invocation.
+Capture happens before dispatch, including on failed turns, unless learning
+is paused. Each capture contains only the new prompt. A separately authorized
+reviewer may later send this material to its provider. Removing a source
+leaves native history and any approved memory in place.
 
 ## Select private documents
 
@@ -356,7 +474,7 @@ separate opt-in using the same native operator inside the running desk. The
 standalone opt-in local operator composes the same source tools with member-scoped
 memory and actions. It uses an isolated code-mode
 hand with bounded scratch computation, no host shell and no provider-send tools. It holds the same workspace lock;
-the desk and operator cannot run concurrently. The operator can search authorized native history, but has no connected providers or hosted identity boundary. Optional capture records new explicit user prompts. A
+the desk and operator cannot run concurrently. The operator can search authorized native history. The [optional CRM adapter](CRM.md#host-configuration) requires separate configuration. Optional capture records new explicit user prompts. A
 separately authorized importer can copy retained foreground operator user prompts;
 assistant replies and sessions from other applications are not imported.
 
@@ -428,14 +546,24 @@ audience, even before the model chooses a memory search. Note bodies still requi
 tool reads. Snapshots remain in the native runtime history and are not imported as
 user-authored learning sources. See [the prompt contract](PROMPTS.md).
 
-The reviewer runs only when `desk-auto` is explicitly started with the provider,
-member, request, per-process attempt, cadence, and authorization settings documented
-in the README. It scans one member's current local sources, including new user prompts
-captured with `OPERATOR_RECORD_USER_TURNS` and retained prompts copied by the separately
-authorized history importer. New prompt capture occurs before dispatch even if the
-foreground turn fails. Neither path includes assistant replies. Normal source/task
-extraction skips captured turns. Removing a captured source is separate from deleting
-retained runtime history.
+Use `desk-auto` or `desk-auto-tasks` with [model settings](BACKENDS.md#local-setup)
+and an explicit provider choice. This Codex example permits recurring paid
+calls while the process runs. Adjust the interval, recheck delay and attempt
+count before launch. The operator limits apply separately to each review.
+
+```sh
+OPERATOR_AUTHORIZE=workspace-data-to-openai \
+AUTOREVIEW_AUTHORIZE=periodic-workspace-data-to-openai \
+AUTOREVIEW_MEMBER=owner AUTOREVIEW_INTERVAL_MS=300000 \
+AUTOREVIEW_RECHECK_MS=86400000 AUTOREVIEW_MAX_REVIEWS_PER_PROCESS=20 \
+  scripts/desk-auto "$HOME/org-harness-desk"
+```
+
+The reviewer scans one member's current local sources. Captured and imported
+prompts are eligible. Neither includes assistant replies. Ordinary source
+and task extraction skips captured turns. For optional history import, set
+`AUTOREVIEW_IMPORT_HISTORY=retained-member-operator-prompts` on this process.
+Omit it on restart to stop further imports.
 
 The CLI records a private `org_operator_inputs` receipt before submitting a
 foreground prompt, even when capture is off. Its digest binds the exact text
@@ -481,6 +609,17 @@ scan connected apps, other applications' chats, or all organization members
 automatically; it is not a Cloudflare deployment or a live-model quality evaluation.
 
 ## Retained foreground history
+
+Stop the desk and back up the full directory. List session IDs first.
+Choose a returned ID to copy one page. Repeat the second command only
+while `more_available` is true and further copying is intended.
+
+```sh
+HISTORY_IMPORT_AUTHORIZE=copy-retained-user-prompts-for-review \
+  scripts/history "$HOME/org-harness-desk" owner
+HISTORY_IMPORT_AUTHORIZE=copy-retained-user-prompts-for-review \
+  scripts/history "$HOME/org-harness-desk" owner SESSION_ID
+```
 
 With `HISTORY_IMPORT_AUTHORIZE`, `scripts/history` lists recognized foreground
 sessions for one active member, then copies one bounded page for a selected session
@@ -697,11 +836,17 @@ plans are not silently removed. No automatic retention job is installed.
 Use `{"op":"morning","command":{"command":"today","date":"2026-12-23"}}`.
 Recorded work, pending questions, reviewable results and drafts carry the
 canonical ID and revision in each suggestion ID. Pass the returned ID and
-planning revision to `morning` with one of these commands.
+planning revision to `morning` with one of these commands. Use one object per request.
 
 ```json
 {"command":"suppress","revision":5,"id":"draft:brief:2","decision":{"status":"snoozed","until_ms":1800000000000,"reason":"Waiting for an update"}}
+```
+
+```json
 {"command":"suppress","revision":6,"id":"task:launch:3","decision":{"status":"dismissed","reason":"Tracked elsewhere"}}
+```
+
+```json
 {"command":"restore","revision":7,"id":"task:launch:3"}
 ```
 

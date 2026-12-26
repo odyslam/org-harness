@@ -1,8 +1,19 @@
 # Cloudflare organization service
 
-`apps/cloudflare` hosts the existing Rust organizational brain in a SQLite-backed
-Durable Object. `Session.connect` binds that behavior to nanocode's Rust
-inference loop through nanocode-ts. It also supplies authenticated hosted conversation APIs. Production identity, session provisioning and deployment remain host responsibilities.
+The [example Worker](#host-worker) installs a subset of the [portable
+Rust harness](FOUNDATION.md). It verifies Cloudflare Access and serves
+one JSON endpoint. A custom host can compose the adapters independently.
+Start with the route you actually intend to call.
+
+| Goal | Entry points |
+| --- | --- |
+| Verify without deployment | [Build](#build-and-verify), [release exercise](#release-decision-check), [verification boundary](#verification-boundary) |
+| Understand the installation | [Object topology](#object-topology), [ownership](#ownership), [plan configuration](#configure-a-plan) |
+| Embed a backend | [Organization RPC](#compose-a-private-object), [native inference](#connect-native-inference), [Workspace](#hosted-workspace-api), [Team](#full-desk-handler), [chat](#hosted-conversation-api) |
+| Resume private work | [Receipts and waits](#private-receipts-and-waits), [budget and interruption](#api-admission-and-recovery), [history](#private-history), [task recovery](TASKS.md#hosted-execution) |
+| Review knowledge | [Schedule](#private-scheduled-memory-review), [publish a proposal](#hosted-proposal-review-api), [compare corrections](#joint-correction-review) |
+| Connect evidence | [Issues](#github-issues), [corrections](#source-corrections), [one-time sample](#connection-learning), [attention](#scheduled-attention) |
+| Add a trusted adapter | [Writer readback](#verified-writer-results), [reply observations](#direct-reply-observations), [computation hand](#authenticated-computation-hand) |
 
 ## Worker and adapter coverage
 
@@ -33,6 +44,41 @@ backends for history. The hand also needs Code Mode cells.
 Pi rejects that configuration at setup. See [backend coverage](BACKENDS.md#verified-integration)
 before selecting a transport. Local workerd checks establish no deployed service
 or real plan entitlement.
+
+## Object topology
+
+[`Host.ts`](../apps/cloudflare/host/Host.ts) selects object keys. Only
+the [Worker](../apps/cloudflare/host/Worker.ts) accepts public application
+traffic. The arrows below represent calls within the example installation.
+A private RPC must never be mounted directly on the public API.
+
+```mermaid
+flowchart TD
+    Access["Access identity and same-origin POST /api"] --> W["Worker"]
+    W -->|"Team operations"| O["OrganizationObject"]
+    W -->|"Member lookup and wake"| D["DirectoryObject"]
+    W -->|"Registered binding"| S["SessionObject"]
+    D -->|"Reserve or settle"| O
+    D -->|"Exact task request"| S
+    S -->|"Guards and scoped tools"| O
+    S -->|"Private inference"| N["Nanocode agent WASM"]
+    N -->|"Guarded dispatch"| V["SDK plan vault and egress"]
+    S -->|"Authorized read"| T["Target private session"]
+    O --> R["Rust harness WASM and SQL"]
+```
+
+| Object key | Durable responsibility |
+| --- | --- |
+| `ORGANIZATIONS` by organization | Membership, scoped stores, shared knowledge, immutable bindings, task reservations and the organization wake index. Sharing an object grants no cross-member access. |
+| `DIRECTORY` by organization | Owner lookup and task alarm delivery. The [directory](../apps/cloudflare/host/DirectoryObject.ts) requests a Rust scheduling decision before contacting a session. |
+| `DIRECTORY` by `attention/organization` or `learning/organization/principal/project` | Separate instances for source sweeps and one-time connection learning. Their consent and checkpoints are independent of foreground chat. |
+| `SESSIONS` by organization and session | [Private runtime](../apps/cloudflare/host/SessionObject.ts), native gates, intake, chat receipts, review and [one physical alarm](#one-alarm-per-private-session). An authorized history query reads the target's own log. |
+| `PLANS` for the organization | [SDK vault and transport](../apps/cloudflare/host/Model.ts) for the owner's configured plan. No model credential belongs in an organization tool result. |
+
+A transaction protects one object's storage. Across objects, reconcile by
+the original request, revision and receipt. A missing reply cannot prove a
+write failed. Keep [task settlement](TASKS.md#hosted-execution) separate from
+[publication recovery](#hosted-proposal-review-api) and [writer readback](ACTIONS.md).
 
 ## Ownership
 
@@ -82,7 +128,7 @@ SHIPPY_REMOTE_BUILD=0 scripts/check
 SHIPPY_REMOTE_BUILD=0 scripts/check-cloudflare
 ```
 
-The cloud check requires Node, the repository Rust toolchain, the WASM target and
+Use Node 26 for the host. The cloud check requires the repository Rust toolchain, the WASM target and
 permission to open a loopback socket. It uses pinned workerd and local disk SQL.
 No account token, model credential or Cloudflare resource is used. Its workerd
 configuration contains no outbound network service. Generated bundles, logs and
@@ -92,7 +138,7 @@ Bootstrap installs the pinned wrapper's locked dependencies and links the local
 package through the host's npm lockfile. `build-cloudflare` checks that link,
 runs the SDK's own `build:ts`, then builds application WASM and the SDK's `front`
 agent WASM with Antigravity and Pi enabled. The host imports package exports.
-`checks/boundaries.mjs` checks the package location and catches deep imports and
+The [boundary check](../apps/cloudflare/checks/boundaries.mjs) verifies the package location and catches deep imports and
 direct inbox driving in the application. The agent
 build reads the SDK from `.deps/nanocodex`. The wrapper's `sdk-revision.json`
 must name the exact commit in `nanocode.rev`. Bootstrap installs both Rust
@@ -115,9 +161,11 @@ rebuilding the SDK inside a host workspace. The artifact must come from the exac
 the callback ABI. An adjacent `artifact.json` must record `nanocode_ts`, `nanocode_ts_tree`, `sdk`, `sdk_tree`,
 `sha256` and `bytes`. The verifier checks both revisions and the artifact bytes
 before compiling or running checks. A receipt is local provenance, not a signed release.
-The local installed check uses this route: its inherited compiler
-cache currently fails the nested SDK source build on proc-macro probing and a macOS
-dylib. No wrapper or source pin is silently disabled to avoid that failure.
+If the source build fails, preserve the compiler wrapper and inspect the
+toolchain and build logs. For a supplied module, use a source path outside
+`output/cloudflare-sdk/agent.wasm`. The build copies it to that destination
+after verifying the adjacent receipt. An artifact check cannot establish
+that the full wrapper release builds from source.
 
 ## Release decision check
 
@@ -217,6 +265,11 @@ adapter limits. The connected inference entrypoint supports Claude, Codex, Antig
 `lifecycle_events` lists only hooks that the registered Rust prompt handles. Project
 instructions augment the native prompt; they do not replace it.
 
+For all four guarded backends, [`Session.connect`](../apps/cloudflare/src/Session.ts)
+routes `loopGuard` to `session.guard`. [Rust policy](PROMPTS.md#inside-one-turn)
+decides admission. The following lifecycle endpoint supports the Claude
+compatibility API.
+
 `session.lifecycle` accepts nanocode's serialized `ClaudeLifecycleInvocation` plus
 an explicit `root_session_id`. Nanocode omits the root identity from its serialized
 invocation, so the host must carry it separately. Both identities are checked.
@@ -253,8 +306,11 @@ const report = await Native.run({
 })
 ```
 
-The host supplies the selected backend configuration and a guarded dispatch
-function. `check` revalidates the admitted Rust permit. Supply `recover: null`
+This TypeScript fragment assumes a provisioned private session. The host
+supplies the selected backend configuration and a guarded dispatch
+function. Pass the same provider and model to `Session.connect` and the
+runtime. A catalog-bound session checks both together with the installed tools.
+`check` revalidates the admitted Rust permit. Supply `recover: null`
 for ordinary turns. Only a newly authorized request may name an acknowledged
 prior request to cancel. Use `Chat.create` for the full admission, event,
 cancellation and settlement contract. Review uses a separate private session.
@@ -362,10 +418,10 @@ service's space-scope execution refusal stays in place. Management controls do n
 grant organization-memory publication or access to private transcripts.
 
 Use the [Team API](#worker-and-adapter-coverage) for action review and task
-answers. Workspace does not forward those commands. One-turn binary inputs
-and paged Workspace session lists remain open.
-`checks/chat.ts` exercises authenticated workspace-to-native-chat/artifact readback
-and space management over local workerd on all four scripted backends. These checks
+answers. Workspace does not forward those commands. Workspace does not support
+one-turn binary inputs or paged session lists. The [chat fixture](../apps/cloudflare/checks/chat.ts)
+exercises authenticated native chat, artifact readback and space management
+through Workspace in local workerd on all four scripted backends. These checks
 do not establish real identity, deployment, model effectiveness or space execution.
 
 ## Hosted conversation API
@@ -579,8 +635,8 @@ Mount `Desk.create<Env, Principal, Review.Command>` on a private review API rout
 The host's `target` returns `{ control: command => privateSession.reviewControl(identity, command) }`;
 that RPC delegates to `review.control`. Select the identity and organization-qualified
 object from authenticated host state, never client-supplied scope.
-`checks/review-worker.ts` shows fixture composition; its unauthenticated setup
-routes are test-only and must not be deployed.
+The [review fixture](../apps/cloudflare/checks/review-worker.ts) shows how to
+compose these objects. Never deploy its unauthenticated setup routes.
 
 ### Hosted proposal review API
 
@@ -785,10 +841,13 @@ public assistant progress, provider/model, budgets and canonical turn state.
 The API has no ambient cookie session and no browser assets. Clients must not
 silently replay writes or treat HTTP success as model or business success.
 
-The desk requires HTTPS outside loopback development. Its API accepts same-origin
-JSON bearer POSTs with bounded bodies and no cookies.
-It rejects foreign origins, query parameters and client-supplied authority fields;
-responses are no-store with a restrictive content-security policy. Authentication runs
+The embeddable [`Desk.create`](../apps/cloudflare/src/Desk.ts) adapter requires
+HTTPS outside loopback development. Its API accepts same-origin JSON bearer
+POSTs with bounded bodies and no cookies. The [example Worker](#host-worker)
+instead verifies the Access assertion. A local desktop bearer cannot authenticate
+a Worker request.
+The desk adapter rejects foreign origins, query parameters and client-supplied authority fields.
+Responses are no-store with a restrictive content-security policy. Authentication runs
 on every HTTP request. Rust checks exact binding and current organization membership
 before reads, admission, hooks, tools and provider dispatch/release. Revoking a host
 credential blocks new HTTP access; independently revoke execution authority in the
@@ -991,7 +1050,8 @@ It rechecks the event and the catalog when releasing results. Task sessions
 receive no cross-session history transport. Shared spaces and scheduled
 memory reviews receive no issue tools.
 
-1. In `apps/cloudflare/host/deploy.local.json` add `githubIssues` with the
+1. In the [private deployment file](#configure-a-plan) copied from the
+   [example](../apps/cloudflare/host/deploy.example.json), add `githubIssues` with the
    following shape. Use the actual scope, GitHub login, viewer node ID,
    canonical repository name and repository node ID. Assign a stable catalog
    account ID and change `configuration` when routing or access changes.
@@ -1294,7 +1354,7 @@ const localHistory = History.create({
   limits, sqlValueBytes,
 })
 const connection = await Session.connect({
-  organization: stub, scope, session,
+  organization: stub, scope, session, provider, model,
   history: {
     bind: localHistory.bind,
     read: async ({ target_session, read }, signal) => {
@@ -1491,13 +1551,16 @@ strings are rejected by the client. A bearer can establish only one connection t
 its exact bound object. Expired, reused and wrong-object tokens fail.
 
 After `hand.ready()`, compose the session and install nanocode's existing host-cell
-adapter. This is Code Mode orchestration, not a new TS implementation of the harness:
+adapter. Spread the host's provider settings and limits first so the connection
+supplies the bound session, tools and hand configuration.
 
 ```ts
 const connection = await Session.connect({
-  organization: stub, scope, session, provider, hand,
+  organization: stub, scope, session, provider, model, hand,
 })
-await runtime.open({ ...connection.configuration, scope: session, provider, model }, {
+await runtime.open({
+  ...configuration, ...connection.configuration, scope: session, provider, model,
+}, {
   ...connection.options,
   dispatch,
   cells: HostCells.create({
@@ -1554,8 +1617,11 @@ and a deployed cloud service are not supplied here.
 ## Verification boundary
 
 `check:chat-policy` exercises portable Rust admission, exact identity, backend selection,
-dispatch budgets, stop, public-event filtering and missing-state refusal. Its trace can
-be compared with the native Rust command entrypoint. `check:chat` runs the actual hosted
+dispatch budgets, stop, public-event filtering and missing-state refusal. By default
+it runs the WASM trace. [The check](../apps/cloudflare/checks/chat-policy.ts)
+also compares its trace when `CHAT_POLICY_NATIVE` points to a compatible
+native command executable supplied by the host. Check the printed mode
+before claiming a direct comparison. `check:chat` runs the actual hosted
 HTTP desk and native WASM loop for all four backends, including partial output before
 completion, cancellation, explicit continuation, pending-review drafts, timeout, durable
 budgets, member revocation and a SIGKILL/restart without replay. Organization SQL is

@@ -1,0 +1,104 @@
+# Drafts, approval and external effects
+
+The [local desk](LOCAL-DESK.md) and [example Worker](CLOUDFLARE.md#worker-and-adapter-coverage)
+let people inspect, edit, endorse and dismiss message drafts. Neither ships
+a general message sender. A host with a writer can use the Rust contract below.
+The optional [CRM writer](CRM.md#recovery) has its own plan and receipt.
+
+## Review the right object
+
+| Decision | What to inspect | What changes |
+| --- | --- | --- |
+| Approve wording in Team | `{"op":"copy_preview","id":"draft","revision":1}` returns the exact account, destination, text, origin and task. | `endorse` records a copy endorsement. `send_authorized` remains false. A revision requires new review. |
+| Approve a writer operation | [`writer_preview`](../crates/core/harness/src/actions/writer.rs) under current authority and the exact account connection | `approve_preview` records a time-limited approval for that payload. Dispatch checks authority again. |
+| Accept task work | [Task revision and supporting evidence](TASKS.md#lifecycle) | The task becomes completed. No message leaves the system. |
+| Publish a lesson | [Audience, text, evidence and uncertainty](ORGANIZATION-MEMORY.md#review-and-retention) | A separate reviewed memory changes. Draft and task state stay independent. |
+
+A [space writer](LOCAL-DESK.md#space-writers) needs a host grant for that
+space account. Both Team APIs record the contributor. Neither exposes a
+space send route. For private work, [discover drafts](PROMPTS.md#draft-awareness)
+by metadata, then read the current ID before revising. Keep its destination.
+
+## Writer lifecycle
+
+These are the stored [action states](../crates/core/harness/src/actions.rs).
+Only a host holding the dispatch ticket can attempt the external write.
+The return path from uncertainty uses evidence about the original attempt.
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending_review
+    pending_review --> dismissed : dismiss
+    pending_review --> approved : exact writer approval
+    approved --> pending_review : edit
+    approved --> dismissed : dismiss
+    approved --> expired : claim after expiry
+    expired --> pending_review : edit
+    expired --> dismissed : dismiss
+    approved --> executing : claim ticket
+    executing --> outcome_unknown : response lost
+    executing --> rejected : confirmed rejection
+    executing --> accepted : provider receipt
+    outcome_unknown --> rejected : reconcile rejection
+    outcome_unknown --> accepted : reconcile receipt
+    accepted --> verified : exact object readback
+```
+
+The canonical action belongs to an organization/principal/project and retains its
+originating session and task. It survives a change of session within that scope.
+
+- The model may prepare, read, list, and revise a proposal. It cannot approve or dispatch.
+- The [Rust writer contract](../crates/core/harness/src/actions/writer.rs) maps
+  action format 1 to `message.v1`. A host uses `writer_preview` with current
+  account authority and `approve_preview` with the exact reviewed value.
+  The dispatch ticket and verified action expose that same preview. The
+  preview itself grants no authority. A disconnected copy cannot be used
+  as an effect preview.
+- Review binds the exact payload digest, revision, account connection revision,
+  reviewer, and expiry. Editing invalidates approval. Model revisions preserve the destination.
+- The host must supply current account authority again at dispatch. Revoked,
+  expired, rebound, stale, and dismissed work cannot receive a dispatch ticket.
+- A durable compare-and-swap yields one non-cloneable dispatch ticket. Concurrent
+  claimants cannot both acquire it, even when they use the same attempt ID.
+- Record `outcome_unknown` after a timeout or lost provider response.
+  Executing and unknown work cannot acquire another ticket after restart.
+- Provider acceptance, exact readback, and a successful business outcome are distinct.
+  Receipts correlate attempt, account, and payload. Readback must match the provider
+  object and reviewed message. Neither proves the recipient read it.
+- Each transition and its minimal outbox event commit atomically. Failed event
+  persistence rolls back the action. Events contain references only.
+
+## Recovery and continuation
+
+After a timeout, read the canonical state and correlate the original attempt,
+provider object and digest. Leave unresolved execution visible. Use
+[verified readback](CLOUDFLARE.md#verified-writer-results) to release an eligible
+[waiting task](TASKS.md#verified-action-waits). A [reply watch](TASKS.md#direct-reply-watches)
+needs a separate decision and its own observation. No further write follows
+automatically.
+
+`relay_action_event` verifies the persisted event and originating binding, submits
+a stable request ID to nanocode's durable SQL `SessionLog`, flushes, and only then
+acknowledges the application outbox. `enqueue_action_event` exposes the pre-ack
+step for recovery-aware hosts. Repeated delivery reuses the admitted native turn.
+Provider execution and turn completion require separate evidence.
+The host owns pumping `TurnInbox`, surfacing failed/cancelled turns, and reconnecting
+the hand. It must not replace this receiver with an in-memory notification and
+retain the same acknowledgment rule.
+
+The action-event demo relays every revision to expose recovery behavior. It does
+not wire provider reply watchers, production action-event wake coalescing or an
+external sender. The local worker and [hosted task executor](TASKS.md#hosted-execution)
+support durable questions and one-shot timers. Set [`TASK_QUOTA`](TASKS.md#hosted-task-quota)
+to bound automatic turns and provider requests across the owner's private task sessions.
+Each private hosted session uses one alarm for task recovery and [opt-in memory review](CLOUDFLARE.md#private-scheduled-memory-review).
+Recurring external actions still require separate scheduling and approval.
+
+## Verify
+
+Use [action contracts](../crates/org-harness/tests/actions.rs) for the writer,
+[Team checks](../checks/desk-contract.rs) for copy endorsement and
+[wait checks](../checks/action-wait-contract.rs) for verified task resumption.
+The [operator demo](SDK.md#native-demonstrations) loses a synthetic provider
+response, reconciles it and restarts at the outbox boundary. The
+[release exercise](CLOUDFLARE.md#release-decision-check) keeps both message drafts pending in a scripted scenario.

@@ -18,6 +18,57 @@ for installed routes and optional transports. The [SDK pins](SDK.md#pinned-build
 still include fork changes. Check the installed revision before assuming
 an upstream feature is available.
 
+## Architecture
+
+Follow one private session through the [local host](LOCAL-DESK.md#choose-a-mode)
+or the [Worker](CLOUDFLARE.md#worker-and-adapter-coverage). Both use the
+same Rust decisions. The local process supplies SQLite and native transport.
+The Worker uses separate objects for organization records and private execution.
+
+```mermaid
+flowchart TD
+    H["Host authenticates identity and selects resources"] --> T["Team reviews role, catalog and preferences"]
+    T --> B["Immutable session binding"]
+    B --> L["Nanocode native loop and recovery"]
+    L -->|"Guard"| G["Rust HarnessPolicy"]
+    L -->|"Tool call"| U["Scoped Rust tools"]
+    G --> R["Current membership, records and task state"]
+    U --> R
+    L --> P["Bound provider through authorized transport"]
+    L --> Q["Private gates and inbox"]
+    U -.->|"Propose"| D["Draft or learning proposal"]
+    D --> A["Human reviews exact revision and audience"]
+    A -->|"Approved copy"| M["Canonical memory"]
+    A -->|"Separate writer approval"| W["Host checks account and claims dispatch"]
+```
+
+The approval arrows are distinct operations. A member may endorse wording
+without any writer being installed. A model can propose a correction without
+being able to publish it. See [writer states](ACTIONS.md#writer-lifecycle)
+and [memory publication](ORGANIZATION-MEMORY.md#review-and-retention).
+
+## Engineering principles
+
+1. **Use the smallest existing primitive.** Look up the [pinned API](SDK.md)
+   and a working consumer. Use the SDK loop, logging, SQL, scheduling index
+   and hand protocol directly. Keep generic improvements in the SDK.
+2. **Bind once and check again.** The host supplies identity. Bind the
+   session to the exact reviewed scope, model configuration and context.
+   Recheck authority at use and before releasing sensitive results. A role
+   describes work. It cannot grant access.
+3. **Treat history as evidence.** Preserve time, source, gaps and uncertainty.
+   Fetch the current revision before relying on a mutable claim. A prompt
+   can guide discovery. Stored state decides whether a write may proceed.
+4. **Separate audiences and decisions.** Keep raw inputs, transcripts and
+   review excerpts private. Publish only a reviewed copy. Check copy
+   endorsement, task acceptance, writer approval and readback independently.
+5. **Recover by identity.** Persist the request and expected revision.
+   On a lost reply, find the original receipt and inspect current state.
+   Never infer failure from silence or repeat dispatched work on a new ID.
+6. **Measure the actual path.** Exercise the Rust decision on both targets,
+   then inspect the host request and resulting record. Keep scripted mechanics,
+   model behavior, human judgment and deployed operation distinct.
+
 ## Ownership
 
 - Nanocode owns inference, native prompts, lifecycle hooks, gates, storage,
@@ -81,12 +132,22 @@ disabled. Deployment and live provider qualification require
 
 ## Adding a capability
 
-Start with the [existing SDK contracts](SDK.md#existing-primitives-application-semantics).
-Use a portable Rust tool or guard for organizational decisions. Add a host
-binding only for platform I/O or identity. A missing generic API belongs in the
-SDK when it can serve other hosts without knowledge of this domain. Check
-native/WASM parity before moving a fork pin. Keep [evaluation](SDK.md#offline-nanoeval)
-and reporting outside every production dependency path.
+Start with the [SDK contracts](SDK.md#existing-primitives-application-semantics)
+and [crate map](../crates/README.md). For example, to add a read-only source,
+follow this path from consent to evidence.
+
+| Step | Place the change | Demonstrate |
+| --- | --- | --- |
+| Identify the account and supported operation | [Catalog](CATALOG.md#admit-a-catalog) and authenticated host adapter | The reviewed identity, route revision and installed schema match. A disconnected account fails closed. |
+| Check the source response | [Portable evidence](../crates/core/harness/src/evidence.rs) and [runtime reader](../crates/runtime/harness/src/evidence) | A partial page, empty success, stale detail and lost access stay distinguishable. |
+| Expose a tool | [Brain](BRAIN.md#compose) and [installed guidance](PROMPTS.md#effective-catalogs) | The actual SDK request has the right tool and scoped instructions. Old bindings cannot silently switch accounts. |
+| Decide what persists | [Memory](ORGANIZATION-MEMORY.md), [artifacts](DELIVERABLES.md) or [tasks](TASKS.md) | Inspect the record after restart and try the same request as a different member. Reading grants no permission to publish or send. |
+| Integrate and document | [Host coverage](CLOUDFLARE.md#worker-and-adapter-coverage) and [verification map](IDEAS.md#verification-map) | Exercise both targets and the actual route. Document any adapter-only behavior, denial, recovery and live acceptance limits. |
+
+A connector with department-specific procedures belongs in an optional
+[workflow](#optional-workflows). A generic API that no installed primitive
+can express belongs upstream. Keep [evaluation](SDK.md#offline-nanoeval)
+out of production dependencies.
 
 ## Ephemeral evidence
 
@@ -185,10 +246,13 @@ updates are transactional; interrupted work requires explicit retry acknowledgme
 Read `docs/CLOUDFLARE.md` for host composition and remaining export limitations.
 Native/WASM contracts and four-backend fixtures do not prove model learning quality.
 
-The hosted schedule currently reviews one bound source session, not an authorized
-cross-session catalog. Local proposals can target an existing memory revision;
-hosted model drafts have no typed kind/target fields, so the human editor selects
-the correction target. Rust `history::export` decodes committed nanocode input
+Each scheduled review reads one bound source session. [Joint correction
+review](CLOUDFLARE.md#joint-correction-review) compares proposals from
+explicitly linked sessions. The [hosted Rust reviewer](../crates/runtime/harness/src/memory/hosted.rs)
+requires a prior read of the exact audience, note ID, revision and kind
+for a correction. It checks the conflict explanation and rereads the target.
+A member still edits and approves a separate copy. Local proposals can
+also target an existing revision. Rust `history::export` decodes committed nanocode input
 frames and distinguishes generated events, prompts, keyed steers and edits.
 Before learning, both hosts verify private foreground receipts. The CLI also
 uses `history::OperatorInputs` for digest-only admission records. Raw history

@@ -186,6 +186,60 @@ file. Only build a capability here when these foundations cannot express it.
   provider surfaces. A wrapper, service, unreleased source and release artifact
   are distinct adoption boundaries.
 
+## Native demonstrations
+
+From the repository root, acquire the matched dependencies with `scripts/bootstrap`
+once. A local clone containing the exact Rust revision can be supplied as the
+first argument. Run the scripts with fresh directories, or use `scripts/check`
+to run all three in temporary directories. The default demo timeout is 30 seconds
+and the frame limit is 1 MiB. Override them with `DEMO_TIMEOUT_MS` and
+`DEMO_FRAME_BYTES`.
+
+```sh
+mkdir -p output
+run=$(mktemp -d output/demos-XXXXXX)
+scripts/demo "$run/session"
+scripts/memory-demo "$run/memory"
+scripts/operator-demo "$run/operator"
+```
+
+The demo starts a real nanocode Claude runtime with scripted model responses.
+It calls the organizational context tool through a loopback Code Mode hand.
+The hand reads a fixed synthetic source fixture. A second process reopens the durable session.
+
+It checks that the previous observations remain available and a different principal
+cannot load the organizational binding. In-process duplicate requests reuse their
+result. After restart, this pinned SDK rejects a completed request ID as already
+finished rather than returning its old result. The demo checks that rejection
+dispatches no model request or hand read; it does not retry with a new ID.
+No provider credentials, model spending, messages, or provider writes are involved.
+
+The final text is scripted. It is not evidence of model quality or autonomous decision-making.
+`start.json` and `resume.json` contain measured request counts, hand reads, and verification flags.
+SQLite files hold actual runtime state and organizational session bindings.
+
+The memory demo starts from an old synthetic preference. An exact user-authorized
+correction is persisted and read back through real nanocode tools. A second
+process creates a new task under a business-development pack, selects revision 2,
+and reads the current synthetic source. The transport asserts that the actual
+model request contains the correction and selected procedure, not the old preference.
+`memory-learn.json` and `memory-recall.json` record the observations. These are
+scripted integration checks, not evidence that a live model chooses the right memory.
+
+The operator demo runs eight separate child processes. It saves a correction,
+starts a fresh task, reads two source pages, prepares a draft, and applies a
+synthetic reviewer's edit. A mock provider accepts once, then loses its response.
+The next process reconciles and checks the exact payload without resending.
+Later processes queue action events into nanocode's SQL `SessionLog`, exit before
+acknowledging the outbox, redeliver, and continue the originating session through
+native `TurnInbox`. Another restart verifies terminal turns are not requeued.
+Finally the demo queries the native historical correction and checks scope isolation.
+
+Inspect the JSON reports in each directory. These checks use real runtime,
+SQL, loopback hand, queue and restart paths with synthetic model and provider
+decisions. No external account receives a message. They do not exercise
+arbitrary crashes during tools or compaction.
+
 ## Offline Nanoeval
 
 Use Node 24 or newer. Follow [Cloudflare setup](CLOUDFLARE.md#build-and-verify)
@@ -372,6 +426,28 @@ index, inspect the turn hook. If current evidence reaches the model and it
 still uses stale text, examine the decision and supporting instructions.
 If storage is correct but the report claims delivery, inspect the receipt
 and final answer. Preserve that distinction when deciding what to change.
+
+## Changing a dependency
+
+1. Find the actual consumer in the [crate map](../crates/README.md) or
+   [host](CLOUDFLARE.md#ownership). Inspect the API and license at the revision
+   you intend to install. The upstream inventory describes a dated inspection.
+2. For Rust or wrapper changes, check `sdk-revision.json`, the two Rust
+   checkouts and both revision files together. Keep [Cargo overrides](../Cargo.toml)
+   and the [compiler wrapper](../.cargo/config.toml). Acquire dependencies
+   separately from offline checks. Rebuild both WASM modules.
+3. Run [native and Worker checks](../README.md#verify). Exercise refusal,
+   replay, saved-format compatibility and an actual captured model request.
+   Verify raw input and edit attribution again if gate encodings change.
+4. Keep [`nanoeval.rev`](../nanoeval.rev) separate. Changes to the grader,
+   fixture, task set or aggregation require independent review before a new
+   comparison. Previous scores describe their original build only.
+
+Format only owned packages, for example `cargo fmt -p org-harness-runtime`.
+`cargo fmt --all` can traverse local SDK dependencies. [`scripts/check`](../scripts/check)
+lists all owned packages and checks formatting, Clippy, the Rust suite,
+WASM libraries, portable traces, local command flows and the three demos.
+The application checks cannot qualify an SDK release or a hosted deployment.
 
 ## Engineering and evidence contract
 
