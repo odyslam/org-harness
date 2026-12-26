@@ -831,3 +831,84 @@ fn reply_validation_requires_actual_parent_identifiers() -> Result {
     assert!(draft.validate().is_err());
     Ok(())
 }
+
+#[test]
+fn writer_preview_fences_schema_route_payload_and_revision_through_readback() -> Result {
+    runtime()?.block_on(async {
+        let sql = sql()?;
+        let actions = ActionStore::open(sql.clone()).await?.scoped(scope("alice"));
+        let original = draft(&actions, "preview").await?;
+        let preview = actions
+            .writer_preview(&original.id, 1, &authority(), 1)
+            .await?;
+        assert_eq!(preview.message, original.message);
+        assert_eq!(preview.schema, WriterSchema::MessageV1);
+        let mut unsupported = serde_json::to_value(&preview)?;
+        unsupported["schema"] = serde_json::json!("message.v2");
+        assert!(serde_json::from_value::<WriterPreview>(unsupported).is_err());
+        let mut changed = preview.clone();
+        changed.message.body = "altered".into();
+        changed.payload_digest = changed.message.digest()?;
+        let mut rebound = authority();
+        rebound.connection_revision = Revision::new("other")?;
+        assert!(
+            actions
+                .approve_preview(&preview, &rebound, 2, 50)
+                .await
+                .is_err()
+        );
+        assert!(
+            actions
+                .approve_preview(&original.copy_preview()?, &authority(), 2, 50)
+                .await
+                .is_err()
+        );
+        assert!(
+            actions
+                .approve_preview(&changed, &authority(), 2, 50)
+                .await
+                .is_err()
+        );
+        let edited = actions.revise(&original.id, 1, message("New copy")).await?;
+        assert!(
+            actions
+                .approve_preview(&preview, &authority(), 2, 50)
+                .await
+                .is_err()
+        );
+        let preview = actions
+            .writer_preview(&edited.id, 2, &authority(), 2)
+            .await?;
+        let approved = actions
+            .approve_preview(&preview, &authority(), 2, 50)
+            .await?;
+        let actions = ActionStore::open(sql.clone()).await?.scoped(scope("alice"));
+        assert_eq!(actions.read(&edited.id).await?.reviewed_preview()?, preview);
+        let ticket = actions
+            .claim(
+                &edited.id,
+                approved.revision,
+                &authority(),
+                3,
+                RequestId::new("attempt")?,
+            )
+            .await?;
+        assert_eq!(ticket.preview()?, preview);
+        let receipt = receipt(&ticket)?;
+        let readback = Readback {
+            message: edited.message,
+            observed_at_ms: 21,
+            provider_id: receipt.provider_id.clone(),
+        };
+        let accepted = actions
+            .finish(ticket, ProviderOutcome::Accepted(receipt))
+            .await?;
+        assert_eq!(accepted.reviewed_preview()?, preview);
+        let verified = actions
+            .verify(&edited.id, accepted.revision, readback)
+            .await?;
+        assert_eq!(verified.reviewed_preview()?, preview);
+        sql.close().await?;
+        Ok(())
+    })
+}

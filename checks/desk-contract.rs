@@ -366,7 +366,88 @@ async fn session_alarm_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value
     )
 }
 
+async fn writer_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
+    use org_harness::actions::*;
+    let scope = Scope::new(
+        OrganizationId::new("portable-writer")?,
+        PrincipalId::new("member")?,
+        ProjectId::new("work")?,
+    );
+    let authority = AccountAuthority {
+        scope: scope.clone(),
+        account: AccountId::new("messages")?,
+        connection_revision: Revision::new("connection-v1")?,
+        expires_at_ms: 100,
+        send_enabled: true,
+    };
+    let actions = ActionStore::open(sql.clone()).await?.scoped(scope.clone());
+    let draft = actions
+        .prepare(
+            ActionId::new("draft")?,
+            SessionId::new("writer")?,
+            TaskId::new("review")?,
+            MessageDraft {
+                account: authority.account.clone(),
+                body: "Reviewed copy".into(),
+                destination: Destination::Reply {
+                    conversation: "thread".into(),
+                    parent_message: "parent".into(),
+                },
+            },
+        )
+        .await?;
+    let preview = actions.writer_preview(&draft.id, 1, &authority, 1).await?;
+    assert!(
+        actions
+            .approve_preview(&draft.copy_preview()?, &authority, 2, 40)
+            .await
+            .is_err()
+    );
+    let approved = actions.approve_preview(&preview, &authority, 2, 40).await?;
+    let mut rebound = authority.clone();
+    rebound.connection_revision = Revision::new("connection-v2")?;
+    let attempt = RequestId::new("one")?;
+    assert!(
+        actions
+            .claim(&draft.id, approved.revision, &rebound, 3, attempt.clone())
+            .await
+            .is_err()
+    );
+    let ticket = actions
+        .claim(&draft.id, approved.revision, &authority, 3, attempt.clone())
+        .await?;
+    assert_eq!(ticket.preview()?, preview);
+    let provider_id = "fixture".to_owned();
+    let accepted = actions
+        .finish(
+            ticket,
+            ProviderOutcome::Accepted(ProviderReceipt {
+                attempt,
+                provider_id: provider_id.clone(),
+                account: authority.account,
+                payload_digest: preview.payload_digest.clone(),
+                accepted_at_ms: 4,
+            }),
+        )
+        .await?;
+    let reopened = ActionStore::open(sql).await?.scoped(scope);
+    let verified = reopened
+        .verify(
+            &draft.id,
+            accepted.revision,
+            Readback {
+                message: draft.message,
+                provider_id,
+                observed_at_ms: 5,
+            },
+        )
+        .await?;
+    assert_eq!(verified.reviewed_preview()?, preview);
+    Ok(serde_json::to_value(preview)?)
+}
+
 pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
+    let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
     let hosted_tasks = task_host_contract(sql.clone()).await?;
@@ -668,7 +749,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         serde_json::from_value::<Operation>(json!({"op":"snapshot","principal":"owner"})).is_err()
     );
     Ok(
-        json!({"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
+        json!({"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
     )
 }
 #[path = "task-attempts-contract.rs"]

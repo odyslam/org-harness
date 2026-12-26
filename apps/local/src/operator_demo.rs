@@ -49,9 +49,10 @@ pub async fn phase(root: &Path, reconcile: bool, max_bytes: NonZeroUsize) -> Res
         let mut edited = action.message.clone();
         edited.body = "Hi Example Works team, would Tuesday work for a brief catch-up?".into();
         let edited = actions.revise(&id, action.revision, edited).await?;
-        let approved = actions
-            .approve(&id, edited.revision, &authority, 3, 50)
+        let preview = actions
+            .writer_preview(&id, edited.revision, &authority, 3)
             .await?;
+        let approved = actions.approve_preview(&preview, &authority, 3, 50).await?;
         let ticket = actions
             .claim(
                 &id,
@@ -61,6 +62,9 @@ pub async fn phase(root: &Path, reconcile: bool, max_bytes: NonZeroUsize) -> Res
                 RequestId::new("synthetic-dispatch-1")?,
             )
             .await?;
+        if ticket.preview()? != preview {
+            return Err("dispatch preview changed".into());
+        }
         let provider = MockProvider {
             receipt: ProviderReceipt {
                 attempt: ticket.attempt().clone(),

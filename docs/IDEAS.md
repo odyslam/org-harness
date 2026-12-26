@@ -1,13 +1,13 @@
 # Capability ledger
 
 **Finish Partial rows first.** F04 connects exact private artifact revisions
-across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 are next for writer previews and copy review.
+across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 binds writer previews. A05 is next for authenticated copy review.
 M11 now groups corrections to the same note across opted-in sessions.
 M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 58 | 29 | 10 | 3 | 3 | 103 |
+| Foundation | 59 | 28 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -63,7 +63,7 @@ implementations stay with their adapters.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
-| Finish S2, work products and controls | 5 | A09, A05, C05, B12, B19 |
+| Finish S2, work products and controls | 4 | A05, C05, B12, B19 |
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
@@ -218,7 +218,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | A06 | Model cannot approve, send or accept on the user's behalf. | Restricted manifest, separate host command path | Checked | Audit every new connector and host command against this boundary. |
 | A07 | Dismiss only explicit abandonment; never unsend or hide uncertain execution. | `actions_dismiss`, lifecycle restrictions | Checked | Intent quality remains model policy; real provider cancellation is separate |
 | A08 | A claim, provider acceptance and verified readback have different evidentiary value. | [ActionState](../crates/core/harness/src/actions.rs) moves to `Executing` on claim. The ticket records an attempt. It cannot prove the provider received it. | Partial | **Adapter-only.** Prove transport dispatch, provider identity and intended-field readback at the writer. Reconcile uncertain attempts read-only. Never retry an effect on the strength of a ticket. |
-| A09 | External actions need account routing, previews and versioned schemas. | [MessageDraft and AccountAuthority](../crates/core/harness/src/actions.rs) bind destination, account, digest, connection revision and expiry at approval and claim. | Partial | **Finish S2.** Bind a versioned writer schema and grounded account preview to the exact approved revision. Check the contract through dispatch and readback. Each provider owns its transport. Copy endorsement never enables dispatch. |
+| A09 | External actions need account routing, previews and versioned schemas. | [Message v1](../crates/core/harness/src/actions/writer.rs) maps the existing action format to the exact account, connection revision, destination, payload and reviewed revision. A disconnected copy preview cannot authorize dispatch. | Checked | [Native and WASM](../checks/desk-contract.rs) compare the approved preview through claim, receipt and readback. [Action checks](../crates/org-harness/tests/actions.rs) reject drift. A08 covers real provider evidence. |
 | A10 | Provider success does not prove the business goal succeeded. | Outcome language, reviewable task handoff | Partial | **Validate.** Evaluate goal-specific evidence and human acceptance separately from provider acknowledgment using existing task handoff. Do not build a generic success classifier or change Accepted into business success. |
 
 ## Attached tasks
@@ -492,7 +492,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E2 operating context | F01/F02/P03–P06/P14: role packs, procedure discovery/read/selection, pinned personal/platform preferences, explicit replacement | Host admission of real project assets and real-model compliance |
 | E3 discovery/account context | B01/B02: canonical verbs and versioned account/self/capability catalog exposed directly | Live connector routing, truthful host health and account admission |
 | E4 business request/result adaptation | B03/B04/B06/B07; W01–W13 cover one bounded CRM path | B04 checks current GitHub issue detail. The optional CRM path covers reviewed notes. Enrichment and broader CRM operations remain adapter work. |
-| E5 concrete action lifecycle | A01–A09: durable drafts, exact edits/review, uncertain-outcome contracts | Bind a destination preview and writer schema to the approved copy. Real routing, transport and provider readback remain adapter gates. |
+| E5 concrete action lifecycle | A01–A09: durable drafts, exact edits/review, uncertain-outcome contracts | The typed message preview survives review, claim and readback. Real routing, transport and provider readback remain adapter gates. |
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Foreground human/browser handoff, idle-vs-total timeout policy and connector repair |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. Finish independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
@@ -687,7 +687,7 @@ if a gate requires external access and continue with the next eligible item.
 | Order | Scope | Exit check |
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
-| 2 | **S2 work and decisions** (A09, A05, C05, B12, B19 and S3’s P12) | Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
+| 2 | **S2 work and decisions** (A05, C05, B12, B19 and S3’s P12) | Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |

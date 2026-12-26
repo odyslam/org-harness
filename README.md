@@ -559,6 +559,12 @@ The canonical action belongs to an organization/principal/project and retains it
 originating session and task. It survives a change of session within that scope.
 
 - The model may prepare, read, list, and revise a proposal. It cannot approve or dispatch.
+- The [Rust writer contract](crates/core/harness/src/actions/writer.rs) maps
+  action format 1 to `message.v1`. A host uses `writer_preview` with current
+  account authority and `approve_preview` with the exact reviewed value.
+  The dispatch ticket and verified action expose that same preview. The
+  preview itself grants no authority. A disconnected copy cannot be used
+  as an effect preview.
 - Review binds the exact payload digest, revision, account connection revision,
   reviewer, and expiry. Editing invalidates approval. Model revisions preserve the destination.
 - The host must supply current account authority again at dispatch; revoked,

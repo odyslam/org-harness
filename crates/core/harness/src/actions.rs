@@ -5,6 +5,9 @@ use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod writer;
+pub use writer::{WriterPreview, WriterRoute, WriterSchema};
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Destination {
@@ -280,7 +283,7 @@ impl ScopedActions {
     ) -> Result<Action, Error> {
         message.validate()?;
         let action = Action {
-            format: 1,
+            format: WriterSchema::MessageV1.format(),
             id,
             scope: self.scope.clone(),
             origin,
@@ -387,26 +390,10 @@ impl ScopedActions {
         now: i64,
         expires: i64,
     ) -> Result<Action, Error> {
-        let mut action = self.current(id, expected).await?;
-        authority.check(&self.scope, &action.message.account, now)?;
-        if expires <= now || expires > authority.expires_at_ms {
-            return Err(transition(
-                "approval expiry exceeds authority or is already past",
-            ));
-        }
-        if !matches!(action.state, ActionState::PendingReview) {
-            return Err(transition("action is not pending review"));
-        }
-        action.state = ActionState::Approved {
-            review: Review {
-                actor,
-                reviewed_revision: expected,
-                payload_digest: action.message.digest()?,
-                connection_revision: authority.connection_revision.clone(),
-                expires_at_ms: expires,
-            },
-        };
-        self.advance(action).await
+        let action = self.current(id, expected).await?;
+        let preview = action.connected(authority, now)?;
+        self.approve_current(actor, action, preview, authority, now, expires)
+            .await
     }
     pub async fn dismiss(
         &self,
@@ -496,18 +483,7 @@ impl ScopedActions {
             _ => return Err(transition("action has no unresolved dispatch")),
         };
         action.state = match outcome {
-            ProviderOutcome::Accepted(receipt) => {
-                if receipt.attempt != dispatch.attempt
-                    || receipt.provider_id.trim().is_empty()
-                    || receipt.account != action.message.account
-                    || receipt.payload_digest != action.message.digest()?
-                {
-                    return Err(transition(
-                        "provider receipt does not identify the reviewed payload",
-                    ));
-                }
-                ActionState::Accepted { dispatch, receipt }
-            }
+            ProviderOutcome::Accepted(receipt) => ActionState::Accepted { dispatch, receipt },
             ProviderOutcome::Rejected(reason) => {
                 if reason.trim().is_empty() {
                     return Err(transition("rejection evidence is required"));
@@ -535,12 +511,6 @@ impl ScopedActions {
                 "readback requires a provider acceptance receipt",
             ));
         };
-        if readback.provider_id != receipt.provider_id
-            || readback.message != action.message
-            || readback.observed_at_ms < receipt.accepted_at_ms
-        {
-            return Err(transition("readback does not match the accepted operation"));
-        }
         action.state = ActionState::Verified {
             dispatch: dispatch.clone(),
             receipt: receipt.clone(),
@@ -621,6 +591,7 @@ impl ScopedActions {
         let scope = serde_json::to_string(&self.scope)?;
         let next = action.revision.to_string();
         let base = expected.to_string();
+        action.check_writer()?;
         let encoded = serde_json::to_string(&action)?;
         let event = serde_json::to_string(&ActionEvent {
             action: action.id.clone(),
@@ -659,10 +630,10 @@ impl ScopedActions {
     }
     fn decode(&self, encoded: &str) -> Result<Action, Error> {
         let action: Action = serde_json::from_str(encoded)?;
-        if action.format != 1 || action.revision == 0 || action.scope != self.scope {
+        if action.revision == 0 || action.scope != self.scope {
             return Err(Error::InvalidRecord);
         }
-        action.message.validate()?;
+        action.check_writer().map_err(|_| Error::InvalidRecord)?;
         Ok(action)
     }
 }
