@@ -24,6 +24,10 @@ installed pin, license and an actual consumer before adding a primitive.
 - Run [affected checks](README.md#verify). Preserve artifact and pin checks.
   Exercise the actual path with isolated state. Live calls, credentials,
   deployments and business actions require separate authorization.
+- For a change only inside `apps/ui`, run `scripts/check-ui` instead of building
+  Rust or the Worker, and inspect its screenshots. Changes to Rust, the Worker,
+  the bridge or the API ops the UI sends or reads also need the full checks; see
+  [Test the UI without Rust](docs/LOCAL-DESK.md#test-the-ui-without-rust).
 - Update the owning guide, README entry point and [ledger](docs/IDEAS.md).
   Keep each capability in one place with a check or [scope decision](docs/IDEAS.md#scope-decisions).
   Run `scripts/check-ledger`. Render changed Mermaid blocks. Keep one

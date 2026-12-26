@@ -1,0 +1,12 @@
+{
+  "name": "org-harness-ui-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mock": "node mock.mjs",
+    "test": "node --test contract.test.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

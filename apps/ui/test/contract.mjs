@@ -1,0 +1,64 @@
+// The request half of the mock's contract, read from the Rust source so it cannot drift from the desk.
+// `Operation` in crates/runtime/desk/src/desk/backend.rs is `#[serde(tag = "op", deny_unknown_fields)]`: the desk
+// refuses an unknown op, an unknown field or a missing required field. The mock applies the same rule to every request.
+import { readFileSync } from 'node:fs'
+
+const root = new URL('../../../', import.meta.url)
+const read = path => readFileSync(new URL(path, root), 'utf8')
+export const BACKEND = 'crates/runtime/desk/src/desk/backend.rs'
+export const WORKER = 'apps/cloudflare/host/Worker.ts'
+
+const snake = name => name.replace(/(?<=[a-z0-9])([A-Z])/g, '_$1').toLowerCase()
+
+// Variants of one `#[serde(tag = "op")] pub enum NAME { ... }` block: op name to {required, optional} field names.
+// Serde treats an `Option<_>` or `#[serde(default)]` field as optional; every other field is required.
+export function rustOps(source, name) {
+  const start = source.indexOf(`pub enum ${name} {`)
+  if (start < 0) throw new Error(`pub enum ${name} not found`)
+  const ops = {}
+  let depth = 0, variant = null, optional = false
+  for (const raw of source.slice(source.indexOf('{', start) + 1).split('\n')) {
+    const line = raw.trim()
+    if (depth === 0 && line === '}') break
+    if (depth === 0) {
+      const head = line.match(/^([A-Z]\w*)\s*(\{\s*\}|\{|,)?/)
+      if (head && !line.startsWith('#')) { variant = ops[snake(head[1])] = { required: [], optional: [] }; if (head[2] === '{') depth = 1 }
+      continue
+    }
+    if (line.startsWith('}')) { depth = 0; continue }
+    if (line.startsWith('#[serde(default')) { optional = true; continue }
+    if (line.startsWith('#') || line.startsWith('//')) continue
+    const field = line.match(/^(\w+):\s*(.+?),?$/)
+    if (field && depth === 1) { variant[optional || /^Option</.test(field[2]) ? 'optional' : 'required'].push(field[1]); optional = false }
+    depth += (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length
+    if (depth < 1) depth = 1
+  }
+  return ops
+}
+
+// Ops the hosted Worker answers itself before the desk (see Worker.ts deskApi), with the fields it accepts there.
+// The contract test checks each name still appears in Worker.ts.
+const WORKER_OPS = {
+  teammate_sign_ins: { required: [], optional: [] },
+  connection_learning: { required: ['control'], optional: [] },
+  memory_review: { required: ['session', 'command'], optional: [] },
+  settings_complete: { required: ['code'], optional: [] },
+}
+
+export function operations() {
+  return { ...rustOps(read(BACKEND), 'Operation'), ...WORKER_OPS }
+}
+export const workerSource = () => read(WORKER)
+
+// The desk's answer to a request it cannot parse, or null when the request matches an op.
+export function refusal(ops, request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) return 'Invalid operation or fields'
+  const spec = ops[request.op]
+  if (!spec) return `Unknown op ${JSON.stringify(request.op)}`
+  const fields = Object.keys(request).filter(k => k !== 'op')
+  const unknown = fields.filter(k => !spec.required.includes(k) && !spec.optional.includes(k))
+  const missing = spec.required.filter(k => !(k in request))
+  if (unknown.length) return `${request.op}: unknown field ${unknown.join(', ')}`
+  if (missing.length) return `${request.op}: missing field ${missing.join(', ')}`
+  return null
+}

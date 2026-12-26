@@ -107,6 +107,7 @@ uses the network. The checks use local fixtures.
 | Scope | Acquire once | Check |
 | --- | --- | --- |
 | Documentation and ledger | Python 3.11+ | `scripts/check-ledger` |
+| [Chat UI against a mock desk](docs/LOCAL-DESK.md#test-the-ui-without-rust), no Rust | Node 22+ | `scripts/check-ui` |
 | Native, portable Rust and local API | `scripts/bootstrap` | `scripts/check` |
 | Worker, SDK bindings and four scripted providers | `scripts/bootstrap-cloudflare` | `scripts/check-cloudflare` |
 | Seven frozen scenarios on scripted Codex and Claude | `scripts/bootstrap-eval` after the Worker build | `scripts/check-eval` |

@@ -1,0 +1,231 @@
+// A mock desk for UI work: serves apps/ui as the host Worker does and answers POST /api from fixtures, with no Rust.
+// Usage: node apps/ui/test/mock.mjs [PORT]. Open the printed URL; `#token=maya` signs in as a member instead of the owner.
+// Requests must match the desk's Rust `Operation` enum (contract.mjs): anything else gets the desk's own 400 and is logged.
+// Test hooks: POST /__mock/reset, POST /__mock/fail {op, status, error, times}, GET /__mock/refusals.
+import http from 'node:http'
+import { readFile, readdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { operations, refusal } from './contract.mjs'
+import { MEMBERS, MODEL, scenario } from './fixtures.mjs'
+
+const ui = new URL('../', import.meta.url)
+const ops = operations()
+const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
+// Replies take this long, so "Working…" shows. Tests may shorten it with REPLY_MS.
+const REPLY_MS = Number(process.env.REPLY_MS || 1500)
+
+let state, refusals, faults
+function reset() { state = scenario(Date.now()); refusals = []; faults = [] }
+reset()
+
+class Refused extends Error { constructor(status, message) { super(message); this.status = status } }
+const refuse = (message, status = 409) => { throw new Refused(status, message) }
+const spaceOf = (id, principal) => {
+  const space = state.spaces.find(s => s.id === id && s.members.some(m => m.principal === principal))
+  return space || refuse('record not found in the authorized scope')
+}
+const roleIn = (space, principal) => space.members.find(m => m.principal === principal)?.role
+const later = fn => setTimeout(fn, REPLY_MS)
+const answerFor = prompt => /option|choose|which/i.test(prompt)
+  ? 'Here is what I found.\n\nWhich one should I do next?\n\n1. **Draft it** (recommended) – I write a first version\n2. **Research more** – I look for more sources'
+  : `Done. Here is a short answer to “${prompt.replace(/@agent\s*/i, '').slice(0, 80)}”.`
+
+function snapshot(principal) {
+  const member = MEMBERS[principal]
+  const spaces = state.spaces.filter(s => s.members.some(m => m.principal === principal)).map(({ messages, ...s }) => {
+    // A manager of an open space sees the active members not in it yet (desk/spaces.rs).
+    const can_manage = s.owner === principal || member.owner
+    const candidates = can_manage && s.state === 'open' ? Object.keys(MEMBERS).filter(p => !s.members.some(m => m.principal === p)).sort() : []
+    return { ...s, role: roleIn(s, principal), can_manage, candidates }
+  })
+  const desk = {
+    account: 'local-imports', format: 1, revision: 5, learning_enabled: true, learning_epoch: 1, attention_enabled: true, attention_epoch: 0, attention: {}, endorsements: {},
+    candidates: member.owner ? state.candidates : {}, sources: member.owner ? state.sources : {},
+    last_sweep: { attention_ran: true, learning_ran: true, completed_at_ms: Date.now() - 7200000, coverage: {}, imported_sources: 1, new_attention: 0, new_candidates: 1, source_revisions: {} },
+    scope: { organization: 'personal', principal, project: member.membership.project },
+  }
+  return { actions: [], background_error: null, delivery: 'disconnected', desk, hand: null, hand_host: null, max_bytes: 16777216, mode: 'local_rules', now_ms: Date.now(),
+    member: { directory_revision: 6, membership: member.membership, owner: member.owner, principal },
+    // The hosted Worker sets `foreground`; see Worker.ts deskApi.
+    foreground: { enabled: true, backend: 'claude', model: MODEL },
+    model_review: { enabled: false }, reviewed_copies: [], spaces, task_attempts: [], task_worker: { enabled: false }, tasks: [], visible_attention: [] }
+}
+
+const audiences = principal => ({ personal: `personal:${principal}`, project: `project:${MEMBERS[principal].membership.project}`, organization: 'organization:' })
+function memoryList(principal, audience = 'personal') {
+  const key = audiences(principal)[audience], m = MEMBERS[principal].membership
+  if (audience === 'project' && !m.project_access || audience === 'organization' && !m.organization_access) refuse('access denied')
+  return state.memories[key] ||= []
+}
+const memorySpace = (principal, audience) => audience === 'personal' ? { organization: 'personal', principal, visibility: 'personal' }
+  : audience === 'project' ? { organization: 'personal', project: MEMBERS[principal].membership.project, visibility: 'project' } : { organization: 'personal', visibility: 'organization' }
+const binding = (principal, session) => ({ session, context: { operating_policy: '# Executive operation', preference_profile: 'p1', preferences: [], read_account: 'local-imports', revision: 'role2.1.executive',
+  scope: { organization: 'personal', principal, project: MEMBERS[principal].membership.project }, task: session } })
+const chatOf = (principal, session) => state.chats[principal].find(c => c.session === session) || refuse('record not found in the authorized scope')
+
+const handlers = {
+  snapshot: (p) => snapshot(p),
+  sessions: (p) => ({ profile: 'p1', preferences: [], entries: state.chats[p].map(c => ({ session: c.session, role: 'executive', digest: 'd'.repeat(64), prompt_revision: 'role2.1.executive', start: 'started', preference_count: 0, preference_drift: false, catalog_drift: false })) }),
+  conversation: (p, { session }) => {
+    const chat = chatOf(p, session)
+    return { conversation: { binding: binding(p, session), revision: chat.turns.length, turns: chat.turns },
+      host: { enabled: true, backend: 'claude', model: MODEL, turns_remaining: 50, active: null } }
+  },
+  session_new: (p) => ({ session: randomUUID(), role: 'executive', previous: null, digest: 'd'.repeat(64), account: 'local-imports', attachments: [], catalog: null, preferences: [], prompt_revision: 'role2.1.executive',
+    scope: { organization: 'personal', principal: p, project: MEMBERS[p].membership.project } }),
+  session_create: (p, { session, digest }) => { if (!state.chats[p].some(c => c.session === session)) state.chats[p].unshift({ session, turns: [] }); return { created: true, digest, session } },
+  conversation_send: (p, { session, request, prompt }) => {
+    const chat = chatOf(p, session)
+    if (!chat.turns.some(t => t.request === request)) {
+      const t = { request, prompt, at_ms: Date.now(), state: { status: 'running', process: 'mock', stage: 'thinking', partial: '' } }
+      chat.turns.push(t); later(() => { if (t.state.status === 'running') t.state = { status: 'completed', answer: answerFor(prompt) } })
+    }
+    return { request, accepted: true, replayed: false }
+  },
+  conversation_stop: (p, { session, request }) => {
+    const t = chatOf(p, session).turns.find(t => t.request === request && t.state.status === 'running') || refuse('This reply is no longer running.')
+    t.state = { status: 'interrupted', reason: 'cancelled', partial: '' }
+    return { stop_requested: true, request }
+  },
+  space_messages: (p, { space, after }) => {
+    const s = spaceOf(space, p)
+    const messages = s.messages.map((m, i) => ({ seq: i + 1, ...m })).filter(m => m.seq > (after || 0))
+      .map(({ reply, mention, ...m }) => ({ ...m, ...(mention ? { mention, reply } : {}) }))
+    return { messages, next: null }
+  },
+  space_send: (p, { space, request, text }) => {
+    const s = spaceOf(space, p)
+    if (roleIn(s, p) !== 'contributor' || s.state !== 'open') refuse('Only contributors of an open space can write in it.')
+    let m = s.messages.find(m => m.request === request)
+    if (!m) {
+      const mention = /(^|\s)@agent\b/i.test(text)
+      m = { request, sender: p, text, at_ms: Date.now(), ...(mention ? { mention, reply: { status: 'running', stage: 'thinking', partial: '' } } : {}) }
+      s.messages.push(m)
+      if (mention) later(() => { if (m.reply.status === 'running') m.reply = { status: 'completed', answer: answerFor(text) } })
+    }
+    const seq = s.messages.indexOf(m) + 1
+    return { seq, request, sender: m.sender, text: m.text, at_ms: m.at_ms, ...(m.mention ? { mention: true } : {}) }
+  },
+  space_stop: (p, { space, request }) => {
+    const m = spaceOf(space, p).messages.find(m => m.request === request && m.reply?.status === 'running') || refuse('This reply is no longer running.')
+    m.reply = { status: 'interrupted', reason: 'cancelled', partial: '' }
+    return { stop_requested: true, request }
+  },
+  space_create: (p, { name, goal }) => {
+    const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20)}-${randomUUID().slice(0, 6)}`
+    state.spaces.push({ id, name, goal, owner: p, state: 'open', revision: 1, members: [{ principal: p, role: 'contributor' }], messages: [] })
+    return { id, revision: 1 }
+  },
+  space_member: (p, { space, principal, role }) => {
+    const s = spaceOf(space, p)
+    if (s.owner !== p && !MEMBERS[p].owner) refuse('Only the space owner can change members.')
+    if (!MEMBERS[principal]) refuse(`${principal} is not an active member of this organization. Pick someone from the list, or ask the organization owner to add them to the team first.`)
+    s.members = s.members.filter(m => m.principal !== principal)
+    if (role) s.members.push({ principal, role })
+    s.members.sort((a, b) => a.principal.localeCompare(b.principal))
+    return { ok: true, revision: ++s.revision }
+  },
+  workflows: () => ({ now_ms: Date.now(), workflows: state.workflows }),
+  workflow_set: (p, { id, enabled, revision }) => {
+    if (!MEMBERS[p].owner) refuse('Only the owner changes workflows.')
+    const w = state.workflows.find(w => w.id === id && w.control.kind === 'toggle') || refuse('This workflow has no switch.')
+    if (w.control.revision !== revision) refuse('The desk changed since this page loaded. Reload and try again.')
+    w.control = { ...w.control, enabled, revision: revision + 1 }; w.status = enabled ? 'on' : 'paused'
+    return { ok: true, background_error: null }
+  },
+  activity: (p) => ({ places: [{ kind: 'private', tasks: state.tasks[p] || [] },
+    ...state.spaces.filter(s => s.members.some(m => m.principal === p)).map(s => ({ kind: 'space', name: s.name, role: roleIn(s, p), space: s.id, state: s.state, tasks: [] }))] }),
+  memory_search: (p, { audience = 'personal' }) => ({ entries: memoryList(p, audience).map(({ document, ...e }) => e), next: null, space: memorySpace(p, audience) }),
+  memory_read: (p, { audience = 'personal', id }) => {
+    const e = memoryList(p, audience).find(e => e.id === id) || refuse('record not found in the authorized scope')
+    return { id, format: 1, revision: e.revision, modified_at_ms: e.modified_at_ms, space: memorySpace(p, audience),
+      state: { state: 'active', note: { title: e.title, summary: e.summary, document: e.document, kind: e.kind, provenance: e.provenance } } }
+  },
+  memory_write: (p, { audience = 'personal', id, expected, request, at_ms, title, summary, document, kind, review }) => {
+    const list = memoryList(p, audience), old = list.find(e => e.id === id)
+    if ((old?.revision ?? null) !== (expected ?? null)) refuse('This memory changed since you opened it. Reload to see the newer version.')
+    if (audience !== 'personal' && kind === 'preference') refuse('Preferences stay personal.')
+    const provenance = review ? { kind: 'member_review', principal: p, request, ...review } : { kind: 'user_statement', request }
+    const entry = { id, title, summary, document, kind, modified_at_ms: at_ms, revision: (old?.revision || 0) + 1, provenance }
+    if (old) list.splice(list.indexOf(old), 1, entry); else list.unshift(entry)
+    return { id, request, revision: entry.revision, mutation_digest: 'm'.repeat(64), space: memorySpace(p, audience) }
+  },
+  memory_forget: (p, { audience = 'personal', id, expected, request }) => {
+    const list = memoryList(p, audience), old = list.find(e => e.id === id && e.revision === expected) || refuse('This memory changed since you opened it.')
+    list.splice(list.indexOf(old), 1)
+    return { id, request, revision: expected + 1, mutation_digest: 'm'.repeat(64), space: memorySpace(p, audience) }
+  },
+  change: (p, { command }) => {
+    if (!MEMBERS[p].owner) refuse('Only the desk owner decides imported suggestions.')
+    const c = state.candidates[command.id] || refuse('record not found in the authorized scope')
+    if (command.op === 'dismiss_learning') c.state = { status: 'dismissed', reason: command.reason }
+    else if (command.op.startsWith('accept')) {
+      const audience = command.audience || 'personal'
+      handlers.memory_write(p, { audience, id: `learn-${c.id}`, expected: null, request: `learn-${c.id}`, at_ms: Date.now(), title: command.title, summary: command.summary, document: command.document,
+        kind: 'reference', review: audience === 'personal' ? null : { evidence: command.evidence, uncertainty: command.uncertainty } })
+      c.state = { status: 'saved' }
+    } else refuse('Unsupported change in the mock.')
+    return { ok: true, background_error: null }
+  },
+  settings: (p) => MEMBERS[p].owner ? { account: { signed_in: false }, backend: 'claude', chat_error: null, chat_waiting: false, credential_file: '/home/owner/.nanocode/claude.json', provider: 'claude',
+    sign_in: { state: 'idle' }, subscription_selected: false, warning: 'Anthropic may not support Claude Pro or Max access through third-party clients, and it can restrict the account. Use an API key if that risk is unacceptable.' }
+    : refuse('Only the owner manages model sign-in.', 403),
+  // Worker only (Worker.ts deskApi): the owner's view of who signed in.
+  teammate_sign_ins: (p) => {
+    if (!MEMBERS[p].owner) refuse('Only the owner sees teammate sign-ins.', 403)
+    const day = d => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10)
+    return { observed_since: state.signIns.observed_since, teammates: [
+      { email: MEMBERS.maya.email, principal: 'maya', first_seen: day(20), last_seen: day(0) },
+      { email: MEMBERS.sam.email, principal: 'sam', first_seen: day(12), last_seen: day(3) },
+      { email: MEMBERS.newcomer.email, principal: 'newcomer', first_seen: null, last_seen: null }] }
+  },
+  // The hosted Worker reviews chats and connected work; the mock answers as a host without them, which the page supports.
+  memory_review: () => refuse('Memory review unavailable or refused. Read the current state before retrying.'),
+  connection_learning: () => refuse('Connection learning refused. Check the reviewed account, source learning switch, policy and revision.'),
+}
+
+export async function answer(principal, request) {
+  const problem = refusal(ops, request)
+  if (problem) { refusals.push({ request, problem }); console.error(`contract: ${problem}`); return [400, { error: 'Invalid operation or fields' }] }
+  const fault = faults.find(f => f.op === request.op && f.times !== 0)
+  if (fault) { if (fault.times) fault.times--; return [fault.status || 409, { error: fault.error || 'The desk refused this operation.' }] }
+  const handler = handlers[request.op]
+  if (!handler) return [409, { error: `The mock does not implement ${request.op}.` }]
+  try { return [200, handler(principal, request)] } catch (error) { if (error instanceof Refused) return [error.status, { error: error.message }]; throw error }
+}
+export const control = { reset, refusals: () => refusals, fail: f => faults.push({ times: 1, ...f }) }
+
+const json = (response, status, body) => response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
+const body = request => new Promise(resolve => { let data = ''; request.on('data', c => { data += c }); request.on('end', () => resolve(data)) })
+
+export function serve(port = 0) {
+  const server = http.createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://mock')
+    if (pathname.startsWith('/__mock/')) {
+      if (pathname === '/__mock/refusals') return json(response, 200, refusals)
+      const input = JSON.parse((await body(request)) || '{}')
+      if (pathname === '/__mock/reset') { reset(); return json(response, 200, { ok: true }) }
+      if (pathname === '/__mock/fail') { control.fail(input); return json(response, 200, { ok: true }) }
+      return json(response, 404, {})
+    }
+    if (request.method === 'POST' && pathname === '/api') {
+      const token = (request.headers.authorization || '').replace(/^Bearer /, '')
+      if (!Object.hasOwn(MEMBERS, token)) return json(response, 401, { error: 'Access expired.' })
+      let op; try { op = JSON.parse(await body(request)) } catch (_) { return json(response, 400, { error: 'Invalid operation or fields' }) }
+      const [status, reply] = await answer(token, op)
+      return json(response, status, reply)
+    }
+    // The Worker serves every top-level .html, .css and .js file in apps/ui by name (host/ui.mjs).
+    const name = pathname === '/' ? 'index.html' : pathname.slice(1)
+    if (request.method !== 'GET' || !/^[a-z0-9-]+\.(html|css|js)$/.test(name) || !(await readdir(ui)).includes(name)) return response.writeHead(404).end()
+    response.writeHead(200, { 'content-type': `${TYPES[name.split('.').pop()]}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })
+    response.end(await readFile(new URL(name, ui)))
+  })
+  return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve(server)))
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const server = await serve(Number(process.argv[2] || 8791)), origin = `http://127.0.0.1:${server.address().port}`
+  console.log(`Mock desk: ${origin}/#token=owner\nAs a member: ${origin}/#token=maya (sam is a viewer, newcomer has nothing yet)`)
+}

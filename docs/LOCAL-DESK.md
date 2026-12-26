@@ -238,6 +238,40 @@ sign-in must finish in a browser there; from another computer use
 the key. The hosted Worker's device code and Claude code paste use the same
 dialog; see [Configure a plan](CLOUDFLARE.md#configure-a-plan).
 
+### Test the UI without Rust
+
+`scripts/check-ui` checks `apps/ui` against a mock desk in about ten seconds,
+with no Rust toolchain or Worker build. It installs Playwright and Chromium once.
+To click through by hand, run `node apps/ui/test/mock.mjs [PORT]` and open the
+URL it prints. `#token=owner` signs in as the owner. `maya` is a member,
+`sam` is a viewer in the Launch space and `newcomer` has no chats or spaces yet.
+
+The mock serves the same top-level files the host Worker bundles and answers
+`POST /api` as the hosted Worker does. Chat is on, and `@agent` mentions in
+spaces get replies. Its fixtures cover private chats, spaces with members and
+`@agent` replies, a viewer and an archived space, workflows, activity, memories,
+teammates, and failed, refused and empty states. The browser tests in
+`apps/ui/test/ui.spec.mjs` save one screenshot per main state to
+`output/ui-test/screens`.
+
+The mock cannot drift silently from the desk. Every request must match a
+variant and its fields in the Rust `Operation` enum, which the mock reads from
+source. The desk's own `400` answers anything else, and the test fails.
+`apps/ui/test/record.mjs` drives the real local desk as an owner and a member
+and records the shape of each reply, field paths and types only, in
+`recorded-shapes.json`. The contract test requires every mock reply to fit that
+shape, every turn state to match the Rust `TurnState`, and each field only the
+hosted Worker adds to still appear in `Worker.ts`. `scripts/check` reruns the
+recording and fails when the desk's replies change shape.
+
+Use the fast check for changes inside `apps/ui`. Run the full checks as well when
+a change touches Rust, the Worker or the bridge, or makes the UI send a new op or
+read a new field. After a reply changes shape, rerun
+`node apps/ui/test/record.mjs` with a fresh `cargo build -p org-harness-local`
+and update `apps/ui/test/fixtures.mjs`. The recording runs without model
+credentials, so agent reply text, `memory_review` and `connection_learning`
+are not recorded. The mock refuses those two ops as a host without them does.
+
 ## Spaces
 
 A space is a shared chat for colleagues, like a channel. Any active member creates
