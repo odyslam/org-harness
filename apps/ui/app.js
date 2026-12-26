@@ -262,11 +262,11 @@ function choose(offer, option) {
 }
 // Replies that only acknowledge, such as "Got it" or "Sure, thanks", say nothing the thread needs. They stay in history.
 const perfunctory = text => !text.trim() || (text.length <= 60 && /^(?:(?:ok(?:ay)?|got it|sure|noted|will do|understood|on it|sounds good|thanks|thank you|acknowledged|👍)[\s.!,]*)+$/i.test(plainText(text)));
-// A pick shows as one compact line instead of a message bubble.
-function pickedLine(turn, label) {
-  const line = node('div', `picked${turn.sender && turn.sender !== member ? ' theirs-pick' : ''}`);
-  line.append(setIcon(node('span'), 'check'), node('span', undefined, turn.sender && turn.sender !== member ? `${nameOf(turn.sender)} chose ${label}` : label));
-  line.title = turn.prompt; return line;
+// A pick shows as one compact line instead of the message text.
+function pickedLine(prompt, label) {
+  const line = node('div', 'picked');
+  line.append(setIcon(node('span'), 'check'), node('span', undefined, label));
+  line.title = prompt; return line;
 }
 function renderChoices(offer) {
   const box = $('#choices'), own = $('#own');
@@ -339,14 +339,18 @@ function ago(at) {
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
   return new Date(at).toLocaleDateString([], {month: 'short', day: 'numeric'});
 }
-let times = [];
-function meta(text, at, right) {
-  const line = node('div', `meta${right ? ' right' : ''}`), copy = setIcon(button('', async () => {
+// A message's clock time; older days add the date, and the gutter of a grouped message shows the time alone.
+function clock(at, className, short) {
+  const date = new Date(at), today = date.toDateString() === new Date().toDateString();
+  const text = short ? date.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s?[AP]M$/i, '')
+    : today ? date.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : date.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+  const time = node('time', className, text); time.dateTime = date.toISOString(); time.title = date.toLocaleString(); return time;
+}
+function copyButton(text) {
+  const copy = iconButton('copy', 'Copy message', async () => {
     try { await navigator.clipboard.writeText(text); setIcon(copy, 'check'); setTimeout(() => setIcon(copy, 'copy'), 1200); } catch (_) { copy.title = 'Copy failed'; }
-  }), 'copy');
-  copy.className = 'icon'; copy.title = 'Copy'; copy.setAttribute('aria-label', 'Copy message');
-  if (at) { const time = node('span', undefined, ago(at)); time.title = new Date(at).toLocaleString(); times.push([time, at]); line.append(time); }
-  line.append(copy); return line;
+  });
+  copy.classList.add('copy'); return copy;
 }
 const working = text => { const line = node('div', 'status'); line.append(node('span', 'spin'), node('span', undefined, text)); return line; };
 
@@ -355,8 +359,8 @@ const hueOf = id => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7
 const gradient = id => { const hue = hueOf(id); return `linear-gradient(160deg, hsl(${hue} 65% 62%), hsl(${(hue + 50) % 360} 60% 45%))`; };
 function avatar(principal) { const a = node('span', 'avatar', nameOf(principal)[0]); a.title = nameOf(principal); a.style.background = gradient(principal); return a; }
 // A person's message, with mentions in bold.
-function bubble(className, text) {
-  const b = node('div', className);
+function messageText(text) {
+  const b = node('div', 'msg-text');
   for (const part of text.split(/(@[a-z][\w-]*)/i)) b.append(/^@[a-z]/i.test(part) ? node('strong', undefined, part) : document.createTextNode(part));
   return b;
 }
@@ -651,31 +655,40 @@ function render(jump = false) {
   const pin = $('#pin'), isPinned = pins.includes(current);
   pin.hidden = !chat || !!parent; pin.className = `icon${isPinned ? ' on' : ''}`; pin.title = isPinned ? 'Unpin chat' : 'Pin chat'; pin.setAttribute('aria-pressed', String(isPinned));
 
-  const thread = $('#thread'); thread.replaceChildren(); times = [];
+  const thread = $('#thread'); thread.replaceChildren();
+  // Compact rows: one header per run of messages from the same sender within five minutes; later rows show their time on hover.
+  let previous = null;
+  const row = (who, at, content, copy) => {
+    const more = previous?.who === who && at && previous.at && at - previous.at < 300000, line = node('div', `msg${more ? ' more' : ''}`), body = node('div', 'msg-body');
+    if (more) line.append(clock(at, 'msg-gutter', true));
+    else {
+      const head = node('div', 'msg-head'); head.append(node('span', 'msg-name', who === 'agent' ? 'Agent' : nameOf(who)));
+      if (at) head.append(clock(at)); line.append(avatar(who)); body.append(head);
+    }
+    body.append(...content); line.append(body); if (copy) line.append(copyButton(copy));
+    previous = {who, at}; thread.append(line);
+  };
+  const me = member || 'you';
   // Replies stay condensed: no thinking or tool steps, picks as one line, bare acknowledgments hidden.
   let asked = null; // choices from the latest agent answer, to recognise a pick
   for (const turn of chat?.turns || []) {
     const {status, answer, partial, reason} = turn.state;
     const picked = asked?.options.find(o => o.label === turn.prompt.replace(/^@agent\s+/i, '').trim());
     if (answer || status !== 'completed' || mentionsAgent(turn.prompt)) asked = null;
-    if (picked) thread.append(pickedLine(turn, picked.label));
-    else if (turn.sender && turn.sender !== member) {
-      const theirs = node('div', 'theirs'), body = node('div', 'theirs-body');
-      body.append(node('div', 'sender', nameOf(turn.sender)), bubble('bubble', turn.prompt), meta(turn.prompt, turn.at_ms)); theirs.append(avatar(turn.sender), body); thread.append(theirs);
-    } else thread.append(bubble('mine', turn.prompt), meta(turn.prompt, turn.at_ms, true));
-    const shown = status === 'completed' && answer && !perfunctory(answer);
-    if (shown) { thread.append(markdown(answer)); asked = choicesOf(answer); }
-    if (status === 'running') thread.append(working('Working…'));
+    row(turn.sender || me, turn.at_ms, [picked ? pickedLine(turn.prompt, picked.label) : messageText(turn.prompt)], picked ? null : turn.prompt);
+    const shown = status === 'completed' && answer && !perfunctory(answer), reply = [];
+    if (shown) { reply.push(markdown(answer)); asked = choicesOf(answer); }
+    if (status === 'running') reply.push(working('Working…'));
     if (status === 'interrupted') {
-      thread.append(node('div', 'status error', REASON[reason] || 'This reply did not finish.'));
-      if (partial) { const more = node('details', 'partial'); more.append(node('summary', undefined, 'Show what it wrote before stopping'), markdown(partial)); thread.append(more); }
+      reply.push(node('div', 'status error', REASON[reason] || 'This reply did not finish.'));
+      if (partial) { const more = node('details', 'partial'); more.append(node('summary', undefined, 'Show what it wrote before stopping'), markdown(partial)); reply.push(more); }
     }
-    if (status === 'unavailable') thread.append(node('div', 'status error', unavailable(reason)));
+    if (status === 'unavailable') reply.push(node('div', 'status error', unavailable(reason)));
     const started = chat ? threadsOf(chat).filter(c => c.origin === turn.request) : [];
-    if (started.length) { const cards = node('div', 'thread-cards'); cards.append(...started.map(threadCard)); thread.append(cards); }
-    if (shown) thread.append(meta(answer));
+    if (started.length) { const cards = node('div', 'thread-cards'); cards.append(...started.map(threadCard)); reply.push(cards); }
+    if (reply.length) row('agent', null, reply, shown ? answer : null);
   }
-  if (pending && !chat?.turns.some(t => t.request === pending.request)) thread.append(pending.choice ? pickedLine({prompt: pending.prompt}, pending.prompt.replace(/^@agent\s+/i, '')) : bubble('mine', pending.prompt), sending ? working('Sending…') : node('div', 'status', 'Not confirmed'));
+  if (pending && !chat?.turns.some(t => t.request === pending.request)) row(me, Date.now(), [pending.choice ? pickedLine(pending.prompt, pending.prompt.replace(/^@agent\s+/i, '')) : messageText(pending.prompt), sending ? working('Sending…') : node('div', 'status', 'Not confirmed')]);
   if (listing) {
     const spaced = listing === 'spaces', items = spaced ? spaces.map(s => chatOf(spaceKey(s.id))).filter(Boolean) : chats.filter(c => !c.parent && !spaceOf(c.space));
     const top = node('div', 'list-top'), add = button(spaced ? 'New space' : 'New chat', () => spaced ? newSpace() : openChat(null)); add.className = 'secondary';
@@ -870,7 +883,6 @@ setInterval(async () => {
   } catch (error) { problem = error.message; }
   polling = false; if (shape() !== before) render();
 }, 1000);
-setInterval(() => { for (const [e, at] of times) e.textContent = ago(at); }, 30000);
 
 for (const e of document.querySelectorAll('[data-icon]')) setIcon(e, e.dataset.icon);
 $('#view-team').addEventListener('click', showTeam);
