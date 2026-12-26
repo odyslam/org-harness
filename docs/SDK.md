@@ -313,6 +313,17 @@ use a separately reviewed Nanoeval suite. Keep the seven frozen tasks,
 their graders and prior results intact. The existing live command runs
 the original suite only.
 
+The [first independent trial](IDEAS.md#the-first-independent-trial) used
+the existing [chat fixture](../apps/cloudflare/checks/chat-fixture.ts),
+[control](../apps/cloudflare/checks/chat-worker.ts) and
+[subscription transport](../apps/cloudflare/checks/subscription.mjs).
+Both launch cases use the same limits and a proposed evaluator. Their
+budgets differ from those of the original seven tasks.
+A planned decision arrives through a host memory correction. A reminder
+is one extra user turn triggered by a missed stage check. Record submitted
+reminders and those that actually reached inference separately. A failed
+continuation may consume zero tokens while leaving all of the work unresolved.
+
 1. **Freeze the world before the run.** Define the initial records and grants,
    scheduled changes, human decisions, known gaps, budgets and expected
    outcomes. Fix a reserve set of unseen cases. Give the model the job.

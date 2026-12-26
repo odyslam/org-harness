@@ -19,8 +19,9 @@ and scripted model responses.
 - [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
   [Source corrections](docs/CLOUDFLARE.md#source-corrections) turn a checked
   discovery into a private proposal for a member to review.
-  [Organizational week](docs/IDEAS.md#organizational-week) defines the next
-  business test, including independent work, handoff quality and cost.
+  The [live launch trial](docs/IDEAS.md#the-first-independent-trial) measures
+  saved work, reminders and token use across a late decision change.
+  The [organizational week](docs/IDEAS.md#organizational-week) defines the larger test.
   [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
   The [local preview](docs/LOCAL-DESK.md#preview-the-chat-ui) runs separately.
@@ -747,6 +748,8 @@ keeps stable guidance first and refreshes scoped memory on each turn. The
 checks revisions and private handoffs across restarts.
 An exact scripted expectation can fail even when useful work occurred. Read
 the [ledger](docs/IDEAS.md#live-codex-comparison) alongside the raw score.
+The [launch handoff trial](docs/IDEAS.md#the-first-independent-trial) uses
+a separate protocol. The seven-task command does not run that trial.
 
 ### Formatting
 

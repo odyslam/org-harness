@@ -802,6 +802,15 @@ A new object instance marks the orphaned turn interrupted; it does not resume it
 schedule an alarm to replay it. Only a separately admitted, acknowledged new message
 opens the native session again and may cancel the single acknowledged entry.
 Unrelated or multiple pending entries stop execution for review.
+
+A turn can exhaust `requests_per_turn` after saving work. In a local
+[launch trial diagnostic](IDEAS.md#request-limit-recovery), acknowledgment
+could not confirm cancellation of the earlier execution. The next user
+message then made no model call. Check the last persisted revision, native
+pending request and any action receipts before proceeding. Preserve the
+original session for reconciliation. Use a reviewed replacement when
+continuation is unavailable. Reconcile an uncertain external effect before considering a retry.
+
 `waitUntil` is host scheduling, not an exactly-once completion guarantee. The deadline
 uses cooperative native cancellation, not a CPU-preemption guarantee.
 
