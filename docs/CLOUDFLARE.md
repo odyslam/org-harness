@@ -15,6 +15,7 @@ task and approval decisions. The host supplies identity and transport.
 | --- | --- | --- |
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
+| [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
 | [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Two sweeps, one proposed task, separate human start and current evidence readback. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. No hosted agent turns in spaces. |
@@ -117,6 +118,42 @@ before compiling or running checks. A receipt is local provenance, not a signed 
 The local installed check uses this route: its inherited compiler
 cache currently fails the nested SDK source build on proc-macro probing and a macOS
 dylib. No wrapper or source pin is silently disabled to avoid that failure.
+
+## Release decision check
+
+After [building the Worker](#build-and-verify), run one complete scenario
+from the repository root. The full `scripts/check-cloudflare` gate includes it.
+
+```sh
+(cd apps/cloudflare && node checks/host.ts --decision)
+```
+
+The [host fixture](../apps/cloudflare/checks/host.ts) starts an isolated
+local workerd, signs synthetic Access identities and simulates the provider
+and source transports. The [driver](../apps/cloudflare/checks/decision.ts)
+uses the Worker's normal `POST /api` commands for business operations.
+The fixture's separate inspection endpoint checks for selected markers
+in model requests. Positive controls confirm the intended text reached
+the scripted transport. No inspection route ships in the example Worker.
+
+| Actor | Inputs and authority | Observable result |
+| --- | --- | --- |
+| Leadership | Reviewed account, release procedure, own private sessions, organization write access | Existing brief and draft revised. Conflicting proposals remain private through inspection and edit. |
+| Operations | Explicit organization write access | Concurrent correction adds a rollback requirement. A stale approval cannot erase it. |
+| Engineering | Organization read access, owns a release space | An old conversation and a new session retrieve the approved note. A member shares a separate checklist. |
+| Legal | Contributor to the release space | Can update the checklist. Cannot read engineering's private artifact or the customer draft. |
+| Accounts | Viewer of that space | Reads the checklist, cannot change it. Uses a reviewed excerpt and current organization memory in a private conversation. The customer message stays pending. |
+
+The three forced process stops separate initial work from revision, a saved
+edit from approval, and the legal update from the customer draft. Each
+restart uses the same local disk. Checks include a changed issue, denied
+refresh, repeated approval, stale edits and membership withdrawal. See the
+[full sequence and limits](IDEAS.md#first-acceptance-case).
+
+This route exercises private sessions and explicit human contributions.
+The [scripted provider](../apps/cloudflare/checks/decision-provider.ts)
+controls inference decisions. The test does not run an agent in a space,
+send a message, simulate an elapsed week or measure real-model quality.
 
 ## Local evaluation transport
 

@@ -1,14 +1,17 @@
 # Portable organizational harness
 
-The foundation is an organizational overlay on nanocode, not a connector or a
-particular business workflow. Use `org-harness` for native-loop composition, or
-`org-harness-core` and `org-harness-runtime` for the contracts and orchestration.
-All three build natively and for WASM without the CRM workflow or a local daemon.
-The optional `org-harness-desk` control library composes them for member-bound JSON
-commands; both hosts share its Rust Team/session/role/task implementation. Its
-explicit host extension isolates native I/O and optional workflows from the
-portable control dependency graph. Cloudflare depends on this library, not the
-native application. Existing local `hosted` exports remain compatible.
+The product goal is to finish useful work across people and time. A member
+should be able to resume an existing decision, correct it once, and let the
+right teammates act on the approved version without copying a private chat.
+The [organizational week](IDEAS.md#organizational-week) defines how to judge
+that outcome. No connector or industry workflow defines the foundation.
+
+Use `org-harness` for native-loop composition, or `org-harness-core` and
+`org-harness-runtime` for the contracts and orchestration. All three build
+natively and for WASM without the CRM workflow or a local daemon. Both hosts
+use `org-harness-desk` for Team, session, role and task commands. Its host
+extension separates native I/O and optional workflows from the portable
+dependency graph. The Cloudflare bridge depends on the desk library.
 
 See [Worker and adapter coverage](CLOUDFLARE.md#worker-and-adapter-coverage)
 for installed routes and optional transports. The [SDK pins](SDK.md#pinned-build-inputs)
@@ -26,6 +29,28 @@ an upstream feature is available.
   scheduling and transport. A host must reject unsupported capabilities.
 - Optional workflow crates own vendor schemas, source protocols and business
   procedures. They cannot grant memory publication or external-action authority.
+
+## How a decision travels
+
+Follow a release date from a private discussion to the next member's work.
+Each step has a different source of truth. A prompt can describe a change.
+The stored revision and current authority decide what the agent may use.
+
+| Question | Path through the implementation | Evidence to inspect |
+| --- | --- | --- |
+| What can this session do? | The host authenticates the member. [Team](../crates/runtime/desk/src/desk/team.rs) registers a reviewed binding with a role, scope, account, preferences and catalog. | Compare the requested provider, installed tools and procedure revisions with the binding. A changed catalog requires a new review. |
+| What does it know now? | The [Rust brain](../crates/runtime/harness/src/brain.rs) supplies live indices and work references through native guards. [Workflow guidance](../crates/core/harness/src/prompt/workflow.rs) names the installed operations. | Inspect the actual model request. An index hit identifies a candidate. Fetch the body and check its revision. Old conversation text can still be present. |
+| Which fact wins? | [Private recall](CLOUDFLARE.md#private-history) restores an earlier constraint. [Evidence tools](CATALOG.md#compact-source-results) check the authorized account and current record. | Keep the timestamps, omissions and competing claims. A failed read leaves a gap. The model or a person still has to resolve meaning. |
+| What changed? | [Artifact tools](../crates/runtime/harness/src/artifact_tools.rs) and [action tools](../crates/runtime/harness/src/action_tools.rs) update the original IDs against their current revisions. | Read back the file, source, blocker, destination and draft state. An edited draft needs a new review. |
+| What should others learn? | [Review](../crates/runtime/harness/src/memory/hosted.rs) uses verified human input. [Joint review](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares competing replacements of the same note. [Publication](../crates/runtime/harness/src/memory/hosted/publication.rs) commits an approved copy. | Inspect the audience, evidence, uncertainty, reviewer, base revision and current note. Reconcile a missing receipt before considering a retry. |
+| How does another person continue? | A fresh or resumed private session retrieves the approved revision. A contributor can share a separate [space document](DELIVERABLES.md#space-documents). | Inspect the recipient's actual requests and saved work. Check that private excerpts, account tools and draft authority stayed with the original member. |
+| What can run later? | [Attention](CLOUDFLARE.md#scheduled-attention) can propose a task. [Task execution](TASKS.md#hosted-execution) requires an explicit start or delegation and an eligible host. | Distinguish a source checkpoint, reserved model request, recorded task, reviewable outcome, acceptance and verified external effect. |
+
+The [release check](CLOUDFLARE.md#release-decision-check) exercises the
+first six steps together. It deliberately leaves messages pending.
+Attention and task execution have their own checks. An approved memory
+change updates future retrieval. It does not automatically rewrite every
+brief, propagate to every space or launch follow-up work.
 
 ## Host composition
 

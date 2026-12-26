@@ -1,25 +1,24 @@
 # Organizational harness
 
-This Rust harness gives nanocode agents shared organizational memory,
-private session history, reviewed learning and resumable tasks. The local
-desk and example Cloudflare Worker serve JSON. Hosts choose which tools,
-accounts and background work to enable. Use [`host_health`](docs/CATALOG.md#host-diagnostics)
-to check recorded account capabilities and the local hand before starting a model.
-[`account_recovery`](docs/CATALOG.md#account-recovery) checks the current configuration
-and identifies sessions that need a reviewed replacement after repair.
+Give a nanocode agent a job that spans conversations and people. The
+Rust harness lets it use the team's reviewed knowledge, recover private
+context, revise existing work and wait for a decision. People choose what
+to share and which actions may proceed.
 
-Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
-limits. The example Worker can [recover a private decision](docs/CLOUDFLARE.md#private-history)
-after restart and check a current issue through an optional
-[read-only GitHub account](docs/CLOUDFLARE.md#github-issues). This source
-requires a reviewed catalog. With [one-time consent](docs/CLOUDFLARE.md#connection-learning),
-the connected member can sample recent assignments and separately approve
-a personal memory or a reusable procedure. The owner can also [schedule private attention](docs/CLOUDFLARE.md#scheduled-attention).
-It checks issue metadata, skips unchanged work and can propose a task.
-Starting the task and approving any external action remain separate decisions.
-See the [live comparison](docs/IDEAS.md#live-codex-comparison)
-for earlier model results and costs.
+**Try the [five-person release exercise](docs/CLOUDFLARE.md#release-decision-check).**
+Leadership changes a date. Operations adds a rollback requirement during
+review. Engineering needs both facts. Legal withholds sign-off. Accounts
+prepares a conditional customer update. The exercise checks what reached
+each person, which revisions survived three restarts and why both drafts
+remain pending. It uses a local Worker, synthetic identities and scripted
+model responses.
 
+- [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
+  explains the Rust, nanocode and host boundaries.
+- [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
+  [Organizational week](docs/IDEAS.md#organizational-week) defines the next
+  business test, including independent work, handoff quality and cost.
+  [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).
   The [local preview](docs/LOCAL-DESK.md#preview-the-chat-ui) runs separately.
 - [Choose a backend](docs/BACKENDS.md). Operator, reviewer and task loops support
@@ -174,6 +173,14 @@ organization, member, project and read account. It leaves the optional hand
 disconnected. Members can exchange attributed space messages and page the
 [space history catalog](docs/LOCAL-DESK.md#space-history). Only the
 [local desk](docs/LOCAL-DESK.md#the-agent-in-a-space) can answer agent mentions.
+
+Use [`host_health`](docs/CATALOG.md#host-diagnostics) and
+[`account_recovery`](docs/CATALOG.md#account-recovery) to inspect recorded
+capabilities and stale bindings. A member with a [reviewed GitHub account](docs/CLOUDFLARE.md#github-issues)
+can check a current issue or [request one sample of assignments](docs/CLOUDFLARE.md#connection-learning)
+for a personal note or procedure. The owner can separately
+[schedule attention](docs/CLOUDFLARE.md#scheduled-attention) to propose a
+task. Connecting alone starts none of these operations.
 
 For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)
 and [remaining acceptance gates](docs/IDEAS.md#current-open-foundation-gates).
@@ -674,13 +681,28 @@ The operator hand adds an offline virtual [workbench](docs/WORKBENCH.md), never 
 scripts/check
 ```
 
-Run `scripts/check-ledger` alone to verify capability IDs, totals, work
-assignments, implementation order and local documentation links offline.
+Run `scripts/check-ledger` alone to verify capability IDs, totals, verification
+references, scope decisions, implementation order and local links offline.
 The full check also runs formatting, Clippy, contract and fault-injection tests, a
 portable-library WASM check, and all three native demonstrations. Dependencies
 must already be cached.
 The demo uses a caller policy of 30 seconds and 1 MiB per remote frame.
 Override those with `DEMO_TIMEOUT_MS` and `DEMO_FRAME_BYTES`.
+
+### One decision across five people
+
+After [Cloudflare setup](docs/CLOUDFLARE.md#build-and-verify), run the
+complete Worker gate or just its release scenario.
+
+```sh
+SHIPPY_REMOTE_BUILD=0 scripts/check-cloudflare
+# Focused rerun against the built modules
+(cd apps/cloudflare && node checks/host.ts --decision)
+```
+
+The [scenario](docs/IDEAS.md#first-acceptance-case) exercises the
+authenticated application routes with scripted decisions. It contributes
+no points to the independent evaluation suites.
 
 ### Offline organizational evaluations
 

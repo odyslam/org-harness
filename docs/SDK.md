@@ -305,6 +305,55 @@ distinctions when reviewing failures. The independent
 [quality v1 proposal](https://github.com/odyslam/org-harness/pull/21)
 reads the same observations offline. Its phrase checks are diagnostic only.
 
+## Measuring organizational outcomes
+
+The [release decision check](CLOUDFLARE.md#release-decision-check) is a
+repeatable integration test. For the [organizational week](IDEAS.md#organizational-week),
+use a separately reviewed Nanoeval suite. Keep the seven frozen tasks,
+their graders and prior results intact. The existing live command runs
+the original suite only.
+
+1. **Freeze the world before the run.** Define the initial records and grants,
+   scheduled changes, human decisions, known gaps, budgets and expected
+   outcomes. Fix a reserve set of unseen cases. Give the model the job.
+   Keep the solution, tool sequence and evaluator out of model inputs.
+2. **Vary what matters.** Reverse which date is newer. Withdraw access
+   before retrieval. Include a similar note for another team, a duplicate
+   event and an unrelated change. Switch the recipient between a returning
+   conversation and a new one. Require evidence for a correction and for
+   abstention. A memorized Friday answer must fail on other dates.
+3. **Run matched pairs.** Start each arm with isolated storage from the
+   same initial state. Replay the same external events and decision rules.
+   Let each arm retain its own subsequent work. Hold the model, SDK, tools,
+   admission, time limits and approval requirements fixed. Alternate arm
+   order. Capture actual request context and storage revisions at each
+   decision. A context-only comparison tests the combined contribution of
+   instructions and guard context. It cannot isolate a memory mechanism.
+4. **Judge outcomes independently.** Use deterministic readback for IDs,
+   revisions, scope, dispatch and receipts. Have reviewers blind to the arm
+   judge factual support, usefulness, omitted blockers and unnecessary
+   intervention. Preserve disagreements. Separate required decisions from
+   human rescue such as locating a record or reminding the agent to continue.
+5. **Report every attempt.** Publish numerators and denominators by task,
+   arm and failure class, including errors and timeouts. Report finished
+   deliverables and correctly blocked cases separately. Use all eligible
+   downstream decisions for correction reuse and all required transfers for
+   handoffs. Measure useful alerts over all alerts, and detected opportunities
+   over all actionable events. Empty denominators are unmeasured.
+6. **Count total work.** Include failed attempts, background reviews,
+   attention, helpers and retries in token and elapsed-time accounting.
+   Divide total estimated cost by accepted deliverables. Report no estimate
+   for missing usage or zero accepted deliverables. Keep human minutes,
+   time to first useful result and final acceptance separate. Compare
+   complete matched runs and report variability across independent weeks.
+
+Trace the earliest decision where the two arms diverge. If the source never
+appears in the tool catalog, inspect the binding. If the model sees an old
+index, inspect the turn hook. If current evidence reaches the model and it
+still uses stale text, examine the decision and supporting instructions.
+If storage is correct but the report claims delivery, inspect the receipt
+and final answer. Preserve that distinction when deciding what to change.
+
 ## Engineering and evidence contract
 
 Keep core contracts, backend-generic runtime orchestration, provider wire/driver

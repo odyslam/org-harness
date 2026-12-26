@@ -1,3 +1,4 @@
+import * as Decision from './decision-provider.ts'
 import * as GitHub from './github.ts'
 import * as Issues from '../host/GitHub.ts'
 import * as Host from '../host/Host.ts'
@@ -6,6 +7,8 @@ import { DurableObject } from 'cloudflare:workers'
 import * as Provider from './Provider.ts'
 import Worker, { SessionObject as HostedSession, type Env } from '../host/Worker.ts'
 export { DirectoryObject, OrganizationObject, PlanVault } from '../host/Worker.ts'
+
+declare const decisionCheck: boolean
 
 type FixtureEnv = Env & { FIXTURE_JWKS: string }
 type PlanFixture = { status: unknown; unavailable?: boolean }
@@ -121,6 +124,7 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (payload.store !== false || payload.model !== 'gpt-6.2-astra' || payload.max_output_tokens !== 8192 ||
         !body.includes('memory') || body.includes('PRIVATE_')) throw new Error('Incorrect native model request')
     const history = body.includes('history_query')
+    if (decisionCheck) return Decision.step(body, payload.input, history)
     if (body.includes('org_review_source')) {
       if (history) throw new Error('Review received history access')
       if (body.includes('Continue the host-bound task') || body.includes('actions_prepare')) throw new Error('Review received task or action context')
@@ -254,6 +258,8 @@ export default {
     jwks = env.FIXTURE_JWKS
     const url = new URL(request.url)
     const plans = env.PLANS.get(env.PLANS.idFromName(env.ORGANIZATION)) as unknown as MockPlans
+    if (decisionCheck && url.pathname === '/__fixture/decision' && request.method === 'POST')
+      return Response.json(Decision.inspect(await request.json() as string[]))
     if (url.pathname === '/__fixture/in-flight') {
       if (request.method === 'POST') release?.()
       return Response.json({ waiting: !!release })

@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import * as Fs from 'node:fs/promises'
 import * as Path from 'node:path'
 import * as Esbuild from 'esbuild'
+import { verifyDecision } from './decision.ts'
 import workerdModule from 'workerd'
 
 const workerd = typeof workerdModule === 'string' ? workerdModule : (workerdModule as unknown as { default: string }).default
@@ -22,7 +23,9 @@ function token(email: string, changes: Record<string, unknown> = {}) {
 const owner = token('owner@example.test')
 const member = token('member@example.test')
 await Fs.mkdir(Path.join(dir, 'storage'))
+const decision = process.argv.includes('--decision')
 await Esbuild.build({
+  define: { decisionCheck: String(decision) },
   absWorkingDir: process.cwd(), bundle: true, entryPoints: ['checks/host-worker.ts'],
   external: ['cloudflare:workers', './organization.wasm', './agent.wasm'], format: 'esm',
   outfile: Path.join(dir, 'worker.js'), platform: 'neutral',
@@ -30,7 +33,7 @@ await Esbuild.build({
 await Fs.copyFile(Path.join(root, 'target/wasm32-unknown-unknown/debug/org_harness_cloudflare.wasm'), Path.join(dir, 'organization.wasm'))
 await Fs.copyFile(process.env.NANOCODE_AGENT_WASM ?? Path.join(root, 'output/cloudflare-sdk/agent.wasm'), Path.join(dir, 'agent.wasm'))
 const text = (name: string, value: string) => `(name = ${JSON.stringify(name)}, text = ${JSON.stringify(value)})`
-const codex = process.argv.includes('--codex')
+const codex = decision || process.argv.includes('--codex')
 const vault = codex ? 'PlanVault' : 'MockPlans'
 const bindings = [
   text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 6, requests: 18 })),
@@ -43,7 +46,14 @@ const bindings = [
     scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'release', configuration: 'v1',
     task_reads: true, login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
   }))] : []),
-  text('MEMBERS', JSON.stringify({ 'member@example.test': { principal: 'member', project: 'engineering' } })),
+  text('MEMBERS', JSON.stringify({
+    'member@example.test': { principal: 'member', project: 'engineering' },
+    ...(decision ? {
+      'editor@example.test': { principal: 'editor', project: 'operations' },
+      'legal@example.test': { principal: 'legal', project: 'legal' },
+      'accounts@example.test': { principal: 'accounts', project: 'accounts' },
+    } : {}),
+  })),
   '(name = "ORGANIZATIONS", durableObjectNamespace = (className = "OrganizationObject"))',
   '(name = "SESSIONS", durableObjectNamespace = (className = "SessionObject"))',
   '(name = "DIRECTORY", durableObjectNamespace = (className = "DirectoryObject"))',
@@ -89,7 +99,7 @@ function listen() {
     proc.once('exit', code => reject(new Error(`workerd exited ${code}: ${Buffer.concat(logs)}`)))
   })
 }
-try {
+async function verify() {
   let base = await listen()
   async function api(command: unknown, identity = owner, status = 200, headers: Record<string, string> = {}, path = '/api') {
     const response = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'cf-access-jwt-assertion': identity, ...headers }, body: JSON.stringify(command) })
@@ -118,6 +128,32 @@ try {
   Assert.deepEqual(memberSnapshot.foreground, snapshot.foreground)
   Assert.equal(memberSnapshot.member.principal, 'member')
   Assert.equal(memberSnapshot.member.owner, false)
+  async function signIn() {
+    const login = await api({ op: 'settings_sign_in' })
+    Assert.equal(login.backend, 'codex')
+    Assert.equal(login.account.state, 'pending')
+    Assert.equal(login.sign_in.verification_url, 'https://auth.openai.com/codex/device')
+    Assert.equal(login.sign_in.user_code, 'fixture-code')
+    Assert.doesNotMatch(JSON.stringify(login), /PRIVATE_/)
+    await new Promise(resolve => setTimeout(resolve, login.sign_in.poll_after_ms))
+    const ready = await api({ op: 'settings' })
+    Assert.equal(ready.account.signed_in, true)
+    Assert.doesNotMatch(JSON.stringify(ready), /PRIVATE_|fixture-code/)
+  }
+  if (decision) {
+    await signIn()
+    await verifyDecision({
+      api, owner, member, dir,
+      editor: token('editor@example.test'), legal: token('legal@example.test'), accounts: token('accounts@example.test'),
+      inspect: async forbidden => (await fetch(base + '/__fixture/decision', { method: 'POST', body: JSON.stringify(forbidden) })).json(),
+      async restart() {
+        await stop()
+        proc = spawn()
+        base = await listen()
+      },
+    })
+    return
+  }
   const binary = { id: 'private-bytes', expected: null, document: { kind: 'binary', body: 'AP+AQQ==', title: 'Private file', summary: 'Opaque upload', evidence: 'https://example.invalid/file', uncertainty: 'Untrusted' } }
   const download = { op: 'artifact_download', id: binary.id, revision: 1 }
   const savedBytes = await api({ op: 'artifact_write', write: binary })
@@ -248,16 +284,7 @@ try {
     await api({ op: 'settings' }, owner, 503, {}, '/__fixture/unrelayed')
     await api({ op: 'settings_sign_in', provider: 'claude' }, owner, 409)
     await api({ op: 'settings_complete', code: 'unused' }, owner, 409)
-    const login = await api({ op: 'settings_sign_in' })
-    Assert.equal(login.backend, 'codex')
-    Assert.equal(login.account.state, 'pending')
-    Assert.equal(login.sign_in.verification_url, 'https://auth.openai.com/codex/device')
-    Assert.equal(login.sign_in.user_code, 'fixture-code')
-    Assert.doesNotMatch(JSON.stringify(login), /PRIVATE_/)
-    await new Promise(resolve => setTimeout(resolve, login.sign_in.poll_after_ms))
-    const ready = await api({ op: 'settings' })
-    Assert.equal(ready.account.signed_in, true)
-    Assert.doesNotMatch(JSON.stringify(ready), /PRIVATE_|fixture-code/)
+    await signIn()
     const note = { op: 'memory_write', audience: 'organization', id: 'shared-rule', request: 'shared-rule-v1', at_ms: 100,
       title: 'Shared rule', summary: 'Review before acting', document: 'CHECKED_ORGANIZATION_NOTE Launch on Tuesday.', kind: 'reference' }
     await api(note, owner, 409)
@@ -772,6 +799,9 @@ try {
     Assert.equal(metrics.planOperations, 1)
     console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, no UI routes, unsupported backend refusal; no model or outbound service calls')
   }
+}
+try {
+  await verify()
 } finally {
   await stop()
   await Fs.writeFile(Path.join(dir, 'workerd.log'), Buffer.concat(logs))

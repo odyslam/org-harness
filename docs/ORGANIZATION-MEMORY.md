@@ -170,6 +170,27 @@ behavior. A stale edit cannot overwrite a newer correction or revive a forgotten
 note. A member leaving does not erase their shared contributions. Attribution
 remains attached to the last reviewed revision, not an invented authorship claim.
 
+## Applying a correction across members
+
+In the [release scenario](IDEAS.md#first-acceptance-case), engineering's
+existing conversation contains Tuesday. Two private proposals disagree,
+and operations adds a requirement while the owner is reviewing them.
+That invalidates the first edit. A reviewer reads the latest note and
+approves a replacement that preserves both the new target and the requirement.
+
+On engineering's next turn, the old transcript still says Tuesday. The
+current organization index describes Friday. An explicit `memory_read`
+returns the approved text. A new session also retrieves it and saves a
+private handoff citing revision three. Neither session can infer sign-off
+from the target date. A contributor chooses which text to share with legal.
+The later legal update belongs to the space document and reaches accounts
+through a reviewed excerpt. Editing one record never rewrites the others.
+
+This distinction matters when evaluating learning. Check whether the next
+work product actually uses the correction, who had to point it out, and
+whether a private detail crossed the audience boundary. A successful
+publication receipt answers only the storage question.
+
 ## Local trust boundary
 
 This is not an internet-ready collaboration service. The server is loopback-only.
@@ -193,17 +214,19 @@ shared context and retained native tools after knowledge and membership changes.
 The full `scripts/check` also retains the earlier learning/recovery, action and
 native-runtime checks.
 
-The deterministic source sweep extracts exact Markdown sections and explicit tasks;
-it is not a model-backed heartbeat. Optional native model review is a separate
-path with private proposals and human publication, not proof of accurate semantic
-learning. Cross-session checks use synthetic notes and scripted providers. Connected-app onboarding, contact
-reconciliation and writing-style learning remain separate acceptance gaps.
+The deterministic source sweep extracts Markdown sections and explicit
+tasks. Optional native review and [one-time connection learning](CLOUDFLARE.md#connection-learning)
+can propose personal changes. The connection path samples assigned GitHub
+issues under separate consent. Saving personal memory and installing a
+versioned guide each require their own edit and approval. Contact resolution,
+writing-style inference and the quality of suggestions need separate evidence.
+
 Shared spaces are core organizational composition. The
 [hosted workspace](CLOUDFLARE.md#hosted-workspace-api) supports creation, member changes
 and archive/reopen through Rust rules. Shared agent turns and space learning
 review require separate hosted admission, grants and history routing.
 
-The [recall checks](IDEAS.md#offline-evaluation-coverage) inspect a second
-member's actual request stream after an authorized correction. They check
-body visibility and revision use. An explicit edit in the fixture gives no
-evidence that autonomous review would infer the same correction.
+The [frozen recall checks](IDEAS.md#offline-evaluation-coverage) exercise
+sharing and correction separately. The [combined Worker check](CLOUDFLARE.md#release-decision-check)
+inspects the downstream member's requests and work after approval. Scripted
+decisions leave independent discovery and interpretation unmeasured.

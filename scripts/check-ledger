@@ -34,6 +34,8 @@ decisions = defaultdict(set)
 other = {"G": "Backend portability", "S": "Shared spaces", "W": "Optional CRM"}
 ids = []
 partials = set()
+checked = set()
+open_foundation = set()
 for code, *cells in tables:
     if not re.fullmatch(r"[A-Z]\d\d", code):
         continue
@@ -48,10 +50,14 @@ for code, *cells in tables:
     require(state in states, f"unknown state for {code}")
     if state == "Partial":
         partials.add(code)
+    if state == "Checked":
+        checked.add(code)
     if code[0] in other:
         counts[other[code[0]]][state] += 1
         continue
     counts["Foundation"][state] += 1
+    if state == "Open":
+        open_foundation.add(code)
     if state == "Partial":
         decision = re.match(r"\*\*(Finish S\d+|Validate|Adapter-only)\.\*\*", gate)
         require(decision, f"{code} needs a decision")
@@ -65,9 +71,35 @@ for key in families + "SGW":
     require(series and series == [f"{key}{i:02}" for i in range(1, len(series) + 1)],
             f"missing or out-of-order numbering in {key}")
 require([f"N{i:02}" for i in range(1, 9)] == [i for i in ids if i.startswith("N")], "expected findings N01 through N08")
+counts["All capabilities"] = sum(counts.values(), Counter())
 for scope, count in counts.items():
     expected = [scope, *(str(count[s]) for s in states), str(sum(count.values()))]
     require([row for row in tables if row[0] == scope] == [expected], f"expected {expected}")
+
+
+def referenced_ids(title):
+    result = set()
+    for label, detail in rows(section(title)):
+        if not re.match(r"[A-Z]\d", label):
+            continue
+        require(detail, f"missing evidence or decision for {label}")
+        if title == "Verification map":
+            require(re.search(r"\]\(\.\./(?:scripts/check|checks/|apps/[^/]+/checks/|crates/[^/]+/tests/)", detail),
+                    f"missing local check link for {label}")
+        for span in label.split(", "):
+            start, separator, end = span.partition("–")
+            if not separator:
+                end = start
+            require(start in ids and end in ids and start[0] == end[0] and start <= end,
+                    f"invalid ID range in {title}: {span}")
+            result.update(f"{start[0]}{n:02}" for n in range(int(start[1:]), int(end[1:]) + 1))
+    return result
+
+
+unmapped = checked - referenced_ids("Verification map")
+require(not unmapped, f"checked IDs missing from verification map: {sorted(unmapped)}")
+unassigned = open_foundation - decisions.get("Planned Open", set()) - referenced_ids("Adjacent open items: scope decisions")
+require(not unassigned, f"open foundation IDs without a plan or scope decision: {sorted(unassigned)}")
 
 queue = {}
 for label, size, members in rows(section("Current open foundation gates")):
@@ -110,4 +142,6 @@ for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", 
             require(anchor in slugs, f"{file.name} missing heading {target}")
         links += 1
 
-print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, totals, queue, {len(partials)} Partial IDs before planned Open work and {links} local links")
+print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, {len(checked)} Checked IDs mapped, "
+      f"{len(open_foundation)} Open foundation decisions, {len(partials)} Partial IDs, "
+      f"{len(decisions['Planned Open'])} planned Open IDs, totals and {links} local links")

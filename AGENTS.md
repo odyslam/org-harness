@@ -24,6 +24,11 @@ installed compatibility.
 - Keep research, fixtures with personal data and generated artifacts in ignored
   `output/`. Docs describe current behavior; update existing capability IDs and
   acceptance gates rather than add status or decision-log documents.
+  Map each Checked ID to a maintained check and record the disposition of
+  each Open foundation item. Run `scripts/check-ledger` after edits.
+  The [release exercise](docs/CLOUDFLARE.md#release-decision-check) verifies
+  integration. Keep [outcome targets](docs/IDEAS.md#organizational-week)
+  separate from measured scores.
 - Count every attempted measurement row and failure. Freeze evaluators separately
   from candidates; reruns replace whole cells. Mechanical, semantic, live and
   production acceptance are different claims.
