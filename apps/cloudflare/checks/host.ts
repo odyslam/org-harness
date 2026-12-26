@@ -312,6 +312,34 @@ try {
     await completed(0, files.session, member)
     Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Inspect authorized context/)
     Assert.deepEqual(await review({ op: 'read' }), paused)
+    const recent = (command: object) => api({op:'memory_review',session:fresh.session,command})
+    const unreviewed = await recent({op:'read'})
+    await recent({op:'enable',revision:unreviewed.revision,policy})
+    const limit = Date.now() + 30000
+    let eligible = await recent({op:'read'})
+    while (eligible.cursor===0) {
+      if (Date.now()>limit || eligible.phase.status==='incomplete') throw new Error('Source review stalled: '+JSON.stringify(eligible.phase))
+      await new Promise(resolve=>setTimeout(resolve,20))
+      eligible = await recent({op:'read'})
+    }
+    const linked = await recent({op:'link',coordinator:session,revision:eligible.revision})
+    await review({op:'enable',revision:paused.revision,policy})
+    let coordinator = await review({op:'read'})
+    while (coordinator.phase.waiting!=='no_new_human_messages') {
+      if (Date.now()>limit) throw new Error('Coordinator did not resume')
+      await new Promise(resolve=>setTimeout(resolve,20))
+      coordinator = await review({op:'read'})
+    }
+    const join = {op:'consolidate',revision:coordinator.revision,sources:[fresh.session]}
+    await review(join,member,409)
+    const compared = await review(join)
+    Assert.equal(compared.group.last.status,'compared')
+    Assert.deepEqual(compared.comparison.coverage.map((p:any)=>p.session),[session,fresh.session])
+    Assert.deepEqual(compared.comparison.groups,[])
+    Assert.doesNotMatch(JSON.stringify(compared.comparison),/Find the prior decision|without sending anything/)
+    await review({op:'pause',revision:compared.revision})
+    await recent({op:'pause',revision:linked.revision})
+    console.log('PASS authenticated private joint review: linked source, exact coverage, member denial, no transcript export')
     for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
       const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
       Assert.equal(storage.includes('Inspect authorized context'), false)

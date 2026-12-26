@@ -138,8 +138,10 @@ The [hosted schedule](CLOUDFLARE.md#private-scheduled-memory-review) starts
 paused and covers one private foreground session. A review can propose a
 change. A person selects the correction target, reviews the exact text and
 approves the intended audience. Access to another session through a history
-tool does not authorize scheduled learning from it. Automatic cross-session
-consolidation remains open.
+tool does not authorize scheduled learning from it. [Joint review](CLOUDFLARE.md#joint-correction-review)
+requires each source to opt into one coordinator under the same member,
+project and account. It compares typed corrections and returns the evidence
+only to that member. Pausing removes the session’s link.
 
 [Learning evidence](IDEAS.md#human-evidence) requires a private admission
 receipt for conversation text. A foreground CLI receipt stores the session
@@ -161,7 +163,7 @@ remove the shared copy; forgetting the shared copy does not remove private
 originals or exports. Later edits do not silently propagate between copies.
 Repeated publication to the same generated copy ID is refused: read/edit its
 current shared revision instead. Different IDs may still describe the same
-concept; semantic deduplication and consolidation are not implemented.
+concept. Joint review groups exact IDs only.
 
 Mutations retain existing CAS, idempotent receipt and content-free tombstone
 behavior. A stale edit cannot overwrite a newer correction or revive a forgotten
@@ -194,7 +196,7 @@ native-runtime checks.
 The deterministic source sweep extracts exact Markdown sections and explicit tasks;
 it is not a model-backed heartbeat. Optional native model review is a separate
 path with private proposals and human publication, not proof of accurate semantic
-learning or cross-session consolidation. Connected-app onboarding, contact
+learning. Cross-session checks use synthetic notes and scripted providers. Connected-app onboarding, contact
 reconciliation and writing-style learning remain separate acceptance gaps.
 Shared spaces are core organizational composition. The
 [hosted workspace](CLOUDFLARE.md#hosted-workspace-api) supports creation, member changes

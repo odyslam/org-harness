@@ -441,7 +441,8 @@ Choose the limits explicitly before enabling paid inference.
 ```
 
 Use `pause` with the latest revision to stop review and keep pending proposals.
-The same envelope accepts [proposal controls](#hosted-proposal-review-api).
+The same envelope accepts [joint review](#joint-correction-review) and
+[proposal controls](#hosted-proposal-review-api).
 An ambiguous response calls for a fresh read before any further mutation.
 
 #### One alarm per private session
@@ -534,9 +535,9 @@ arrives late. No alarm or refresh retries publication. Revocation cannot undo an
 already-committed note. A recovered receipt remains valid if the note was later
 changed; the response distinguishes that current revision from the approval revision.
 
-The private controller reads unversioned, `review-v2` and `review-v3`
+The private controller reads unversioned, `review-v2`, `review-v3` and `review-v4`
 records for the bound provider. The next write upgrades older records to
-`review-v3` using their exact stored bytes for the revision check. Existing
+`review-v4` using their exact stored bytes for the revision check. Existing
 drafts, publication intents and receipts survive. Older readers reject
 the new marker. Upgrade readers before enabling writes and keep them in
 place for recovery. Nanocode gates and organization memory are unchanged.
@@ -638,7 +639,7 @@ and is read again next time. If the first retained turn alone exceeds the
 policy, review needs explicit recovery with a sufficient budget. A missing
 gate, unreadable legacy compressed chunk, attachment, external reference or
 compacted prefix remains a gap. Each session has its own cursor and opt-in.
-This does not consolidate proposals across sessions.
+Cross-session comparison requires a separate opt-in.
 
 `scripts/check-review` compares a shared contract natively and in WASM. The
 `check:review` workerd fixture exercises real alarms and native loops for Claude,
@@ -646,6 +647,58 @@ Codex, Antigravity and Pi, atomic alarm-write rollback, private storage inspecti
 overlapping windows, independent restart, typed corrections, live-conversation
 deferral, pause, persistent budgets, revocation and SIGKILL recovery.
 It uses synthetic provider responses and no credentials or cloud deployment.
+
+### Joint correction review
+
+Use the authenticated `memory_review` envelope. Enable each private
+session separately and let it finish its current window. The coordinator
+is itself a participating session. All sessions must belong to the same
+organization, member, project and read account. Use the latest revision
+from each session’s `read`.
+
+1. In each additional source session, issue
+   `{"op":"link","revision":7,"coordinator":"<coordinator-session>"}`.
+   A source can link to one coordinator. History access alone grants no link.
+2. In the coordinator, issue
+   `{"op":"consolidate","revision":12,"sources":["<source-session>"]}`.
+   Provide the entire desired peer list, without duplicates or the coordinator.
+   This compares now and enables refresh after successful scheduled reviews,
+   including verified empty windows. No extra model call is made.
+3. Inspect `comparison.coverage` and `comparison.groups` in that response.
+   Each group shows the current full note, candidate proposals, original
+   timestamps when known, conflict explanations and uncertainty. Different
+   replacements set `competing`. A changed revision or kind sets `stale`.
+   Resolve any conflict privately. Use the original session’s `edit` and
+   `approve` on a separately reviewed copy, then inspect the receipt and index.
+4. Use `read` to check `group.last`. The coordinator stores counts and link
+   metadata only. Repeat `consolidate` at the current revision for fresh
+   evidence. To disconnect, issue `{"op":"link","revision":15,"coordinator":null}`
+   in that session. Pausing also clears its link. Disabling a coordinator
+   stops joint review. Source sessions retain their independent schedules.
+
+The controller compares pending corrections by exact memory space and note
+ID. New concepts, saved copies and transcripts stay outside the comparison.
+The coordinator gets private excerpts for this request only. It never sends
+them to the organization to read a note. Unknown dates stay unknown.
+Ordering does not decide a winner. The comparison is a checked snapshot,
+and publication still checks the selected note revision independently.
+
+The same private alarm tracks exclusive ownership and the comparison
+deadline. A process loss leaves `comparing` until the deadline, then
+`incomplete`. Acknowledge that exact attempt with `retry`. An unavailable
+source, a lagging cursor, compacted evidence, an uncertain publication,
+a changed source revision or a failed read withholds the comparison.
+`group.last.status` becomes `incomplete` and `unavailable` identifies the
+source if its RPC failed. A later scheduled check can compare again.
+Comparison never advances a source cursor, replays a model call or retries
+publication.
+
+A custom host must wire `Review.create`’s `evidence` callback to the
+named private object’s `evidence` method over trusted RPC. Keep that method
+off public routes. The Worker bounds peer count by `page_items` and the
+combined evidence and note payloads by `result_bytes`. Each source
+rechecks the link, binding, authority and cursor before release and again
+before settlement. Only the authenticated member receives the comparison.
 
 ### API admission and recovery
 

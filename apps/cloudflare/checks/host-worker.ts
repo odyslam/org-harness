@@ -101,6 +101,15 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (body.includes('org_review_source')) {
       if (history) throw new Error('Review received history access')
       if (body.includes('Continue the host-bound task') || body.includes('actions_prepare')) throw new Error('Review received task or action context')
+      if (reviewRequests === 2 && body.includes('Find the prior decision')) {
+        ++reviewRequests
+        return Provider.response({ name: 'org_review_finish', input: { result: 'no_durable_signal' } }, 'codex')
+      }
+      if (reviewRequests === 3 && body.includes('Find the prior decision')) {
+        ++reviewRequests
+        return Provider.response(null, 'codex')
+      }
+
       switch (++reviewRequests) {
         case 1: return Provider.response({ name: 'org_review_source', input: {} }, 'codex')
         case 2: return Provider.response({ name: 'memory_search', input: { query: '' } }, 'codex')

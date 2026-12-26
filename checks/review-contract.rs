@@ -420,7 +420,14 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await
         .is_err()
     );
-    let paused=command(&sql,json!({"op":"control","identity":who,"command":{"op":"pause","revision":finished["state"]["revision"]}})).await?;
+    sql.transaction("fixture.version_three",&[nanocode_durability_core::SqlStatement {
+        sql: "UPDATE org_review_host SET state=replace(state, 'claude:review-v4', 'claude:review-v3') WHERE id=1",
+        params:vec![],
+    }]).await?;
+    command(&sql, json!({"op":"bind","binding":binding})).await?;
+    let compared = joint(&sql, &who, &finished["state"], record).await?;
+    let paused=command(&sql,json!({"op":"control","identity":who,"command":{"op":"pause","revision":compared["revision"]}})).await?;
+    assert!(paused["state"]["group"].is_null());
     assert_eq!(paused["state"]["alarm_ms"], Value::Null);
     assert_eq!(
         command(&sql, json!({"op":"alarm","process":"host-two"})).await?["dispatch"],
@@ -465,7 +472,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await?;
     assert_eq!(
         serde_json::from_str::<Value>(rows[0][0][0].as_ref().unwrap())?["format"],
-        "claude:review-v3"
+        "claude:review-v4"
     );
     let mut previous: Value = serde_json::from_str(rows[0][0][0].as_ref().unwrap())?;
     previous["format"] = json!("claude:review-v2");
@@ -488,8 +495,82 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let dismissed=command(&sql,json!({"op":"control","identity":who,"command":{"op":"dismiss","revision":paused["state"]["revision"],"id":finished["state"]["pending"][0]["id"]}})).await?;
     assert!(dismissed["state"]["pending"].as_array().unwrap().is_empty());
     Ok(
-        json!({"input_provenance":intent::verify(&sql,&log,&who,&policy,&dismissed["state"]).await?,"private_recall":recall,"roles_and_provenance":true,"native_provider_privacy":true,"plain_and_framed_chunk_bounds":true,"missing_retained_gate_refused":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"typed_correction_rechecked":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
+        json!({"input_provenance":intent::verify(&sql,&log,&who,&policy,&dismissed["state"]).await?,"private_recall":recall,"roles_and_provenance":true,"native_provider_privacy":true,"plain_and_framed_chunk_bounds":true,"missing_retained_gate_refused":true,"unsupported_context_not_empty":true,"reasoning_and_tools_excluded":true,"private_scope":true,"unfinished_window_visible":true,"explicit_opt_in":true,"no_duplicate_dispatch":true,"guards_and_source_required":true,"human_grounded_proposals":true,"read_memory_first":true,"typed_correction_rechecked":true,"joint_comparison":true,"completion_receipt":true,"durable_request_budget":true,"pause_and_review_cas":true,"explicit_audience_copy":true,"correction_conflict_rereview":true,"publication_receipt_recovery":true,"idempotent_explicit_retry":true,"shared_index_readback":true,"legacy_review_migration":true}),
     )
+}
+
+async fn joint(
+    sql: &Arc<dyn Sql + Send + Sync>,
+    who: &Value,
+    initial: &Value,
+    mut note: Value,
+) -> Result<Value> {
+    let control = |command: Value| json!({"op":"control","identity":who,"command":command});
+    let linked = command(
+        sql,
+        control(json!({"op":"link","revision":initial["revision"],"coordinator":"peer"})),
+    )
+    .await?;
+    let query = json!({"op":"evidence","read":{"coordinator":"peer","session":"source","scope":who["scope"],"account":"fixture-account"}});
+    for (field, wrong) in [
+        ("account", json!("different")),
+        ("session", json!("different")),
+        ("coordinator", json!("different")),
+        ("expected", json!(0)),
+    ] {
+        let mut invalid = query.clone();
+        invalid["read"][field] = wrong;
+        assert!(command(sql, invalid).await.is_err());
+    }
+    for field in ["principal", "project", "organization"] {
+        let mut invalid = query.clone();
+        invalid["read"]["scope"][field] = json!("different");
+        assert!(command(sql, invalid).await.is_err());
+    }
+    let mut peer = command(sql, query.clone()).await?;
+    assert_eq!(peer["candidates"].as_array().unwrap().len(), 1);
+    assert!(!peer.to_string().contains("publication"));
+    peer["session"] = json!("peer");
+    peer["candidates"][0]["session"] = json!("peer");
+    peer["candidates"][0]["draft"]["document"] = json!("OTHER_PRIVATE_PROPOSAL");
+    let begin = control(
+        json!({"op":"consolidate","revision":linked["state"]["revision"],"sources":["peer"]}),
+    );
+    let started = command(sql, begin.clone()).await?;
+    assert!(command(sql, begin).await.is_err());
+    assert!(command(sql, query).await.is_err());
+    let attempt = &started["collection"]["attempt"];
+    assert_eq!(started["state"]["phase"]["status"], "comparing");
+    let plan = |pages: Value| json!({"op":"compare_plan","attempt":attempt,"snapshots":pages});
+    assert!(command(sql, plan(json!([]))).await.is_err());
+    let planned = command(sql, plan(json!([peer]))).await?;
+    assert_eq!(planned["reads"].as_array().unwrap().len(), 1);
+    assert_eq!(planned["confirm"][0]["expected"], peer["revision"]);
+    assert!(!planned.to_string().contains("OTHER_PRIVATE_PROPOSAL"));
+    note.as_object_mut().unwrap().remove("recall");
+    let finish = |notes: Value| json!({"op":"compared","attempt":attempt,"result":{"snapshots":[peer],"notes":notes}});
+    assert!(command(sql, finish(json!([]))).await.is_err());
+    assert!(
+        command(
+            sql,
+            json!({"op":"compared","attempt":"wrong","result":null})
+        )
+        .await
+        .is_err()
+    );
+    note["revision"] = json!(3);
+    let done = command(sql, finish(json!([note]))).await?;
+    assert!(command(sql, finish(json!([note]))).await.is_err());
+    assert_eq!(done["state"]["cursor"], initial["cursor"]);
+    assert_eq!(done["state"]["pending"], initial["pending"]);
+    assert!(!done["state"].to_string().contains("OTHER_PRIVATE_PROPOSAL"));
+    let group = &done["comparison"]["groups"][0];
+    assert_eq!(group["current"], note);
+    assert_eq!(group["stale"], true);
+    assert_eq!(group["competing"], true);
+    assert_eq!(group["candidates"].as_array().unwrap().len(), 2);
+    assert_eq!(done["state"]["group"]["last"]["conflicts"], 1);
+    Ok(done["state"].clone())
 }
 
 async fn publication_contract(sql: &Arc<dyn Sql + Send + Sync>, who: &Value) -> Result<()> {

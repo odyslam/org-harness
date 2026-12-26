@@ -8,11 +8,13 @@ import type * as Chat from './Chat.ts'
 export type Policy = { interval_ms: number; timeout_ms: number; attempts: number; requests: number; requests_per_attempt: number; request_bytes: number; page_gates: number; page_bytes: number; proposals: number }
 export type Audience = 'personal' | 'project' | 'organization'
 export type Copy = { audience: Audience; target: { id: string; revision: number } | null; kind: 'preference' | 'feedback' | 'procedure' | 'reference' | 'observation' | 'unspecified'; title: string; summary: string; document: string; evidence: string; uncertainty: string }
-export type Command = { op: 'inspect'; audience: Audience; id: string } | { op: 'search'; audience: Audience; query: string; after: string | null } | { op: 'edit'; revision: number; id: string; copy: Copy } | { op: 'approve' | 'reconcile' | 'retry_publication'; revision: number; id: string } | { op: 'read' } | { op: 'enable'; revision: number; policy: Policy } | { op: 'pause'; revision: number } | { op: 'retry'; revision: number; acknowledge: string; policy: Policy } | { op: 'dismiss'; revision: number; id: string }
-type State = { revision: number; cursor: number; attempts: number; requests: number; phase: { status: string; attempt?: string }; pending: unknown[]; alarm_ms: number | null }
+export type EvidenceRequest = { session: string }
+type Collection = { attempt: string; requests: EvidenceRequest[] }
+export type Command = { op: 'link'; revision: number; coordinator: string | null } | { op: 'consolidate'; revision: number; sources: string[] } | { op: 'inspect'; audience: Audience; id: string } | { op: 'search'; audience: Audience; query: string; after: string | null } | { op: 'edit'; revision: number; id: string; copy: Copy } | { op: 'approve' | 'reconcile' | 'retry_publication'; revision: number; id: string } | { op: 'read' } | { op: 'enable'; revision: number; policy: Policy } | { op: 'pause'; revision: number } | { op: 'retry'; revision: number; acknowledge: string; policy: Policy } | { op: 'dismiss'; revision: number; id: string }
+type State = { revision: number; cursor: number; attempts: number; requests: number; phase: { status: string; attempt?: string }; pending: unknown[]; group: unknown; comparison?: unknown; alarm_ms: number | null }
 type ControlResult<C extends Command> = C extends { op: 'inspect' | 'search' } ? unknown : State
 type Dispatch = { attempt: string; session: string; deadline_ms: number; instructions: string; prompt: string; tools: Contracts.HostTool[] }
-type Reply = { state: State; dispatch: Dispatch | null; memory_request?: unknown; publication_done?: { id: string; request: string } | null }
+type Reply = { state: State; collection?: Collection; comparison?: unknown; dispatch: Dispatch | null; memory_request?: unknown; publication_done?: { id: string; request: string } | null }
 type Active = { abort: AbortController; done: Promise<void> }
 
 export function create(options: create.Options) {
@@ -34,11 +36,48 @@ export function create(options: create.Options) {
     if (result.authorized !== true) throw new Error('Review authority was not confirmed')
   }
   const read = (): Reply => execute({ op: 'control', identity, command: { op: 'read' } }) as Reply
-  const settle = async (command?: unknown): Promise<Reply> => options.storage.transaction(async transaction => {
+  const commit = async (command?: unknown): Promise<Reply> => options.storage.transaction(async transaction => {
     const reply = command ? execute(command) as Reply : read()
     await schedule(transaction, { op: 'review', due_ms: reply.state.alarm_ms })
     return reply
   })
+  const collect = async ({ attempt, requests }: Collection): Promise<Reply> => {
+    const route = options.evidence
+    let unavailable: string | undefined
+    try {
+      if (!route) throw new Error('Private review routing unavailable')
+      const read = async (request: EvidenceRequest) => {
+        unavailable = request.session
+        const value = await route(request)
+        unavailable = undefined
+        return value
+      }
+      await authorize()
+      let remaining = options.limits.result_bytes
+      const bounded = (value: unknown) => {
+        remaining -= new TextEncoder().encode(JSON.stringify(value)).byteLength
+        if (remaining < 0) throw new Error('Joint review exceeds result policy')
+        return value
+      }
+      const snapshots = []
+      for (const request of requests) snapshots.push(bounded(await read(request)))
+      const plan = execute({ op: 'compare_plan', attempt, snapshots }) as { reads: unknown[]; confirm: EvidenceRequest[] }
+      const notes = []
+      for (const command of plan.reads) notes.push(bounded(await organization(command)))
+      for (const request of plan.confirm) {
+        const result = await read(request) as { current?: boolean }
+        if (result.current !== true) throw new Error('Review source changed')
+      }
+      await authorize()
+      return await commit({ op: 'compared', attempt, result: { snapshots, notes } })
+    } catch {
+      return commit({ op: 'compared', attempt, result: null, unavailable })
+    }
+  }
+  const settle = async (command?: unknown) => {
+    const reply = await commit(command)
+    return reply.collection ? collect(reply.collection) : reply
+  }
   let active: Active | undefined
   const run = async (input: Dispatch, job: Active) => {
     const command = (op: string, fields = {}) => execute({ op, process, attempt: input.attempt, ...fields })
@@ -96,6 +135,12 @@ export function create(options: create.Options) {
     }
   }
   return {
+    async evidence(read: EvidenceRequest) {
+      await authorize()
+      const value = execute({ op: 'evidence', read })
+      await authorize()
+      return value
+    },
     async control<C extends Command>(who: Chat.Identity, command: C): Promise<ControlResult<C>> {
       await authorize(who)
       if (active && (command.op === 'enable' || command.op === 'retry')) throw new Error('Previous review is still settling')
@@ -112,7 +157,7 @@ export function create(options: create.Options) {
         reply = await settle({ op: 'publication_done', identity: who, ...reply.publication_done, outcome: result })
         await authorize(who)
       }
-      return reply.state as ControlResult<C>
+      return (reply.comparison ? { ...reply.state, comparison: reply.comparison } : reply.state) as ControlResult<C>
     },
     async export(who: Chat.Identity, after: number, gates: number) {
       await authorize(who)
@@ -144,5 +189,5 @@ export function create(options: create.Options) {
 export declare namespace create {
   type Options = Engine.bind.Options & Pick<Chat.create.Options,
     'agentModule' | 'organization' | 'binding' | 'configuration' | 'dispatch'
-  > & { schedule?: ReturnType<typeof Alarm.create> }
+  > & { schedule?: ReturnType<typeof Alarm.create>; evidence?(read: EvidenceRequest): Promise<unknown> }
 }

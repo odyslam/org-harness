@@ -73,7 +73,11 @@ export class SessionObject extends DurableObject<Env> {
   #reviewer() {
     return this.#review ??= this.#setup().then(setup => Review.create({
       ...this.#options(setup), dispatch: Model.dispatch(this.env), schedule: this.#schedule,
+      evidence: read => Host.session(this.env, read.session).reviewEvidence(read),
     })).catch(error => { this.#review = undefined; throw error })
+  }
+  async reviewEvidence(read: Review.EvidenceRequest): Promise<unknown> {
+    return (await this.#reviewer()).evidence(read)
   }
   async review(identity: Chat.Identity, command: Review.Command) {
     return (await this.#reviewer()).control(identity, command)

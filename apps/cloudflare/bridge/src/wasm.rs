@@ -224,6 +224,17 @@ struct ReviewRequest {
 pub extern "C" fn review_execute() {
     let request = INPUT.with_borrow(|bytes| serde_json::from_slice::<ReviewRequest>(bytes));
     let result = request.map_err(Error::from).and_then(|request| {
+        use org_harness::memory::hosted::{Command, Control};
+        if let Command::Control {
+            command: Control::Consolidate { sources, .. },
+            ..
+        } = &request.command
+            && sources.len() > request.limits.page_items.get() as usize
+        {
+            return Err(Error::InvalidInput(
+                "review sources exceed host page policy".into(),
+            ));
+        }
         let projection = org_harness::history_projection(&request.provider)?;
         poll(org_harness::memory::hosted::execute(
             Arc::new(HostSql),

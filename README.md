@@ -142,7 +142,9 @@ Human delegation can record and start it in one command.
 Private conversation and [scheduled review](docs/CLOUDFLARE.md#hosted-proposal-review-api)
 run in the session object. Each enabled session tracks complete turns
 independently. The reviewer can suggest a correction to an exact note
-revision. A member must edit and approve a separate copy before publication.
+revision. [Joint review](docs/CLOUDFLARE.md#joint-correction-review)
+compares suggestions from explicitly linked sessions against that note.
+A member must edit and approve a separate copy before publication.
 The example Worker enables bounded recall in foreground chat within the same
 organization, member, project and read account. It leaves the optional hand
 disconnected. Members can exchange attributed space messages. Only the
@@ -210,8 +212,8 @@ revision, explicit withdrawal, evidence-backed handoff and source-grounded
 learning proposals. A proposal still requires human review before memory changes.
 The operator can use a [sandboxed hand](docs/WORKBENCH.md) and explicitly
 installed adapters. It has no general message sender, browser or host shell.
-Learning from newly connected accounts and consolidation across conversations
-remain open. The [local importer](#import-retained-operator-history-without-model-calls)
+Learning from newly connected accounts and semantic matching across different
+note IDs remain open. The [local importer](#import-retained-operator-history-without-model-calls)
 can copy verified foreground text for private review. A bounded live Codex
 check covered draft persistence, restart and a memory-driven revision.
 See the [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage)

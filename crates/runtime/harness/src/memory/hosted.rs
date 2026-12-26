@@ -1,3 +1,4 @@
+mod consolidation;
 pub mod publication;
 use crate::{
     Error, Scope, SessionBinding, SessionId,
@@ -41,6 +42,14 @@ pub struct Identity {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
     Read,
+    Link {
+        revision: u64,
+        coordinator: Option<SessionId>,
+    },
+    Consolidate {
+        revision: u64,
+        sources: Vec<SessionId>,
+    },
     Inspect {
         audience: Audience,
         id: crate::MemoryId,
@@ -88,6 +97,18 @@ pub enum Control {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Evidence {
+        read: consolidation::Request,
+    },
+    ComparePlan {
+        attempt: String,
+        snapshots: Vec<consolidation::Snapshot>,
+    },
+    Compared {
+        attempt: String,
+        result: Option<consolidation::Comparison>,
+        unavailable: Option<SessionId>,
+    },
     PublicationDone {
         identity: Identity,
         id: String,
@@ -160,6 +181,8 @@ struct State {
     requests: u32,
     phase: Phase,
     pending: Vec<Proposal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<consolidation::Group>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -174,6 +197,12 @@ enum Phase {
     Running {
         policy: Policy,
         run: Box<Run>,
+    },
+    Comparing {
+        policy: Policy,
+        due_ms: u64,
+        attempt: String,
+        deadline_ms: u64,
     },
     Incomplete {
         attempt: String,
@@ -393,12 +422,21 @@ fn status(state: &State) -> Value {
             json!({"status":"running","attempt":run.attempt,"deadline_ms":run.deadline_ms,"policy":policy}),
             Some(run.deadline_ms),
         ),
+        Phase::Comparing {
+            policy,
+            attempt,
+            deadline_ms,
+            ..
+        } => (
+            json!({"status":"comparing","attempt":attempt,"deadline_ms":deadline_ms,"policy":policy}),
+            Some(*deadline_ms),
+        ),
         Phase::Incomplete { attempt, reason } => (
             json!({"status":"incomplete","attempt":attempt,"reason":reason}),
             None,
         ),
     };
-    json!({"scope":state.binding.context().scope(),"session":state.binding.session(),"revision":state.revision,"cursor":state.cursor,"attempts":state.attempts,"requests":state.requests,"phase":phase,"pending":state.pending,"alarm_ms":alarm})
+    json!({"scope":state.binding.context().scope(),"session":state.binding.session(),"revision":state.revision,"cursor":state.cursor,"attempts":state.attempts,"requests":state.requests,"phase":phase,"pending":state.pending,"alarm_ms":alarm,"group":state.group})
 }
 
 async fn reviewed_page(
@@ -482,9 +520,12 @@ pub async fn execute(
     command: Command,
 ) -> Result<Value, Error> {
     sql.run(SqlAccess::Schema, "review.schema", &[SqlStatement { sql:"CREATE TABLE IF NOT EXISTS org_review_host (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL)", params:vec![] }]).await?;
-    let current_format = format!("{format}:review-v3");
+    let current_format = format!("{format}:review-v4");
     let compatible = |stored: &str| {
-        stored == format || stored == current_format || stored == format!("{format}:review-v2")
+        stored == format
+            || stored == current_format
+            || stored == format!("{format}:review-v2")
+            || stored == format!("{format}:review-v3")
     };
     let mut state = load(&*sql).await?;
     if let Command::Bind { binding } = command {
@@ -503,6 +544,7 @@ pub async fn execute(
                 requests: 0,
                 phase: Phase::Paused,
                 pending: vec![],
+                group: None,
             };
             save(&*sql, state_bytes, &value, None).await?;
         }
@@ -519,13 +561,40 @@ pub async fn execute(
         Command::Control {
             command: Control::Inspect { .. } | Control::Search { .. },
             ..
-        }
+        } | Command::Evidence { .. }
+            | Command::ComparePlan { .. }
     );
+    let compare = matches!(
+        &command,
+        Command::Alarm { .. }
+            | Command::Finish { .. }
+            | Command::Control {
+                command: Control::Consolidate { .. },
+                ..
+            }
+    );
+    let mut comparison = None;
     let mut dispatch = None;
     let mut memory_request = None;
     let mut publication_done = None;
     let value = match command {
         Command::Bind { .. } => unreachable!(),
+        Command::Evidence { read } => {
+            Some(consolidation::evidence(state, sql.clone(), read).await?)
+        }
+        Command::ComparePlan { attempt, snapshots } => {
+            Some(consolidation::plan(state, sql.clone(), &attempt, snapshots).await?)
+        }
+        Command::Compared {
+            attempt,
+            result,
+            unavailable,
+        } => {
+            comparison =
+                consolidation::finish(state, sql.clone(), &attempt, result, unavailable, now)
+                    .await?;
+            None
+        }
         Command::PublicationDone {
             identity: who,
             id,
@@ -570,9 +639,37 @@ pub async fn execute(
             command,
         } => {
             identity(state, &who)?;
+            if matches!(state.phase, Phase::Comparing { .. })
+                && !matches!(
+                    command,
+                    Control::Read
+                        | Control::Pause { .. }
+                        | Control::Inspect { .. }
+                        | Control::Search { .. }
+                )
+            {
+                return Err(Error::RevisionConflict);
+            }
             let retry_publication = matches!(&command, Control::RetryPublication { .. });
             match command {
                 Control::Read => return Ok(json!({"state":status(state),"dispatch":null})),
+                Control::Link {
+                    revision,
+                    coordinator,
+                } => {
+                    if revision != state.revision || !matches!(state.phase, Phase::Scheduled { .. })
+                    {
+                        return Err(Error::RevisionConflict);
+                    }
+                    if coordinator.as_ref() == Some(state.binding.session()) {
+                        return Err(invalid("link to a different session"));
+                    }
+                    state.group =
+                        coordinator.map(|coordinator| consolidation::Group::Source { coordinator });
+                }
+                Control::Consolidate { revision, sources } => {
+                    consolidation::configure(state, revision, sources)?;
+                }
                 Control::Inspect { audience, id } => {
                     memory_request = Some(publication_request(
                         state,
@@ -685,10 +782,19 @@ pub async fn execute(
                     if revision != state.revision {
                         return Err(Error::RevisionConflict);
                     }
+                    let linked = state.group.take().is_some();
                     state.phase = match &state.phase {
+                        Phase::Comparing { attempt, .. } => Phase::Incomplete {
+                            attempt: attempt.clone(),
+                            reason: "paused during joint review".into(),
+                        },
                         Phase::Running { run, .. } => Phase::Incomplete {
                             attempt: run.attempt.clone(),
                             reason: "paused during review; outcome incomplete".into(),
+                        },
+                        Phase::Incomplete { attempt, reason } if linked => Phase::Incomplete {
+                            attempt: attempt.clone(),
+                            reason: reason.clone(),
                         },
                         Phase::Incomplete { .. } => {
                             return Ok(json!({"state":status(state),"dispatch":null}));
@@ -739,6 +845,19 @@ pub async fn execute(
                 return Err(invalid("review process is required"));
             }
             match &state.phase {
+                Phase::Comparing {
+                    attempt,
+                    deadline_ms,
+                    ..
+                } => {
+                    if now < *deadline_ms {
+                        return Ok(json!({"state":status(state),"dispatch":null}));
+                    }
+                    state.phase = Phase::Incomplete {
+                        attempt: attempt.clone(),
+                        reason: "joint review interrupted; acknowledge before retry".into(),
+                    };
+                }
                 Phase::Running { run, .. } => {
                     if run.process == process && now < run.deadline_ms {
                         return Ok(json!({"state":status(state),"dispatch":null}));
@@ -981,7 +1100,12 @@ pub async fn execute(
     if !read_only {
         state.revision = state.revision.checked_add(1).ok_or(Error::InvalidRecord)?;
     }
-    let reply = value.unwrap_or_else(|| json!({"state":status(state),"dispatch":dispatch,"memory_request":memory_request,"publication_done":publication_done}));
+    let collection = if compare {
+        consolidation::start(state, now)?
+    } else {
+        None
+    };
+    let reply = value.unwrap_or_else(|| json!({"state":status(state),"dispatch":dispatch,"memory_request":memory_request,"publication_done":publication_done,"collection":collection,"comparison":comparison}));
     let required = serde_json::to_vec(&reply)?.len();
     if required > result_bytes.get() {
         return Err(Error::BudgetExceeded {

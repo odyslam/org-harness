@@ -1,13 +1,13 @@
 # Capability ledger
 
-**Finish Partial rows first.** Start with M11, opt-in consolidation of
-corrections across one member’s eligible sessions. Each session now has
-independent review progress and can propose a specific correction. A joint
-review still needs to resolve disagreement without sharing private evidence.
+**Finish Partial rows first.** The next engineering item is F04, passing
+exact private artifact revisions through a fresh workbench across calls.
+M11 now groups corrections to the same note across opted-in sessions.
+M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 53 | 34 | 10 | 3 | 3 | 103 |
+| Foundation | 54 | 33 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -25,7 +25,7 @@ the [verification map](#verification-map) for the checks and the
 | --- | --- |
 | Native guards inject current memory and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. One-time binary inputs and recovery during compaction remain open. |
 | The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
-| Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | One eligible session per hosted review schedule. No automatic consolidation across sessions. A proposed target still needs human inspection, editing and approval. |
+| Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | Linked private sessions compare suggestions for the same note. A member resolves conflicts and approves a separate copy. Semantic matches across different note IDs remain unverified. |
 | The example Worker routes owner task delegation, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. External intake, aggregate quotas and production recovery remain open. |
 | Members can post attributed space messages. The local desk can answer an explicit mention. | Hosted space agents, space account grants, shared review and deletion of native transcripts remain gated. |
 | The example Worker can check a GitHub issue, refresh changed evidence and revise a private artifact by ID. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
@@ -64,7 +64,7 @@ implementations stay with their adapters.
 | Decision | Count | IDs |
 | --- | ---: | --- |
 | Finish S2, work products and controls | 8 | F04, F06, A05, A09, C05, B08, B12, B19 |
-| Finish S3, continuity and learning | 2 | M11, P12 |
+| Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
 | Validate with representative work | 9 | F01, F05, F07, F08, M05, M08, A10, T02, B18 |
@@ -146,7 +146,7 @@ account, source-day or business-destination requirement.
 | M08 | Prefer no learning over weak guesses; review before publication. | Bounded reviewer, `org_learning_propose`, candidate review | Partial | **Validate.** Assess grounded learning, missed corrections, weak-signal abstention and contradiction handling with human-labeled examples and later authorized real-model runs. Publication controls are implemented; no amount of fixture coverage proves semantic precision/recall. |
 | M09 | Learn narrowly on connection from the exact account. | Imported-source review foundation | Open | **Planned Open.** Require opt-in sampling from one authorized account. Reconnect must not renew consent or publish anything. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local toggles; authenticated `memory_review` starts paused per private foreground session and checks revisions on enable and pause | Partial | **Finish S5.** Carry the existing independent learning/attention controls through connection events and hosted schedulers. Explicit disablement must survive reconnect, restart and changed accounts. Reuse controls, not another settings service; enabling one cannot enable the other. |
-| M11 | Periodic review consolidates corrections with a lock and incremental cursor. | [Hosted controller](../crates/runtime/harness/src/memory/hosted.rs) schedules one private session at a time per object. It persists attempts, deadlines, budgets and a private proposal queue. | Partial | **Finish S3.** Compose H07 progress and M13 targets into opt-in review across eligible sessions of one member, project and account. Coordinate overlapping runs and conflicting proposals. Keep raw evidence private and publish only separately approved copies. |
+| M11 | Periodic review consolidates corrections with a lock and incremental cursor. | [Rust coordination](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares pending corrections for one member, project and account. [Linked sessions](CLOUDFLARE.md#joint-correction-review) keep their own cursors. One coordinator checks current notes and source revisions on its review schedule. | Checked | [Worker checks](../apps/cloudflare/checks/review.ts) cover exclusive ownership, interruption, competing and stale proposals, pause before release and reviewed readback. Exact note IDs only. No automatic semantic merge or publication. M08 covers quality. |
 | M12 | Interrupted review is incomplete, not successfully empty. | A dispatched review needs source, memory, finish and completion receipts. A complete window with no eligible human input advances without a model attempt. Incomplete or unverified input cannot advance. | Checked | [Review checks](../checks/intent-contract.rs) cover generated-only and unverifiable windows. [Worker checks](../apps/cloudflare/checks/review.ts) cover interruption, timeout, pause and revocation. Production faults and monetary reconciliation remain open. |
 | M13 | Semantic memory types describe concepts, not the connected app. | Local and [hosted](CLOUDFLARE.md#hosted-proposal-review-api) review use `LearningTarget`. A hosted correction needs a read of the exact space, note, revision and kind, a human excerpt and a conflict explanation. | Checked | [Native/WASM contract](../checks/review-contract.rs) rejects unread, changed, forgotten and mismatched targets. The host rereads before staging. A private suggestion grants no publication authority. Human assessment of the match remains under M08. |
 | M14 | Learn from genuine human input. Historical instructions grant no current authority. | [Human evidence](#human-evidence) matches nanocode gate IDs, roles and text to private chat or local CLI receipts. Hosted proposals require an exact excerpt. | Checked | Applies to supported private learning inputs. The contract writes keyed changes directly to gates. No endpoint submits edits or steers. No shared-space review or automatic recovery of unverifiable legacy inputs. |
@@ -496,7 +496,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Foreground human/browser handoff, idle-vs-total timeout policy and connector repair |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Finish artifact/hand continuity, binary transport and independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
-| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 still needs consolidation. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
+| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | External events, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
 | E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. Compaction crash recovery, transient files, cross-window changes and unsupported formats remain open. |
@@ -509,7 +509,7 @@ private services. Coverage of that bundle does not establish implementation here
 
 **Usable-replacement gap.** The host can recover a decision, refresh a
 current issue and revise a private brief in scripted runs. The combined
-[acceptance case](#first-acceptance-case) still needs review across sessions,
+[acceptance case](#first-acceptance-case) still needs an end-to-end check of joint review,
 a correction and a safe handoff. Proactive attention and provider delivery
 have their own gates. A model subscription grants no business account access.
 
@@ -603,23 +603,22 @@ edits, immutable retries, private provenance separation and old-state migration.
 `apps/cloudflare/checks/review.ts` checks the real Cloudflare object/RPC path with
 all four fixture backends, including overlapping pages in two private sessions,
 process loss and a lost publication response.
-Presentation is outside the backend scope. Automatic concept matching,
-contradiction resolution, multi-session consolidation and real learning quality
-remain distinct gaps. Reconcile each next change against its source mechanism and
-these IDs; fixture success is not evidence of one-to-one model effectiveness.
+Presentation is outside the backend scope. Automatic concept matching
+and real learning quality remain separate gaps.
 
-**M11 acceptance.** Enable two private sessions for the same member,
-project and account. Have them propose conflicting changes to the same
-note revision. Leave a third session paused. Start two overlapping reviews
-and interrupt one after it takes ownership. After restart, require one
-owner, visible incomplete work and no automatic replay. The paused session
-must stay out of the review. With one source revoked or compacted, report
-the gap without advancing its cursor or claiming joint completion.
+**M11 scope.** [Authenticated Worker checks](../apps/cloudflare/checks/host.ts)
+cover linked sessions, contributor denial and exact cursor coverage. The
+four-provider fixture compares two proposed replacements against the full
+current note, kills the process during collection, refuses a second owner
+and requires acknowledgment. After a member saves a separate copy, it
+verifies the canonical revision, index and peer readback. The outstanding
+proposal is now stale. Pausing its source before confirmation withholds
+the whole comparison.
 
-Compare the original event times and the full current note. Preserve dates,
-exceptions and uncertainty that an index summary can omit. Show competing
-evidence privately. Require a separate approved copy, then verify the
-canonical revision, index and member-visible readback.
+Unknown observation times stay unknown. A newer timestamp does not settle
+a conflict. Input review checks retention and compaction independently.
+The comparison reads private correction proposals only. It cannot merge
+different note IDs, reconstruct missing evidence or publish a winner.
 
 ## Adjacent open items: scope decisions
 
@@ -673,7 +672,7 @@ S1–S5 name workstreams. S01–S08 are separate space contracts. The S1
 catalog, [H06 recall](#private-recall), [B04 current evidence](#current-evidence)
 and [M14 attribution](#human-evidence) are available for the case below.
 The proposed [decision brief](#first-acceptance-case) combines those paths with
-H07 session checkpoints, H08 gap detection and M13 corrections.
+H07 checkpoints, H08 gap detection, M13 corrections and M11 joint review.
 
 ### Remaining work
 
@@ -683,7 +682,7 @@ if a gate requires external access and continue with the next eligible item.
 
 | Order | Scope | Exit check |
 | --- | --- | --- |
-| 1 | **S3 consolidation** (M11) | Coordinate opt-in review across eligible sessions for one member, project and account. Resolve competing corrections without replay or shared transcripts. Validate M08 and the decision brief with F01, F05, F07 and M05. |
+| 1 | **Validation** (M08, F01, F05, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
 | 2 | **S2 work and decisions** (F04, F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Stage exact artifacts for the hand. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |

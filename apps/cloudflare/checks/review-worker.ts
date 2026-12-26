@@ -13,6 +13,8 @@ type Script = { steps: ({ name: string; input: unknown } | null)[]; slow?: boole
 export class ReviewObject extends ChatObject {
   private review: ReturnType<typeof Review.create> | undefined
   private failAlarm = false
+  private hold = false
+  private pauseBeforeConfirmation = false
   private publicationFailure: 'before' | 'after' | undefined
   private async reviewer() {
     if (this.review) return this.review
@@ -40,6 +42,7 @@ export class ReviewObject extends ChatObject {
       if (failure === 'after') { (result as Partial<Disposable> | null)?.[Symbol.dispose]?.(); throw new Error('Injected lost publication receipt') }
       return result
     } }, binding: input.binding,
+      evidence: read => (this.env.CHATS.get(this.env.CHATS.idFromName(read.session)) as unknown as ReviewObject).reviewEvidence(read),
       limits: { page_items: 10, request_bytes: 2097152, result_bytes: 2097152, state_bytes: 2097152, tool_output_tokens: 4096 }, sqlValueBytes: 2097152,
       configuration: { scope: input.binding.session, session_id: input.binding.session, provider: input.provider,
         model: input.provider === 'claude' ? 'claude-haiku-5-5' : input.provider === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.2-astra',
@@ -62,11 +65,25 @@ export class ReviewObject extends ChatObject {
       },
     })
   }
+  async reviewEvidence(read: Review.EvidenceRequest): Promise<unknown> {
+    if (this.hold) await new Promise(resolve => setTimeout(resolve,30000))
+    const reviewer = await this.reviewer()
+    if (this.pauseBeforeConfirmation && (read as {expected?: number}).expected != null) {
+      this.pauseBeforeConfirmation = false
+      const setup = await this.ctx.storage.get<{binding: Chat.create.Options['binding']}>('fixtureSetup')
+      const who = {session: setup!.binding.session, scope: setup!.binding.context.scope}
+      const state = await reviewer.control(who,{op:'read'})
+      await reviewer.control(who,{op:'pause',revision:state.revision})
+    }
+    return reviewer.evidence(read)
+  }
   async reviewControl(who: Chat.Identity, command: Review.Command) { return (await this.reviewer()).control(who, command) }
   async reviewExport(who: Chat.Identity, after: number, gates: number) { return (await this.reviewer()).export(who, after, gates) }
   async reviewScript(value: Script) { await this.ctx.storage.put('reviewScript', value); return true }
   async reviewRequests() { return await this.ctx.storage.get('reviewRequests') ?? [] }
   fixturePublicationFailure(mode: 'before' | 'after') { this.publicationFailure = mode; return true }
+  pauseOnConfirm() { this.pauseBeforeConfirmation = true; return true }
+  holdEvidence() { this.hold = true; return true }
   fixtureFailAlarm() { this.failAlarm = true; return true }
   override async alarm() { await (await this.reviewer()).alarm() }
   async fixtureAlarm() { this.ctx.waitUntil(this.alarm()); return true }
@@ -86,7 +103,7 @@ export default { async fetch(request: Request, env: Env) {
   if (path === '/review-fixture') {
     const input = await request.json() as { session: string; op: string; value: Script }
     const stub = env.CHATS.get(env.CHATS.idFromName(input.session)) as unknown as ReviewObject
-    return Response.json({ value: input.op === 'script' ? await stub.reviewScript(input.value) : input.op === 'alarm' ? await stub.fixtureAlarm() : input.op === 'fail-alarm' ? await stub.fixtureFailAlarm() : input.op === 'fail-before' ? await stub.fixturePublicationFailure('before') : input.op === 'fail-after' ? await stub.fixturePublicationFailure('after') : await stub.reviewRequests() })
+    return Response.json({ value: input.op === 'script' ? await stub.reviewScript(input.value) : input.op === 'alarm' ? await stub.fixtureAlarm() : input.op === 'pause-confirm' ? await stub.pauseOnConfirm() : input.op === 'hold' ? await stub.holdEvidence() : input.op === 'fail-alarm' ? await stub.fixtureFailAlarm() : input.op === 'fail-before' ? await stub.fixturePublicationFailure('before') : input.op === 'fail-after' ? await stub.fixturePublicationFailure('after') : await stub.reviewRequests() })
   }
   return chat.fetch(request, env)
 } }
