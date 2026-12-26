@@ -62,7 +62,7 @@ pub(crate) async fn run(request: Request, limits: Limits) -> Result<Value, Strin
     let files = start(limits)?;
     for file in request.files {
         files
-            .write(format!("/{}", file.path).as_bytes(), file.body.as_bytes())
+            .write(format!("/{}", file.path).as_bytes(), &file.body)
             .await?;
     }
     let finished = files
@@ -97,9 +97,17 @@ pub(crate) async fn run(request: Request, limits: Limits) -> Result<Value, Strin
         match files.read(format!("/{path}").as_bytes()).await? {
             Some(bytes) => {
                 let digest = Digest::of(&bytes).hex();
-                let body = String::from_utf8(bytes)
-                    .map_err(|error| format!("{path}: output is not UTF-8: {error}"))?;
-                let item = json!({"path":path,"bytes":body.len(),"sha256":digest,"body":body});
+                let size = bytes.len();
+                let body = if request.binary_output {
+                    org_harness_runtime::artifacts::ArtifactDocument::encode_binary(&bytes)
+                } else {
+                    String::from_utf8(bytes)
+                        .map_err(|error| format!("{path}: output is not UTF-8: {error}"))?
+                };
+                let mut item = json!({"path":path,"bytes":size,"sha256":digest,"body":body});
+                if request.binary_output {
+                    item["encoding"] = json!("base64");
+                }
                 output_bytes = output_bytes
                     .checked_add(
                         serde_json::to_vec(&item)

@@ -33,6 +33,21 @@ fn invalid(reason: &str) -> Error {
     Error::InvalidInput(reason.into())
 }
 
+pub fn validate_invocation(input: &Value) -> Result<(), Error> {
+    if input.get("binary_output").is_some()
+        || input["files"].as_array().is_some_and(|files| {
+            files
+                .iter()
+                .any(|file| file.get("body").is_some_and(|value| !value.is_string()))
+        })
+    {
+        return Err(invalid(
+            "use an exact binary artifact for bytes and save.kind for the output format",
+        ));
+    }
+    Ok(())
+}
+
 pub fn requested(input: &Value) -> bool {
     input.get("save").is_some()
         || input["files"]
@@ -47,6 +62,7 @@ pub async fn stage(
     mut input: Value,
 ) -> Result<(Value, Option<Save>), Error> {
     store.authorize(binding)?;
+    validate_invocation(&input)?;
     if input.get("save").is_some_and(|s| !s.is_object()) {
         return Err(invalid("save must be an object"));
     }
@@ -65,7 +81,7 @@ pub async fn stage(
             return Err(invalid("use artifacts_write for a link reference"));
         }
         if save.kind == ArtifactKind::Binary {
-            return Err(invalid("no binary output adapter installed"));
+            input["binary_output"] = json!(true);
         }
         if input["outputs"] != json!([save.path]) {
             return Err(invalid("save requires a single matching output path"));
@@ -96,9 +112,7 @@ pub async fn stage(
             let artifact = store
                 .read(&reference.id, Some(reference.revision.get()))
                 .await?;
-            if artifact.info.kind == ArtifactKind::Binary {
-                return Err(invalid("binary staging requires a byte-capable hand"));
-            }
+
             used = used
                 .checked_add(artifact.info.bytes)
                 .ok_or(Error::InvalidRecord)?;
@@ -107,7 +121,12 @@ pub async fn stage(
             {
                 return Err(invalid("staged files exceed workbench byte limits"));
             }
-            object.insert("body".into(), Value::String(artifact.document.body));
+            let body = if artifact.info.kind == ArtifactKind::Binary {
+                json!({"base64":artifact.document.body})
+            } else {
+                Value::String(artifact.document.body)
+            };
+            object.insert("body".into(), body);
         }
     }
     let request: Request = serde_json::from_value(input.clone())?;
@@ -147,12 +166,12 @@ impl Save {
             return Err(invalid("expected one output file"));
         };
         let body = file["body"].as_str().ok_or(Error::InvalidRecord)?;
+        let binary = self.kind == ArtifactKind::Binary;
         if file["path"] != self.path
-            || file["bytes"] != body.len()
-            || body.len() as u64 > limits.file_bytes.get()
-            || file["sha256"] != Digest::of(body.as_bytes()).hex()
+            || (binary && file["encoding"] != "base64")
+            || (!binary && file.get("encoding").is_some())
         {
-            return Err(invalid("output path, length or SHA-256 did not match"));
+            return Err(invalid("output path or encoding did not match"));
         }
         let write = ArtifactWrite {
             id: self.id,
@@ -166,6 +185,13 @@ impl Save {
                 uncertainty: self.uncertainty,
             },
         };
+        let bytes = write.document.bytes()?;
+        if file["bytes"] != bytes.len()
+            || bytes.len() as u64 > limits.file_bytes.get()
+            || file["sha256"] != Digest::of(bytes.as_ref()).hex()
+        {
+            return Err(invalid("output length or SHA-256 did not match"));
+        }
         let now =
             i64::try_from(nanocode_platform::unix_millis()).map_err(|_| Error::InvalidRecord)?;
         let saved = store.write(binding, write, now).await?;

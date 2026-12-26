@@ -19,7 +19,7 @@ grant revocation, filesystem isolation and computation recovery.
 An owning workspace worker performs computation. Native inference stays in the selected nanocode backend.
 The integration uses the same portable Rust implementation on native and WASM.
 
-Each call receives an empty virtual filesystem and the explicitly supplied UTF-8 files.
+Each call receives an empty virtual filesystem with explicitly named text or binary inputs.
 The shell provides built-in utilities such as `jq`, `awk`, `sort`, `join` and `sed`.
 It cannot start host processes or access installed programs, host files, credentials or network services.
 Its environment contains a fixed virtual PATH, not the host environment.
@@ -45,7 +45,7 @@ This is not a persistent terminal or a durable filesystem.
 ```
 
 The response includes completion status, exit code, termination reason, stdout, stderr, truncation, fuel and filesystem operation counts.
-Each returned file includes its path, complete UTF-8 body, byte count and SHA-256 digest.
+Each inline file includes its path, complete UTF-8 body, byte count and SHA-256 digest.
 Missing declared outputs make completion incomplete, even after exit zero.
 Limits and nonzero exits cannot report complete execution.
 Oversized aggregate responses fail instead of silently dropping file content.
@@ -104,6 +104,36 @@ remote frames and keep the intended destination on the brain side,
 bound to one outstanding request. The hand reports output bytes but
 cannot choose a destination. Its digest verifies consistency, not the
 accuracy of the computation. Only attach a trusted hand.
+
+## Binary files
+
+Use an exact [binary artifact](DELIVERABLES.md#opaque-binary-delivery) as an
+input. Use `save.kind` of `binary` for a byte-preserving output. For example:
+
+```json
+{
+  "script": "cat source > copy",
+  "files": [{"path": "source", "artifact": {"id": "attachment", "revision": 1}}],
+  "outputs": ["copy"],
+  "save": {
+    "path": "copy", "id": "attachment-copy", "expected": null,
+    "kind": "binary", "title": "Private copy", "summary": "Copy of original",
+    "evidence": "attachment r1", "uncertainty": "Contents unverified"
+  }
+}
+```
+
+The shell reads decoded bytes. The bridge uses canonical base64 for
+transport and verifies the output encoding, raw length and SHA-256 before
+saving. Transport budgets count encoded bytes. File and scratch budgets
+count decoded bytes. Compare the original and saved BLAKE3 digests for a
+copy. Download the exact revision for private inspection.
+
+Staging makes bytes available to the script. Choose a trusted hand and
+an appropriate script, since a script can print or transform private data.
+Selecting a file kind never installs a converter. Invalid UTF-8 in a text
+output, missing output or a nonzero converter exit prevents a save.
+There is no Office or PDF rendering, content verification or malware scan.
 
 ## Caller limits
 

@@ -87,6 +87,8 @@ can supply inputs and receive a checked output across calls and restarts.
 Inline results can also become private deliverables through `artifacts_write`.
 The authenticated Team API supports [private binary uploads, inspection
 and exact downloads](docs/DELIVERABLES.md#opaque-binary-delivery).
+The [workbench](docs/WORKBENCH.md#binary-files) can pass raw bytes
+between revisions without routing base64 through the conversation.
 No host files, credentials, network access or external programs are available.
 See [workbench](docs/WORKBENCH.md) for limits, supported tools and cloud boundaries.
 

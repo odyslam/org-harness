@@ -482,11 +482,13 @@ fn outgoing(binding: &SessionBinding, text: &str, max: usize) -> Result<RemoteFr
             match operation {
                 RemoteOperation::Call {
                     name,
+                    input,
                     context: call,
                     selected_tools,
                     ..
                 } if name == "workbench_run" => {
                     context(binding, call)?;
+                    org_harness_workbench::artifacts::validate_invocation(input)?;
                     *selected_tools = Some(vec!["workbench_run".into()]);
                 }
                 RemoteOperation::BeginTurn { session_id }

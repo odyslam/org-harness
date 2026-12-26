@@ -247,6 +247,33 @@ fn private_staging_denies_wrong_scope_uncertain_output_and_stale_replacement() -
         let small=Limits{file_bytes:std::num::NonZeroU64::MIN,..limits};
         assert!(call(&workbench(small)?.local_artifacts(store.clone())?,json!({"script":"true","files":[{"path":"f","artifact":{"id":"private","revision":1}}],"outputs":[]})).await.is_err());
         assert_eq!(store.read(&id,None).await?.info.revision,1);
+        let mut upload=write["save"].clone();
+        upload.as_object_mut().unwrap().remove("path");
+        upload.as_object_mut().unwrap().remove("expected");
+        upload.as_object_mut().unwrap().remove("id");
+        upload["kind"]=json!("binary");
+        upload["body"]=json!("AP+AQQ==");
+        let original=store.write(&binding,serde_json::from_value(json!({"id":"opaque","expected":null,"document":upload}))?,2).await?;
+        let mut copy=write.clone();
+        copy["script"]=json!("cat original > file");
+        copy["files"]=json!([{"path":"original","artifact":{"id":"opaque","revision":1}}]);
+        copy["save"]["id"]=json!("copy");
+        assert!(call(&tool,copy.clone()).await.is_err());
+        copy["save"]["kind"]=json!("binary");
+        let mut unsupported=copy.clone();
+        unsupported["script"]=json!("libreoffice --convert-to pdf original");
+        assert!(call(&tool,unsupported).await.is_err());
+        let receipt=call(&tool,copy.clone()).await?;
+        assert_eq!(receipt["saved"]["body_digest"],original.body_digest);
+        assert_eq!(receipt["files"][0]["bytes"],4);
+        assert!(!receipt.to_string().contains("AP+AQQ"));
+        let destination=store.read(&ArtifactId::new("copy")?,Some(1)).await?;
+        assert_eq!(destination.document.bytes()?.as_ref(),&[0,255,128,65]);
+        let (expanded,save)=artifacts::stage(&store,&binding,limits,copy).await?;
+        assert!(call(&tool,expanded.clone()).await.is_err());
+        let mut forged=call(&workbench(limits)?,expanded).await?;
+        forged["files"][0]["encoding"]=json!("utf8");
+        assert!(matches!(save.unwrap().finish(&store,&binding,limits,forged).await,Err(Error::InvalidInput(_))));
         sql.close().await?;
         Ok(())
     })

@@ -133,6 +133,10 @@ strings and fragments. Inspection returns `link.url` with `fetched: false`
 and `verified: false`. Download returns the URL as text. Access to a saved
 link conveys no access to its target.
 
+[Workbench binary staging](WORKBENCH.md#binary-files) operates on the
+decoded bytes of exact revisions. Explicit binary saves require a
+successful bounded computation and a checked output.
+
 The member's `artifact_read` retains the complete document contract.
 The agent's `artifacts_read` returns metadata only for binary files.
 Its `artifacts_write` accepts text formats and link references. No new approval, fetch,

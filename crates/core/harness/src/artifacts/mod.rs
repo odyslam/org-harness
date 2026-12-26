@@ -51,16 +51,24 @@ impl ArtifactDocument {
         if self.kind != ArtifactKind::Binary {
             return Ok(Cow::Borrowed(self.body.as_bytes()));
         }
+        Self::decode_binary(&self.body).map(Cow::Owned)
+    }
+
+    pub fn encode_binary(bytes: &[u8]) -> String {
+        STANDARD.encode(bytes)
+    }
+
+    pub fn decode_binary(body: &str) -> Result<Vec<u8>, Error> {
         let invalid = || {
             Error::InvalidInput(
                 "use nonempty canonical standard base64 for a binary artifact".into(),
             )
         };
-        let bytes = STANDARD.decode(&self.body).map_err(|_| invalid())?;
-        if bytes.is_empty() || STANDARD.encode(&bytes) != self.body {
+        let bytes = STANDARD.decode(body).map_err(|_| invalid())?;
+        if bytes.is_empty() || STANDARD.encode(&bytes) != body {
             return Err(invalid());
         }
-        Ok(Cow::Owned(bytes))
+        Ok(bytes)
     }
 
     fn validate(&self) -> Result<(), Error> {

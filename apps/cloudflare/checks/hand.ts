@@ -1,4 +1,5 @@
 import * as Assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import * as ChildProcess from 'node:child_process'
 import { once } from 'node:events'
 import { createServer, type Socket } from 'node:net'
@@ -452,7 +453,9 @@ try {
       hand: 'workbench', script: "jq 'add' rows.json > total.json", files: [{ path: 'rows.json', artifact: { id: 'input-rows', revision: 1 } }],
       outputs: ['total.json'], save: { ...document, path: 'total.json', id: 'subtotal', expected: null },
     }
-    const code = sum + ';text(await tools.workbench_run(' + JSON.stringify(transform) + '))'
+    const opaque = { hand: 'workbench', script: "printf '\\000\\377\\200A' > raw", files: [], outputs: ['raw'],
+      save: { ...document, id: 'opaque', kind: 'binary', expected: null, path: 'raw' } }
+    const code = sum + [transform, opaque].map(input => ';text(await tools.workbench_run(' + JSON.stringify(input) + '))').join('')
     const result = await inference(owner, id, 'workbench', [{ name: 'exec', input: { code } }, null], { hand: true })
     Assert.equal(result.turn.report.status, 'completed')
     const returned = toolResult(result.requests.at(-1))
@@ -469,6 +472,9 @@ try {
     Assert.equal(records[2]?.saved?.id, 'subtotal', returned)
     Assert.equal(records[2].saved.revision, 1)
     Assert.equal(records[2].files[0].body, undefined)
+    Assert.equal(records[3]?.saved?.bytes, 4, returned)
+    Assert.equal(records[3].files[0].sha256, createHash('sha256').update(Buffer.from([0,255,128,65])).digest('hex'))
+    Assert.doesNotMatch(JSON.stringify(result.requests), /AP\+AQQ==/)
     Assert.doesNotMatch(JSON.stringify(result.requests), /\[7123400051,5\]|\[7812300051,9\]|7123400056/)
     Assert.equal(result.toolCalls.length, 0)
     Assert.ok(result.hooks.some((hook: any) => hook.invocation.event.event === 'before_tool'))
@@ -545,11 +551,19 @@ try {
     await ready(id, resumed)
     const again = { hand: 'workbench', script: "jq '. + 1' total > revised", files: [{ path: 'total', artifact: { id: 'subtotal', revision: 1 } }], outputs: ['revised'],
       save: { id: 'subtotal', expected: 1, path: 'revised', kind: 'json', title: 'Updated', summary: 'Adjusted', evidence: 'subtotal r1', uncertainty: 'Fixture' } }
-    const code = 'text(await tools.workbench_run(' + JSON.stringify(again) + '))'
+    const copy = { hand: 'workbench', script: 'cat original > copy', files: [{ path: 'original', artifact: { id: 'opaque', revision: 1 } }], outputs: ['copy'],
+      save: { ...again.save, id: 'opaque-copy', kind: 'binary', expected: null, path: 'copy' } }
+    const code = [again, copy].map(input => 'text(await tools.workbench_run(' + JSON.stringify(input) + '))').join(';')
     const next = await inference(owner, id, 'artifact-resume', [{ name: 'exec', input: { code } }, null], { hand: true })
     Assert.match(toolResult(next.requests.at(-1)), /subtotal/)
     Assert.doesNotMatch(JSON.stringify(next.requests), /7123400056|7123400057/)
+    Assert.doesNotMatch(JSON.stringify(next.requests), /AP\+AQQ==/)
     await resumed.ended
+    const original = await call(owner, other, 'artifacts_read', { id: 'opaque', revision: 1 })
+    const copied = await call(owner, other, 'artifacts_read', { id: 'opaque-copy', revision: 1 })
+    Assert.equal(copied.info.bytes, 4)
+    Assert.equal(copied.info.body_digest, original.info.body_digest)
+    Assert.equal(copied.document, undefined)
     for (const revision of [1,2]) {
       const read = await call(owner, other, 'artifacts_read', { id: 'subtotal', revision })
       Assert.equal(JSON.parse(read.document.body), revision === 1 ? 7123400056 : 7123400057)
