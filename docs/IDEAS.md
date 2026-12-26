@@ -1,13 +1,13 @@
 # Capability ledger
 
 **Finish Partial rows first.** F04 connects exact private artifact revisions
-across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 binds writer previews. A05 is next for authenticated copy review.
+across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 is next for foreground handoff and receipt paging.
 M11 now groups corrections to the same note across opted-in sessions.
 M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 59 | 28 | 10 | 3 | 3 | 103 |
+| Foundation | 60 | 27 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -63,7 +63,7 @@ implementations stay with their adapters.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
-| Finish S2, work products and controls | 4 | A05, C05, B12, B19 |
+| Finish S2, work products and controls | 3 | C05, B12, B19 |
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
@@ -214,7 +214,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | A02 | Discover canonical actions across sessions before creating another. | Scoped action list/read and metadata index | Checked | Semantic intent deduplication and explicit team visibility policy |
 | A03 | Revise the same ID at the exact revision. Edits invalidate review. | Action revision CAS and shared Team edit commands | Checked | Check account and attachment changes in each enabled destination adapter. |
 | A04 | Reply requires structured conversation and parent-message identifiers. | Typed `Destination`; nonempty identifier validation | Checked | An adapter must ground those identifiers in an observed account-bound thread and preview, then verify actual provider threading semantics. Stored strings alone are not an observation receipt. |
-| A05 | Human sees current copy and context. Copy approval cannot send. | Team `snapshot`, `draft`, `revise`, `endorse` and `dismiss_action`. Portable checks cover stale and foreign endorsements and `send_authorized: false`. | Partial | **Finish S2.** Verify edited copy, stale rejection and restart through authenticated Worker HTTP. Show the current account and destination using A09. Keep endorsement distinct from effect approval. |
+| A05 | Human sees current copy and context. Copy approval cannot send. | Rust Team `copy_preview`, `draft`, `revise`, `endorse`, `dismiss_action` and `snapshot`. Authenticated local and Worker HTTP checks cover exact revision and copy changes. Worker checks also cover peer denial, restart, invalidation and dismissal. | Checked | The member sees the account, destination, task, origin and payload digest. An endorsement leaves the action pending with `send_authorized: false`. Provider execution needs a separate connected approval. |
 | A06 | Model cannot approve, send or accept on the user's behalf. | Restricted manifest, separate host command path | Checked | Audit every new connector and host command against this boundary. |
 | A07 | Dismiss only explicit abandonment; never unsend or hide uncertain execution. | `actions_dismiss`, lifecycle restrictions | Checked | Intent quality remains model policy; real provider cancellation is separate |
 | A08 | A claim, provider acceptance and verified readback have different evidentiary value. | [ActionState](../crates/core/harness/src/actions.rs) moves to `Executing` on claim. The ticket records an attempt. It cannot prove the provider received it. | Partial | **Adapter-only.** Prove transport dispatch, provider identity and intended-field readback at the writer. Reconcile uncertain attempts read-only. Never retry an effect on the strength of a ticket. |
@@ -687,7 +687,7 @@ if a gate requires external access and continue with the next eligible item.
 | Order | Scope | Exit check |
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
-| 2 | **S2 work and decisions** (A05, C05, B12, B19 and S3’s P12) | Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
+| 2 | **S2 work and decisions** (C05, B12, B19 and S3’s P12) | Handle transient files without learning from them. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |

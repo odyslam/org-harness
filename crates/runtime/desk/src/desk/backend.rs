@@ -246,6 +246,10 @@ pub enum Operation {
         recipient: String,
         body: String,
     },
+    CopyPreview {
+        id: ActionId,
+        revision: u64,
+    },
     Endorse {
         id: ActionId,
         revision: u64,
@@ -656,6 +660,12 @@ impl Backend {
                 body,
             } => {
                 let current = self.actions.read(&id).await?;
+                if !matches!(current.message.destination, Destination::NewMessage { .. }) {
+                    return Err(Error::InvalidInput(
+                        "a reply cannot be revised into a new message".into(),
+                    )
+                    .into());
+                }
                 let message = MessageDraft {
                     account: current.message.account,
                     destination: Destination::NewMessage { recipient },
@@ -665,23 +675,33 @@ impl Backend {
                     self.actions.revise(&id, revision, message).await?,
                 )?)
             }
+            Operation::CopyPreview { id, revision } => {
+                let action = self.actions.read(&id).await?;
+                if revision != action.revision {
+                    return Err(Error::RevisionConflict.into());
+                }
+                let result = json!({
+                    "preview": action.copy_preview()?,
+                    "origin": action.origin,
+                    "task": action.task,
+                    "delivery": "blocked_no_provider",
+                    "send_authorized": false,
+                });
+                self.budget(&result)?;
+                Ok(result)
+            }
             Operation::Endorse { id, revision } => {
                 let action = self.actions.read(&id).await?;
                 if revision != action.revision {
                     return Err(Error::RevisionConflict.into());
                 }
-                if !matches!(action.state, ActionState::PendingReview) {
-                    return Err(Error::InvalidInput(
-                        "only pending copy can be reviewed offline".into(),
-                    )
-                    .into());
-                }
+                let preview = action.copy_preview()?;
                 let mut state = self.desk.load().await?;
                 state.apply(
                     Command::Endorse {
                         action: id.as_str().to_owned(),
                         revision,
-                        digest: action.message.digest()?,
+                        digest: preview.payload_digest,
                     },
                     super::now()?,
                 )?;

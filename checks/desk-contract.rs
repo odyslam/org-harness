@@ -539,6 +539,14 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert!(call(&mut team, &owner, shared).await.is_err());
     let draft = call(&mut team, &owner, json!({"op":"draft","id":"draft","recipient":"review-only","body":"Review this exact copy","attention":null})).await?;
     let revision = draft["revision"].as_u64().ok_or("missing draft revision")?;
+    let see = json!({"op":"copy_preview","id":"draft","revision":revision});
+    assert!(call(&mut team, &peer, see.clone()).await.is_err());
+    let copy = call(&mut team, &owner, see).await?;
+    assert_eq!(copy["preview"]["message"], draft["message"]);
+    assert_eq!(copy["preview"]["route"]["status"], "disconnected");
+    assert_eq!(copy["send_authorized"], false);
+    assert_eq!(copy["task"], draft["task"]);
+    assert_eq!(copy["origin"], draft["origin"]);
     assert!(
         call(
             &mut team,

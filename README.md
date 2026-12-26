@@ -141,7 +141,9 @@ require a compatible reader; keep a stopped-workspace backup before upgrading.
 The [example Worker](docs/CLOUDFLARE.md#worker-and-adapter-coverage) authenticates
 `POST /api` and routes Team commands to the Rust desk. Members can review
 a session binding, select retained documents, revise a draft and answer task
-questions. Copy endorsement never sends a message. Only the configured owner
+questions. Use `{"op":"copy_preview","id":"draft","revision":1}` to inspect
+the exact account, destination, text, origin and task. Edits invalidate the
+endorsement. Copy endorsement never sends a message. Only the configured owner
 has automatic task execution. A recorded task needs an explicit start.
 Human delegation can record and start it in one command.
 

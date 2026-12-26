@@ -104,10 +104,17 @@ try:
     time.sleep(2.1)
     assert snapshot()['visible_attention'] == ['reminder']
     request({'op':'draft','id':'followup','recipient':'team@example.test','body':'Can we confirm Tuesday?'})
+    preview={'op':'copy_preview','id':'followup','revision':1}
+    copy=request(preview)
+    assert copy['preview']['message']['body']=='Can we confirm Tuesday?' and copy['send_authorized'] is False
     request({'op':'endorse','id':'followup','revision':1})
     s=snapshot()
     assert s['desk']['endorsements']['followup']['revision']==1 and s['actions'][0]['state']['status']=='pending_review'
     request({'op':'revise','id':'followup','revision':1,'recipient':'team@example.test','body':'Can we confirm Wednesday?'})
+    request(preview,status=409)
+    edited=request(dict(preview,revision=2))
+    assert edited['preview']['message']['body']=='Can we confirm Wednesday?'
+    assert edited['preview']['payload_digest']!=copy['preview']['payload_digest']
     request({'op':'endorse','id':'followup','revision':1},status=409)
     request({'op':'dispatch','id':'followup'},status=400)
     request({'op':'memory_forget','id':mid,'expected':memory['revision'],'request':'forget-once','at_ms':100})
