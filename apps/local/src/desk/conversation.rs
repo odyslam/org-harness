@@ -353,116 +353,60 @@ impl Chat {
         });
         Ok(())
     }
-    /// The space's own agent session, created and prepared on the first mention.
-    /// It reads the space's account, never a member's.
-    async fn space_binding(&self, scope: &Scope, account: &AccountId) -> Result<SessionBinding> {
-        let registry = SessionRegistry::open(self.sql.clone()).await?;
-        if let Some(session) = registry
-            .sessions(scope, self.policy.workspace_bytes)
-            .await?
-            .into_iter()
-            .next()
-        {
-            let binding = registry.load(scope, &session).await?;
-            if binding.context().read_account() != account
-                || registry.start_state(scope, &session).await?.is_none()
-            {
-                return Err(org_harness::Error::BindingConflict.into());
-            }
-            return Ok(binding);
-        }
-        let roles = crate::roles::open(self.sql.clone(), &self.policy).await?;
-        let role = crate::roles::latest(&roles, &RoleId::new("executive")?).await?;
-        let session = SessionId::new(nanocode_platform::uuid_v7().to_string())?;
-        let binding = SessionBinding::new(
-            session.clone(),
-            ContextSnapshot::new(
-                scope.clone(),
-                TaskId::new(session.as_str())?,
-                account.clone(),
-                role.revision,
-                vec![],
-                role.policy,
-            )?,
-        );
-        registry.prepare(&binding).await?;
-        Ok(binding)
-    }
-
-    /// Colleagues' messages since the agent's last reply, oldest first, ending
-    /// with the mention it answers.
-    async fn space_prompt(
-        &self,
-        org: &Organization,
-        scope: &Scope,
-        sender: &PrincipalId,
-        seq: u64,
-        previous: Option<&RequestId>,
-    ) -> Result<String> {
-        let (_, space) = org.space_of(scope).ok_or(Error::NotFound)?;
-        let window = u64::from(self.policy.memory_page_items.get());
-        let page = org_harness::spaces::SpaceMessages::open(self.sql.clone())
-            .await?
-            .page(
-                org,
-                scope,
-                sender,
-                seq.saturating_sub(window),
-                self.policy.memory_page_items,
-                self.policy.request_bytes,
-            )
-            .await?;
-        let mut lines = std::collections::VecDeque::new();
-        for message in page.messages.iter().filter(|m| m.seq <= seq) {
-            if Some(&message.request) == previous {
-                lines.clear();
-                continue;
-            }
-            lines.push_back(format!("{}: {}", message.sender.as_str(), message.text));
-        }
-        let head = format!(
-            "You are the agent in the shared space \"{}\" (goal: {}). Colleagues talk to each other here and mention @agent when they want you. These are their messages since your last reply, oldest first:\n\n",
-            space.name, space.goal
-        );
-        let tail = format!(
-            "\n\nAnswer {}'s last message for everyone in the space.",
-            sender.as_str()
-        );
-        let budget = self.policy.request_bytes.get();
-        while head.len() + tail.len() + lines.iter().map(|l| l.len() + 1).sum::<usize>() > budget {
-            if lines.len() <= 1 {
-                return Err("the mention exceeds the configured request byte budget".into());
-            }
-            lines.pop_front();
-        }
-        Ok(format!(
-            "{head}{}{tail}",
-            lines.into_iter().collect::<Vec<_>>().join("\n")
-        ))
-    }
-
     /// Asks the space's agent to answer `message`, a contributor's post that
     /// mentions it. The post stands either way: an error only means the agent
-    /// does not answer, and the message shows the reply as unavailable.
+    /// does not answer, and the message shows the recorded reason.
     pub(crate) async fn space_mention(
         &mut self,
         sender: &PrincipalId,
         space: &SpaceId,
         message: &Value,
     ) -> Result<()> {
-        let config = self.launch.as_ref().ok_or("no model is connected")?;
-        if self.attempted >= config.turns.get() {
-            return Err("foreground process turn budget exhausted".into());
-        }
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|active| !active.finished.load(Ordering::SeqCst))
-        {
-            return Err("the agent is answering another message".into());
-        }
+        use org_harness::spaces::Refusal;
         let request = RequestId::new(message["request"].as_str().ok_or(Error::InvalidRecord)?)?;
         let seq = message["seq"].as_u64().ok_or(Error::InvalidRecord)?;
+        let busy = self
+            .active
+            .as_ref()
+            .is_some_and(|active| !active.finished.load(Ordering::SeqCst));
+        let (reason, error): (Refusal, Box<dyn std::error::Error + Send + Sync>) =
+            match &self.launch {
+                None => (Refusal::NoModel, "no model is connected".into()),
+                Some(config) if self.attempted >= config.turns.get() => (
+                    Refusal::TurnLimit,
+                    "foreground process turn budget exhausted".into(),
+                ),
+                Some(_) if busy => (
+                    Refusal::Busy,
+                    "the agent is answering another message".into(),
+                ),
+                Some(_) => match self.space_start(sender, space, request.clone(), seq).await {
+                    Ok(()) => return Ok(()),
+                    Err(error) => match error.downcast_ref::<Error>() {
+                        Some(Error::BudgetExceeded { .. }) => (Refusal::TooLong, error),
+                        _ => (Refusal::Failed, error),
+                    },
+                },
+            };
+        org_harness::spaces::SpaceMessages::open(self.sql.clone())
+            .await?
+            .refuse(
+                &Scope::space(self.policy.scope.organization().clone(), space),
+                &request,
+                reason,
+            )
+            .await?;
+        Err(error)
+    }
+
+    async fn space_start(
+        &mut self,
+        sender: &PrincipalId,
+        space: &SpaceId,
+        request: RequestId,
+        seq: u64,
+    ) -> Result<()> {
+        let config = self.launch.as_ref().ok_or("no model is connected")?;
         let directory = OrganizationStore::open(
             self.sql.clone(),
             self.policy.scope.clone(),
@@ -473,7 +417,13 @@ impl Chat {
         let scope = Scope::space(org.organization.clone(), space);
         org.space_contributor(&scope, sender)?;
         let (_, record) = org.space_of(&scope).ok_or(Error::NotFound)?;
-        let binding = self.space_binding(&scope, &record.account).await?;
+        let binding = org_harness_desk::desk::agent_binding(
+            self.sql.clone(),
+            &self.policy,
+            &scope,
+            &record.account,
+        )
+        .await?;
         let roles = crate::roles::open(self.sql.clone(), &self.policy).await?;
         let role = crate::roles::for_binding(&roles, &binding).await?.id;
         let log = ConversationLog::open(
@@ -502,9 +452,16 @@ impl Chat {
         let acknowledge = last
             .filter(|turn| matches!(turn.state, TurnState::Interrupted { .. }))
             .map(|turn| turn.request.clone());
-        let prompt = self
-            .space_prompt(&org, &scope, sender, seq, after.as_ref())
-            .await?;
+        let prompt = org_harness_desk::desk::agent_prompt(
+            self.sql.clone(),
+            &self.policy,
+            &org,
+            &scope,
+            sender,
+            seq,
+            after.as_ref(),
+        )
+        .await?;
         validate_selection(&self.root, self.sql.clone(), &binding, &config.model.model).await?;
         let permit = Arc::new(Permit {
             directory,

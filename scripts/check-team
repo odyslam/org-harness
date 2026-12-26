@@ -333,7 +333,7 @@ try:
     asked=as_member(other2,{'op':'space_send','space':space,'request':'ask','text':'@agent summarize this'})
     assert asked['mention'] is True
     ask=[m for m in as_member(writer2,{'op':'space_messages','space':space})['messages'] if m['request']=='ask'][0]
-    assert ask['reply']=={'status':'unavailable'}, ask
+    assert ask['reply']=={'status':'unavailable','reason':'no_model'}, ask
     as_member(writer2,{'op':'space_stop','space':space,'request':'ask'},409)
     seen=as_member(writer2,{'op':'snapshot'})
     assert [s['id'] for s in seen['spaces']]==[space] and not seen['spaces'][0]['can_manage']

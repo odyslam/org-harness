@@ -178,6 +178,25 @@ impl Team {
         Ok(())
     }
 
+    /// One step of a hosted space agent turn. See `spaces::AgentCommand`.
+    pub async fn space_agent(
+        &self,
+        principal: &PrincipalId,
+        space: &org_harness_runtime::SpaceId,
+        command: super::AgentCommand,
+    ) -> Result<Value> {
+        let org = self.directory.load().await?;
+        super::spaces::hosted(
+            self.sql.clone(),
+            &self.policy,
+            &org,
+            principal,
+            space,
+            command,
+        )
+        .await
+    }
+
     /// The registered binding of a member's foreground session, for a host that runs the conversation itself.
     pub async fn foreground_binding(
         &self,

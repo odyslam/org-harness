@@ -275,11 +275,19 @@ async function verify() {
   Assert.doesNotMatch(JSON.stringify(reviewed), /Draft is in|MEMBER_FILE_/)
   await api({ op: 'memory_read', audience: 'project', id: reviewed.receipt.id }, member, 409)
   console.log('PASS space learning: selected shared post, denied organization grant, attributed space-only approval and readback')
-  // The host Worker runs no agent in spaces yet, so a mention posts and says so.
+  // Without a signed-in plan, a mention posts and records why the agent did not answer.
   const asked = await api({ op: 'space_send', space, request: 'h3', text: '@agent summarize' }, member)
   Assert.equal(asked.mention, true)
   const mention = ((await api({ op: 'space_messages', space, after: reply.seq })).messages as (Message & { reply?: unknown })[])[0]
-  Assert.deepEqual(mention?.reply, { status: 'unavailable' })
+  Assert.deepEqual(mention?.reply, { status: 'unavailable', reason: 'no_model' })
+  if (!codex) {
+    await configure({ claude: { state: 'signed_out' } }, true)
+    await api({ op: 'space_send', space, request: 'h3b', text: '@agent again' }, member)
+    const unconfirmed = ((await api({ op: 'space_messages', space, after: asked.seq })).messages as (Message & { reply?: unknown })[])[0]
+    Assert.deepEqual(unconfirmed?.reply, { status: 'unavailable', reason: 'model_unconfirmed' })
+    await configure({ claude: { state: 'signed_out' } })
+  }
+  Assert.deepEqual(await api(spaceCatalog, owner), { sessions: [], next: null })
   await api({ op: 'space_stop', space, request: 'h3' }, member, 409)
   Assert.deepEqual((await api({ op: 'snapshot' })).spaces.map((s: { id: string }) => s.id), [space])
   await api({ op: 'space_messages', space }, token('stranger@example.test'), 403)
@@ -304,8 +312,45 @@ async function verify() {
   await api(spaceCatalog, owner, 409)
   await api(confirmed, owner, 409)
   Assert.equal((await api(readShared, member)).contributor, 'member')
-  Assert.equal(((await api({ op: 'space_messages', space }, member)).messages as Message[]).length, 3)
+  Assert.equal(((await api({ op: 'space_messages', space }, member)).messages as Message[]).length, codex ? 3 : 4)
   console.log('PASS hosted spaces: two Access identities, attributed shared history, nonmember, removal and revocation refused, no model call')
+  if (!codex) {
+    // Regression: one signed-in Claude plan answers a private chat and an explicit @agent mention in a space,
+    // and the space request never carries the private chat.
+    await configure({ claude: { state: 'authenticated' } })
+    const own = await api({ op: 'session_new', role: 'executive' })
+    await api({ op: 'session_create', session: own.session, role: 'executive', digest: own.digest })
+    await api({ op: 'conversation_send', session: own.session, request: 'private', prompt: 'CLAUDE_PRIVATE_SENTINEL plan the launch privately' })
+    const until = async <T>(read: () => Promise<T | undefined>) => {
+      const deadline = Date.now() + 30000
+      for (;;) {
+        const value = await read()
+        if (value !== undefined) return value
+        if (Date.now() > deadline) throw new Error('Claude reply timeout')
+        await new Promise(resolve => setTimeout(resolve, 20))
+      }
+    }
+    const privateReply = await until(async () => {
+      const state = (await api({ op: 'conversation', session: own.session })).conversation.turns[0]?.state
+      Assert.notEqual(state?.status, 'interrupted', JSON.stringify(state))
+      return state?.status === 'completed' ? state : undefined
+    })
+    Assert.equal(privateReply.answer, 'Private answer')
+    const room = (await api({ op: 'space_create', name: 'Claude room', goal: 'Plan the launch' })).id as string
+    await api({ op: 'space_member', space: room, principal: 'member', role: 'contributor' })
+    await api({ op: 'space_send', space: room, request: 'c1', text: '@agent what is next?' }, member)
+    const spaceReply = await until(async () => {
+      const reply = ((await api({ op: 'space_messages', space: room }, member)).messages as { request: string; reply?: { status: string; answer?: string } }[])
+        .find(m => m.request === 'c1')?.reply
+      Assert.ok(reply?.status === 'running' || reply?.status === 'completed', JSON.stringify(reply))
+      return reply?.status === 'completed' ? reply : undefined
+    })
+    Assert.equal(spaceReply.answer, 'Space answer')
+    await api({ op: 'conversation', session: own.session }, member, 409)
+    Assert.equal((await (await fetch(base + '/__fixture/metrics')).json() as { claudeRequests: number }).claudeRequests, 2)
+    await configure({ claude: { state: 'signed_out' } })
+    console.log('PASS hosted Claude plan: private reply and explicit space @agent reply on the same plan, private chat kept out of the space')
+  }
   for (const op of ['settings', 'settings_sign_in', 'settings_sign_out', 'settings_complete']) await api({ op, ...(op === 'settings_complete' ? { code: 'synthetic' } : {}) }, member, 403)
   const malformed = await fetch(base + '/api', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'cf-access-jwt-assertion': owner }, body: '{' })
   Assert.equal(malformed.status, 400)
@@ -377,6 +422,56 @@ async function verify() {
     await api(turn)
     await api({ ...turn, request: 'follow-up', after: 'first', prompt: 'Continue with the reviewed note' })
     await completed(1)
+    if (!decision) {
+      // The space's agent answers mentions in the space's own session, with only the space's conversation.
+      const room = (await api({ op: 'space_create', name: 'Agent room', goal: 'Plan the launch together' })).id as string
+      await api({ op: 'space_member', space: room, principal: 'member', role: 'contributor' })
+      type Said = Message & { request: string; reply?: { status: string; answer?: string; reason?: string; partial?: string } }
+      const said = async (request: string, identity = owner) =>
+        ((await api({ op: 'space_messages', space: room }, identity)).messages as Said[]).find(m => m.request === request)!
+      async function settled(request: string, status: string) {
+        const deadline = Date.now() + 30000
+        for (;;) {
+          const reply = (await said(request)).reply
+          if (reply?.status === status) return reply
+          if (reply?.status !== 'running' || Date.now() > deadline) throw new Error(`Space reply ${request}: ` + JSON.stringify(reply))
+          await new Promise(resolve => setTimeout(resolve, 20))
+        }
+      }
+      const held = base + '/__fixture/in-flight'
+      const holding = async () => {
+        const deadline = Date.now() + 30000
+        while (!(await (await fetch(held)).json() as { waiting: boolean }).waiting)
+          if (Date.now() > deadline) throw new Error('Space reply did not reach the provider')
+          else await new Promise(resolve => setTimeout(resolve, 20))
+      }
+      await api({ op: 'space_send', space: room, request: 's1', text: 'Context line from member' })
+      Assert.equal((await api({ op: 'space_send', space: room, request: 's2', text: '@agent what should we check first?' }, member)).mention, true)
+      Assert.deepEqual(await settled('s2', 'completed'), { status: 'completed', answer: 'Space answer' })
+      Assert.equal((await api({ op: 'space_history', space: room }, member)).sessions.length, 1)
+      // One reply runs at a time: a second mention says the agent is busy, any contributor can stop the first.
+      await api({ op: 'space_send', space: room, request: 's3', text: '@agent SPACE_HOLD draft the plan' })
+      await holding()
+      Assert.equal((await said('s3', member)).reply?.status, 'running')
+      await api({ op: 'space_send', space: room, request: 's4', text: '@agent and the budget?' }, member)
+      Assert.deepEqual((await said('s4')).reply, { status: 'unavailable', reason: 'busy' })
+      await api({ op: 'space_stop', space: room, request: 's3' }, member)
+      await fetch(held, { method: 'POST' })
+      Assert.equal((await settled('s3', 'interrupted')).reason, 'cancelled')
+      // A provider failure ends the reply as failed, and the next mention continues the same session.
+      await api({ op: 'space_send', space: room, request: 's5', text: '@agent SPACE_FAIL try again' }, member)
+      Assert.equal((await settled('s5', 'interrupted')).reason, 'failed')
+      await api({ op: 'space_send', space: room, request: 's6', text: '@agent one more time' })
+      Assert.equal((await settled('s6', 'completed')).answer, 'Space answer')
+      await api({ op: 'space_send', space: room, request: 's6', text: '@agent one more time' })
+      Assert.equal((await said('s6')).reply?.answer, 'Space answer')
+      await api({ op: 'space_stop', space: room, request: 's6' }, member, 409)
+      await api({ op: 'space_messages', space: room }, token('stranger@example.test'), 403)
+      await api({ op: 'space_member', space: room, principal: 'member', role: 'viewer' })
+      await api({ op: 'space_send', space: room, request: 's7', text: '@agent viewers cannot ask' }, member, 409)
+      Assert.equal((await said('s6', member)).reply?.answer, 'Space answer')
+      console.log('PASS hosted space agent: mention answered with space-only context, busy, stop, provider failure, recovery, replay and viewer refused')
+    }
     const window = { limit: 1 }
     const receipts = { op: 'conversation_page', session, window }
     const firstPage = await api(receipts)
@@ -862,7 +957,7 @@ async function verify() {
     Assert.equal(metrics.keyReads, 1)
     Assert.equal(metrics.blockedFetches, 0)
     Assert.equal(metrics.planOperations, 1)
-    console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, chat client only after sign-in, unsupported backend refusal; no model or outbound service calls')
+    console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, chat client only after sign-in, unsupported backend refusal; only simulated model calls and no outbound service calls')
   }
 }
 try {
