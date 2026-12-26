@@ -118,6 +118,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 /* Spaces */
 #members { display: flex; align-items: center; border: 0; background: none; padding: 0; }
 #members .avatar { width: 27px; height: 27px; border: 2px solid var(--bg); margin-left: -7px; font-size: 11px; }
+#members .share { margin-left: 8px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; color: var(--text); } #members:hover .share { background: var(--selected); }
 .more { margin-left: 4px; color: var(--muted); font-size: 12px; }
 .theirs { display: flex; gap: 11px; max-width: 82%; } .theirs-body { min-width: 0; }
 .sender { color: var(--muted); font-size: 13px; margin-bottom: 4px; }

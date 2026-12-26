@@ -83,16 +83,6 @@ function configured(env: Env, email: string): Member | null {
   return { principal: found.principal!, project: found.project! }
 }
 
-/** The member names of the teammates the owner configured, whether or not they signed in yet. */
-function configuredPrincipals(env: Env): Map<string, Member> {
-  const found = new Map<string, Member>()
-  for (const email of Object.keys(JSON.parse(env.MEMBERS || '{}'))) {
-    const member = configured(env, email)
-    if (member) found.set(member.principal, member)
-  }
-  return found
-}
-
 /** The member a space manager means: a member name, or the email that teammate signs in with. */
 function teammate(env: Env, name: string): string | { error: string } {
   if (!name.includes('@')) return identifier.test(name) ? name
@@ -187,7 +177,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   // A configured teammate joins the team at their first sign-in. A space manager who adds them before that
   // admits them the same way, so the add does not wait on them. Revoked members stay revoked.
   if (op === 'space_member' && !('ok' in reply) && !reply.denied && reply.error.includes('is not an active member')) {
-    const target = configuredPrincipals(env).get((operation as { principal: string }).principal)
+    const target = teammates(env).find(([, member]) => member.principal === (operation as { principal: string }).principal)?.[1]
     if (target && await admit(target, { organization, policy })) reply = await desk(control)
   }
   if (!('ok' in reply)) return json(reply.denied ? 401 : 409, { error: reply.error })
@@ -222,12 +212,12 @@ type SpaceView = { can_manage?: boolean; state?: string; members: { principal: s
 /** Adds configured teammates who have not signed in yet to the people a space manager can add. Members the owner revoked are not offered. */
 async function waitingTeammates(snapshot: { spaces?: SpaceView[] }, options: admit.Options & { env: Env }) {
   const managed = snapshot.spaces?.filter(space => space.can_manage && space.state === 'open') ?? []
-  const configured = configuredPrincipals(options.env)
-  if (!managed.length || !configured.size) return
+  const configured = teammates(options.env).map(([, member]) => member.principal)
+  if (!managed.length || !configured.length) return
   const team = await options.organization.desk({ policy: options.policy, principal: 'owner', request: { kind: 'operation', operation: { op: 'team' } } })
   if (!('ok' in team)) return
   const known = (team.ok as { members: Record<string, unknown> }).members
-  const waiting = [...configured.keys()].filter(principal => !Object.hasOwn(known, principal))
+  const waiting = configured.filter(principal => !Object.hasOwn(known, principal))
   for (const space of managed) {
     const present = new Set(space.members.map(member => member.principal))
     space.candidates = [...new Set([...(space.candidates ?? []), ...waiting.filter(principal => !present.has(principal))])].sort()

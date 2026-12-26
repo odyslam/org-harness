@@ -473,18 +473,21 @@ function showSpace(space) {
   const person = (principal, label, action) => { const line = node('div', 'person'); line.append(avatar(principal), node('span', 'name', nameOf(principal)), node('span', 'hint', label)); if (action) line.append(action); return line; };
   for (const {principal, role} of space.members)
     people.append(person(principal, principal === space.owner ? 'owner' : role, space.can_manage && principal !== space.owner ? act('Remove', principal, null) : null));
-  const content = [node('p', 'hint', space.goal), node('p', 'hint', 'Only the people listed here can see this space and its history.'), people];
-  if (space.can_manage && space.state === 'open') {
+  const sharing = space.can_manage && space.state === 'open';
+  const content = [node('p', 'hint', space.goal), node('p', 'hint', 'Only people in this space can see it and its history.'), node('h3', undefined, `In this space (${space.members.length})`), people];
+  if (sharing) {
+    // Everyone this person may add is listed as soon as Share opens; nothing to type or expand first.
     const candidates = space.candidates || [];
-    if (candidates.length) { const more = node('div', 'people'); for (const principal of candidates) more.append(person(principal, 'not in this space', act('Add', principal, 'contributor'))); content.push(node('h3', undefined, 'Add teammates'), more); }
-    else content.push(node('p', 'hint', 'Everyone on the team is already here. The organization owner adds new teammates to the team.'));
+    content.push(node('h3', undefined, `Can add (${candidates.length})`));
+    if (candidates.length) { const more = node('div', 'people'); for (const principal of candidates) more.append(person(principal, 'not in this space', act('Add', principal, 'contributor'))); content.push(more); }
+    else content.push(node('p', 'hint', 'Everyone on the team is already in this space. The organization owner adds new teammates to the team.'));
     content.push(problem, dialogForm([['principal', token === 'edge' ? 'Or add by member name or sign-in email' : 'Or add by member name', token === 'edge' ? 'odyslam or name@example.com' : 'odyslam']], 'Add to space', ({principal}) => {
       // The hosted Worker maps a sign-in email to its teammate; a local desk knows only member names.
       if (token !== 'edge' && !/^[A-Za-z0-9._-]+$/.test(principal)) throw new Error(`"${principal}" is not a member name. Pick a teammate above, or enter a name such as odyslam.`);
       return change(principal, 'contributor');
     }));
-  } else content.push(problem);
-  openDialog(space.name, ...content);
+  } else content.push(node('p', 'hint', space.state === 'open' ? 'Only the space owner or the organization owner can add people.' : 'This space is archived, so nobody can be added.'), problem);
+  openDialog(sharing ? `Share ${space.name}` : space.name, ...content);
 }
 
 // Model plan: the owner-only `settings`, `settings_sign_in`, `settings_complete` and `settings_sign_out` commands.
@@ -602,6 +605,9 @@ function render(jump = false) {
   crumb.textContent = parent ? titleOf(parent) : space ? 'Spaces' : 'Private'; crumb.disabled = !parent || !!pending; crumb.title = parent ? 'Back to the main chat' : '';
   const faces = $('#members'); faces.hidden = !space; faces.replaceChildren(...(space?.members || []).slice(0, 4).map(m => avatar(m.principal)));
   if (space?.members.length > 4) faces.append(node('span', 'more', `+${space.members.length - 4}`));
+  const sharing = space?.can_manage && space.state === 'open';
+  if (sharing) faces.append(node('span', 'share', 'Share'));
+  faces.title = sharing ? 'Share this space' : 'Space members'; faces.setAttribute('aria-label', faces.title);
   // The owner's model button opens the plan; others see only the model name.
   const model = $('#model'), [tone, label] = planState(plan);
   model.replaceChildren(); model.disabled = !owner; model.className = owner ? 'model-button' : '';
