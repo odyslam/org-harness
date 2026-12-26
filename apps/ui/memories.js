@@ -12,7 +12,7 @@
   const KIND = {preference: 'Preference', procedure: 'Procedure', reference: 'Reference', feedback: 'Feedback', observation: 'Observation', unspecified: 'Note'};
   const ORIGIN = {user_statement: 'Written by you', source_observation: 'Saved from a document', inference: 'Saved from a suggestion', member_review: 'Reviewed by'};
   const DISMISSED = 'Dismissed in Memories.';
-  let desk = null, membership = null, me = '', saved = null, chats = [], sample = null, problem = null, busy = null, open = false, writing = null;
+  let desk = null, membership = null, me = '', people = {}, saved = null, chats = [], sample = null, problem = null, busy = null, open = false, writing = null;
   // Per card, by key: the member's edits and choices, the last refusal, the loaded document, and a pending forget.
   const forms = new Map(), errors = new Map(), details = new Map(), confirming = new Set();
   const page = document.getElementById('memories'), tab = document.getElementById('view-memories');
@@ -41,7 +41,7 @@
       const [snapshot, sessions, learning] = await Promise.all([api({op: 'snapshot'}), api({op: 'sessions'}).catch(() => ({entries: []})),
         api({op: 'connection_learning', control: {op: 'read'}}).catch(() => null)]);
       sample = learning?.status === 'review' && learning.review.proposal.observation && learning.review.memory?.status === 'editing' ? learning : null;
-      desk = snapshot.desk; membership = snapshot.member?.membership || null; me = snapshot.member?.principal || '';
+      desk = snapshot.desk; membership = snapshot.member?.membership || null; me = snapshot.member?.principal || ''; people = snapshot.people || {};
       const pages = await Promise.all(audiences().map(async ({id}) => {
         const entries = [];
         for (let after = null; ;) {
@@ -249,7 +249,7 @@
     const key = `s:${entry.audience}:${entry.id}`, item = node('article', 'wf-card mem-card mem-saved'); item.dataset.memory = `${entry.audience}:${entry.id}`;
     const shown = details.get(`${key}:${entry.revision}`), state = forms.get(key);
     item.append(cardHead(entry.title, entry.modified_at_ms, chip(entry.audience)));
-    const origin = entry.provenance?.kind === 'member_review' ? `${ORIGIN.member_review} ${entry.provenance.principal === me ? 'you' : entry.provenance.principal}` : ORIGIN[entry.provenance?.kind] || 'Origin unknown';
+    const origin = entry.provenance?.kind === 'member_review' ? `${ORIGIN.member_review} ${entry.provenance.principal === me ? 'you' : people[entry.provenance.principal] || entry.provenance.principal}` : ORIGIN[entry.provenance?.kind] || 'Origin unknown';
     const shared = entry.audience !== 'personal';
     if (state) {
       // Editing replaces this exact revision; a newer save by someone else makes the desk refuse it.

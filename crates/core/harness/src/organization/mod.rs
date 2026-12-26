@@ -29,7 +29,14 @@ pub struct Organization {
     pub members: BTreeMap<PrincipalId, Membership>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spaces: BTreeMap<SpaceId, Space>,
+    /// The display name each member chose for themselves. A member without one
+    /// is shown by principal ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<PrincipalId, String>,
 }
+
+/// The longest display name, in characters.
+pub const NAME_CHARS: usize = 64;
 
 /// A shared space, like a chat channel for research: its own name, goal, members
 /// and notes, owned by the organization rather than by any member. Contributors
@@ -79,7 +86,33 @@ impl Organization {
                 },
             )]),
             spaces: BTreeMap::new(),
+            names: BTreeMap::new(),
         }
+    }
+
+    /// Sets an active member's own display name. An empty name removes it.
+    pub fn set_name(&mut self, actor: &PrincipalId, name: &str) -> Result<(), Error> {
+        self.access(actor)?;
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if name.chars().count() > NAME_CHARS || name.chars().any(char::is_control) {
+            return Err(Error::InvalidInput(format!(
+                "a name is at most {NAME_CHARS} characters"
+            )));
+        }
+        if name.is_empty() {
+            self.names.remove(actor);
+        } else {
+            self.names.insert(actor.clone(), name);
+        }
+        Ok(())
+    }
+
+    /// Display names of active members, for showing people to each other.
+    pub fn active_names(&self) -> BTreeMap<&PrincipalId, &String> {
+        self.names
+            .iter()
+            .filter(|(principal, _)| self.access(principal).is_ok())
+            .collect()
     }
 
     pub fn access(&self, principal: &PrincipalId) -> Result<MemoryAccess, Error> {

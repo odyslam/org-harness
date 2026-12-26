@@ -832,6 +832,11 @@ impl Team {
                     json!({"token":token,"expires":"process_restart_or_reissue_or_membership_change"}),
                 )
             }
+            Operation::ProfileSet { name } => {
+                org.set_name(principal, &name)?;
+                let saved = self.directory.save(&org).await?;
+                Ok(json!({"name":saved.names.get(principal),"revision":saved.revision}))
+            }
             Operation::SpaceCreate { name, goal } => {
                 super::spaces::create(&self.directory, org, principal, name, goal).await
             }
@@ -995,7 +1000,8 @@ impl Team {
                     let host = self.host.snapshot(principal);
                     result["hand_host"] = host.hand_host;
                     result["hand"] = host.hand;
-                    result["member"] = json!({"principal":principal,"owner":owner,"directory_revision":org.revision,"membership":org.members[principal]});
+                    result["member"] = json!({"principal":principal,"name":org.names.get(principal),"owner":owner,"directory_revision":org.revision,"membership":org.members[principal]});
+                    result["people"] = json!(org.active_names());
                     result["spaces"] = super::spaces::list(&org, principal);
                 }
                 Ok(result)

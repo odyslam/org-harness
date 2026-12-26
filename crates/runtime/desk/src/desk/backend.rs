@@ -241,6 +241,10 @@ pub enum Operation {
         principal: PrincipalId,
     },
     Snapshot {},
+    /// Sets the caller's own display name. An empty name clears it.
+    ProfileSet {
+        name: String,
+    },
     SpaceCreate {
         name: String,
         goal: String,
@@ -528,6 +532,7 @@ impl Backend {
             | Operation::WorkflowSet { .. }
             | Operation::TeamSet { .. }
             | Operation::TeamInvite { .. }
+            | Operation::ProfileSet { .. }
             | Operation::SpaceCreate { .. }
             | Operation::SpaceMember { .. }
             | Operation::ArchiveSpace { .. }
