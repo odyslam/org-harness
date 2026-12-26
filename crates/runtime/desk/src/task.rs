@@ -23,6 +23,10 @@ pub enum Command {
         verified_revision: u64,
         expires_at_ms: i64,
     },
+    EventReceipt {
+        id: TaskId,
+        revision: u64,
+    },
     Notify {
         id: TaskId,
         revision: u64,
@@ -87,6 +91,10 @@ pub async fn apply(
     let tasks =
         ScopedTasks::open(sql.clone(), access.scope().clone(), policy.workspace_bytes).await?;
     let delegate = matches!(&command, Command::Delegate { .. });
+    let receipt = matches!(
+        &command,
+        Command::Notify { .. } | Command::EventReceipt { .. }
+    );
     let value = match command {
         Command::Create { id, role, details } | Command::Delegate { id, role, details } => {
             let intent = TaskDelegation {
@@ -175,29 +183,25 @@ pub async fn apply(
             } else {
                 true
             };
-            let (recorded, acknowledged) = tasks.event_delivery(binding, next).await?;
-            if recorded.cause != (ResumeCause::ExternalEvent { source, event }) {
+            let delivery = tasks.event_delivery(binding, next).await?;
+            if delivery.0.cause != (ResumeCause::ExternalEvent { source, event }) {
                 return Err(Error::RequestConflict.into());
             }
-            let (request, _) = task_event_turn(access.scope(), &recorded)?;
-            let attempts =
-                TaskAttempts::open(sql, access.scope().clone(), policy.workspace_bytes).await?;
-            let latest = attempts.at(binding, next).await?;
+            let mut receipt =
+                event_receipt(&tasks, binding, delivery, sql, policy.workspace_bytes).await?;
+            receipt["duplicate"] = repeated.into();
+            receipt
+        }
+        Command::EventReceipt { id, revision } => {
             let current = tasks.read(&id).await?;
-            current.authorize(binding)?;
-            let status = match latest {
-                Some(attempt) => match attempt.state {
-                    AttemptState::Reserved { .. } => "reserved",
-                    AttemptState::Finished { .. } => "finished",
-                    AttemptState::Failed { .. } => "failed",
-                },
-                _ if current.revision() != next => "superseded",
-                _ => "persisted",
-            };
-            if directory.load().await?.access(member)?.scope() != access.scope() {
-                return Err(Error::AccessDenied.into());
-            }
-            json!({"request":request,"revision":next,"duplicate":repeated,"outbox_acknowledged":acknowledged,"worker":status})
+            event_receipt(
+                &tasks,
+                current.binding(),
+                tasks.event_delivery(current.binding(), revision).await?,
+                sql,
+                policy.workspace_bytes,
+            )
+            .await?
         }
         Command::List {} => serde_json::to_value(tasks.list().await?)?,
         Command::Read { id } => serde_json::to_value(tasks.read(&id).await?)?,
@@ -229,8 +233,39 @@ pub async fn apply(
             serde_json::to_value(report)?
         }
     };
+    if receipt && directory.load().await?.access(member)?.scope() != access.scope() {
+        return Err(Error::AccessDenied.into());
+    }
     budget(&value, policy.workspace_bytes)?;
     Ok(value)
+}
+
+async fn event_receipt(
+    tasks: &ScopedTasks,
+    binding: &SessionBinding,
+    (event, acknowledged): (TaskEvent, bool),
+    sql: Arc<dyn nanocode_durability_core::Sql + Send + Sync>,
+    bytes: NonZeroUsize,
+) -> Result<Value> {
+    let revision = event.revision;
+    let (request, _) = task_event_turn(tasks.scope(), &event)?;
+    let attempts = TaskAttempts::open(sql, tasks.scope().clone(), bytes).await?;
+    let latest = attempts.at(binding, revision).await?;
+    let current = tasks.read(&event.task).await?;
+    current.authorize(binding)?;
+    let worker = match latest {
+        Some(attempt) => match attempt.state {
+            AttemptState::Reserved { .. } => "reserved",
+            AttemptState::Finished { .. } => "finished",
+            AttemptState::Failed { .. } => "failed",
+        },
+        None if current.revision() != revision => "superseded",
+        None => "persisted",
+    };
+    let model_input = tasks.model_input(binding, revision, &request).await?;
+    Ok(
+        json!({"request":request,"revision":revision,"outbox_acknowledged":acknowledged,"worker":worker,"model_input":model_input}),
+    )
 }
 
 pub fn next_runnable<'a>(tasks: &'a [Task], previous: &[TaskAttempt]) -> Option<&'a Task> {

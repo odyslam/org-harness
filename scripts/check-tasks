@@ -132,10 +132,17 @@ try:
     task(dict(arm,revision=waiting['revision'],change={'command':'answer','request':'release-1','answer':'Yes'}),409)
     first=task(notice)
     assert not first['duplicate'] and not first['outbox_acknowledged'] and first['worker']=='persisted'
+    query={'command':'event_receipt','id':'watch','revision':first['revision']}
+    task(query,409,colleague)
+    assert task(query)=={key:value for key,value in first.items() if key!='duplicate'}
     stop();start()
     admitted=task({'command':'admit','id':'watch'})
     assert len(admitted)==1 and admitted[0]['status']=='queued'
     replay=task(notice)
+    task(query,401,colleague)
+    task(dict(query,model_input='model_responded'),400)
+    assert task(query)=={key:value for key,value in replay.items() if key!='duplicate'}
+    assert first['model_input'] == replay['model_input'] == 'unconfirmed'
     assert replay['duplicate'] and replay['outbox_acknowledged'] and replay['request']==first['request']
     assert task({'command':'admit','id':'watch'})==admitted
     task(dict(arm,revision=first['revision'],change={'command':'cancel','reason':'Owner stopped the task'}))

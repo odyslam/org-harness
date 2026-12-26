@@ -94,7 +94,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   if (request.headers.get('content-type') !== 'application/json') return json(415, { error: 'JSON required' })
   const body = await Body.read(request, { limit: Host.deskBytes, tooLarge: 'Request exceeds the desk byte policy', invalid: 'Invalid operation encoding' })
   if ('error' in body) return json(body.status, { error: body.error })
-  let operation: { op?: unknown }
+  let operation: { op?: unknown; command?: { command?: unknown } }
   try { operation = JSON.parse(body.text) } catch { return json(400, { error: 'Invalid operation or fields' }) }
   if (typeof operation?.op !== 'string') return json(400, { error: 'Operation name required' })
   const op = operation.op
@@ -162,7 +162,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   }
   let reply: DeskReply
   try {
-    if (op === 'tasks' && who.principal === Host.taskMember) {
+    if (op === 'tasks' && operation.command?.command !== 'event_receipt' && who.principal === Host.taskMember) {
       const directory = Host.directory(env)
       await directory.wake()
       try { reply = await desk(control) }

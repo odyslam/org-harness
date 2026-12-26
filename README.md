@@ -80,7 +80,7 @@ one change through those boundaries.
 | Understand what a model sees | [Brain composition](docs/BRAIN.md), [prompt lifecycle](docs/PROMPTS.md), [SQL memory in the loop](docs/ORGANIZATION-MEMORY.md#sql-memory-in-the-loop), [procedures and accounts](docs/CATALOG.md) |
 | Run or embed a host | [Local API](docs/LOCAL-DESK.md), [Cloudflare routes](docs/CLOUDFLARE.md), [provider support](docs/BACKENDS.md) |
 | Teach a correction and check its audience | [Memory and learning](docs/ORGANIZATION-MEMORY.md), [starter procedures](docs/ORGANIZATION-MEMORY.md#starter-procedures), [related notes and conflicts](docs/ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes), [hosted review](docs/CLOUDFLARE.md#hosted-proposal-review-api) |
-| Resume work after a question, timer or direct reply | [Task lifecycle](docs/TASKS.md#lifecycle), [approval and recovery](docs/ACTIONS.md) |
+| Resume work after a question, timer or direct reply | [Task lifecycle](docs/TASKS.md#lifecycle), [event receipts](docs/TASKS.md#task-event-receipts), [approval and recovery](docs/ACTIONS.md) |
 | Save a versioned file or compute offline | [Deliverables](docs/DELIVERABLES.md), [workbench](docs/WORKBENCH.md) |
 | Integrate a department workflow | [Foundation boundary](docs/FOUNDATION.md#optional-workflows), [optional CRM example](docs/CRM.md) |
 | Assess a claim | [Checked contracts](docs/IDEAS.md#verification-map), [scope decisions](docs/IDEAS.md#scope-decisions), [organizational outcomes](docs/IDEAS.md#organizational-week) |

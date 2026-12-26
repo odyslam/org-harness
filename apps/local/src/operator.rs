@@ -483,12 +483,20 @@ pub(crate) fn execute_open(
             };
         let mut tools = brain.tools(factory)?;
         let tasks = brain.tasks().clone();
+        let mut client = client;
         let task_log = if task_mode {
             let log =
                 crate::task::prepare(sql.clone(), &tasks, &binding, policy.request_bytes).await?;
-            if log.pending().await?.is_empty() {
-                return Err("task has no queued continuation; start it, answer its question, or tick a due follow-up first".into());
-            }
+            let pending = log.pending().await?;
+            let [queued] = pending.as_slice() else {
+                return Err("task requires one queued continuation; start it, answer its question, or tick a due follow-up first".into());
+            };
+            client = client.with_http_layer(org_harness::tasks::TaskInputLayer::new(
+                tasks.clone(),
+                &binding,
+                queued,
+                model.backend.as_str(),
+            )?);
             prompt_context = prompt_context.task(tasks.clone(), policy.request_bytes)?;
             let readback = match &input {
                 Execution::AutomaticTask { readback, .. } => readback.as_deref().cloned(),

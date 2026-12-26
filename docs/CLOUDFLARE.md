@@ -550,9 +550,12 @@ The full Rust control RPC supports canonical action/task operations; the narrowe
 workspace/chat routes do not compose human answers or binary attachments.
 Task-attached sessions are refused by foreground admission unless the host presents
 the exact admitted task event (see [hosted execution](TASKS.md#hosted-execution)).
-The example Worker coordinates task and review alarms. Live acceptance remains open.
-Space scopes stay rejected until authenticated sender admission and space-owned
-grants are composed. No presentation is bundled.
+The session checks the outgoing task request in Rust. Only the event revision
+and request ID travel back to the organization for the
+[receipt](TASKS.md#task-event-receipts) after a match. Reading a receipt
+does not schedule a turn. [Space replies](#hosted-workspace-api) cannot
+record private task input. The example Worker coordinates task and review
+alarms. Live acceptance remains open.
 
 ### Private scheduled memory review
 

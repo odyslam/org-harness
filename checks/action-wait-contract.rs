@@ -566,7 +566,11 @@ async fn reply_watch(
     advance_due_tasks(tasks, 30).await?;
     advance_due_tasks(tasks, 31).await?;
     let event = tasks.event_at(binding, 9).await?;
-    let (_, prompt) = task_event_turn(tasks.scope(), &event)?;
+    let (request, prompt) = task_event_turn(tasks.scope(), &event)?;
+    assert_eq!(
+        tasks.model_input(binding, event.revision, &request).await?,
+        ModelInput::Unconfirmed
+    );
     assert!(!prompt.contains("private-reply") && !prompt.contains("remote"));
     if expiry {
         assert!(matches!(event.cause, ResumeCause::ReplyExpired { .. }));

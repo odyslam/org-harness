@@ -219,18 +219,45 @@ Redelivery of the same notification returns the stable request ID with
 message body. It cannot answer a question, override an instruction or grant
 effect authority. The worker must verify current source evidence.
 
+Upgrade all readers before arming a wait. Older readers cannot decode
+`waiting_for_event` or `external_event`.
+
+## Task event receipts
+
+Use the **event revision** returned by `notify` (3 in this example), or the
+revision on a task attempt. Read it without reissuing a signal or waking a
+worker. The same command covers starts, answers, follow-ups, verified action
+waits and reply watches.
+
+```json
+{"op":"tasks","command":{"command":"event_receipt","id":"watch","revision":3}}
+```
+
+Both `notify` and `event_receipt` return the stable request ID, event revision
+and three independent observations. Only `notify` reports `duplicate`.
+
 - `outbox_acknowledged` records handling of the outbox entry, including an
   obsolete event. It cannot prove that the agent ran.
 - `worker` reports `persisted` before a reservation, `reserved` while the
   execution outcome is unresolved, and `finished` or `failed` on settlement.
   `superseded` means the task moved on and its current attempt no longer
   establishes the event outcome. Inspect canonical task state before acting.
-- Manual inbox admission can acknowledge the outbox without a worker attempt.
-  A finished worker turn can still require human input or review. Neither
-  worker settlement nor task acceptance verifies an external effect.
+- `model_input` records the strongest evidence for that exact event in the
+  [native loop](PROMPTS.md#attached-tasks). A later task revision keeps its
+  own receipt.
 
-Upgrade all readers before arming a wait. Older readers cannot decode
-`waiting_for_event` or `external_event`.
+| `model_input` | What the host observed |
+| --- | --- |
+| `unconfirmed` | No matching evidence. This includes queued or superseded work, rejected or clipped requests, older records and lost receipts. |
+| `http_success` | A provider request contained the complete event prompt as the current user input and returned HTTP 2xx. The response stream may still fail. |
+| `model_responded` | After that request, nanocode reached a tool call or turn stop for the same root session and turn. The guard can still block the tool or stop. |
+
+Manual admission can acknowledge an event without a worker attempt. A failed
+worker can have a model response. No receipt proves comprehension, task
+acceptance, approval or an external effect. Never resend work on the strength
+of a missing receipt. Inspect task state, private history and action readback
+before recovery. SQL binds the receipt to the private scope, session, task,
+revision and request. It adds no prompt, message body or shared memory entry.
 
 ## Verified action waits
 
@@ -268,8 +295,9 @@ Rust integrations pass a `ReadbackRoute` to `TaskTools::with_readback` or
    Missing, failed or reserved attempts need settlement or explicit recovery. Pending copy, endorsement, edits, dismissal, dispatch,
    uncertainty and provider acceptance alone cannot resume the task.
 3. A match commits `action_verified` and a new task revision together. The
-   original inbox uses the same request on redelivery. Check the attempt
-   and reviewable work separately. Readback grants no approval and proves
+   original inbox uses the same request on redelivery. Check the
+   [event receipt](#task-event-receipts) for that revision and review the
+   resulting work separately. Readback grants no approval and proves
    neither a reply nor the business outcome.
 
 Inspect the task and action together. If a draft was superseded, dismissed
@@ -333,8 +361,12 @@ per task. Existing desk and nanocode state
 formats do not change. The native inbox uses the task's existing session ID.
 
 Starts, answers, due check-ins, matching notifications and explicit follow-ups
-atomically save their outbox event. Delivery uses a deterministic request ID and flushes native admission
-before acknowledging the outbox. A restart between these steps reuses that admission.
+atomically save their outbox event. Each event has a deterministic request ID.
+The local relay flushes native admission before acknowledging a runnable event.
+A restart between these steps reuses that admission. The hosted scheduler
+acknowledges through the reserved revision before dispatch. A newer event
+stays pending. Both paths track [input evidence](#task-event-receipts)
+separately.
 
 The host cancels superseded queued events before dispatch. It refuses automatic
 replay when a prior native inbox turn remains `running`. Inspect native history

@@ -204,10 +204,15 @@ fn desk_serves_http_during_inference_and_automatically_resumes_answer_and_due_ch
         let during = api(url, token, json!({"op":"snapshot"}), StatusCode::OK).await?;
         assert_eq!(during["task_worker"]["active"], true);
         assert_eq!(during["task_attempts"][0]["state"]["status"], "reserved");
+        let receipt = json!({"op":"tasks","command":{"command":"event_receipt","id":"release","revision":during["task_attempts"][0]["revision"]}});
+        let pending = api(url,token,receipt.clone(),StatusCode::OK).await?;
+        assert_eq!(pending["outbox_acknowledged"],true);
+        assert_eq!(pending["model_input"],"unconfirmed");
         api(url, token, json!({"op":"tasks","command":{"command":"admit","id":"release"}}), StatusCode::CONFLICT).await?;
         api(url, token, json!({"op":"sweep"}), StatusCode::OK).await?;
         release.store(true, Ordering::SeqCst);
         let question = wait_state(url, token, "waiting_for_input").await?;
+        assert_eq!(api(url,token,receipt.clone(),StatusCode::OK).await?["model_input"],"model_responded");
         api(url, token, json!({"op":"tasks","command":{"command":"change","id":"release","revision":question["revision"],"change":{"command":"answer","request":question["state"]["request"],"answer":"Release A"}}}), StatusCode::OK).await?;
         let outcome = wait_state(url, token, "reviewable").await?;
         assert_eq!(outcome["binding"]["session"], created["binding"]["session"]);
@@ -255,6 +260,9 @@ fn verified_action_resumes_the_same_local_worker_task_once() -> Result<()> {
         let done=restarted.tasks.read(&id).await?;
         done.authorize(waiting.binding())?;
         assert_eq!(done.revision(),5);
+        let verified = restarted.tasks.event_at(done.binding(),4).await?;
+        let (request,_) = task_event_turn(restarted.tasks.scope(),&verified)?;
+        assert_eq!(restarted.tasks.model_input(done.binding(),4,&request).await?,ModelInput::ModelResponded);
         assert!(matches!(done.state(),TaskState::Reviewable{summary} if summary.contains("No reply confirmed")));
         assert!(!restarted.step(||panic!("readback replay")).await?);
         assert_eq!(calls.load(Ordering::SeqCst),4);
@@ -630,6 +638,73 @@ fn timeout_shuts_down_runtime_and_does_not_replay_or_block_another_task() -> Res
 }
 
 #[test]
+fn rejected_and_incomplete_responses_never_prove_a_model_reply_or_retry() -> Result<()> {
+    struct Incomplete(StatusCode);
+    impl HttpTransport for Incomplete {
+        fn post(
+            &self,
+            _: HttpRequest,
+        ) -> HttpFuture<'_, std::result::Result<HttpResponse, HttpError>> {
+            Box::pin(async move {
+                let mut headers = HeaderMap::new();
+                headers.insert(
+                    "content-type",
+                    HeaderValue::from_static("text/event-stream"),
+                );
+                Ok(HttpResponse::new(
+                    self.0,
+                    headers,
+                    Box::pin(nanocode_sync::stream::once(async {
+                        Ok(b"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"rejected\"}}\n\n".to_vec())
+                    })),
+                ))
+            })
+        }
+    }
+    runtime()?.block_on(Box::pin(async {
+        for (status, expected) in [
+            (StatusCode::BAD_REQUEST, ModelInput::Unconfirmed),
+            (StatusCode::OK, ModelInput::HttpSuccess),
+        ] {
+            let (_, policy, sql, mut worker) = fixture().await?;
+            create(&policy, sql, "review").await?;
+            assert!(
+                worker
+                    .step(|| Ok(ClaudeClient::messages_api(
+                        "https://api.anthropic.com/v1",
+                        "synthetic-not-a-key",
+                        Duration::from_secs(15),
+                        Duration::from_secs(15),
+                    )?
+                    .with_transport(Incomplete(status))
+                    .into()))
+                    .await?
+            );
+            let task = worker.tasks.read(&TaskId::new("review")?).await?;
+            let event = worker.tasks.latest_event(task.binding()).await?.unwrap();
+            let (request, _) = task_event_turn(worker.tasks.scope(), &event)?;
+            assert_eq!(
+                worker
+                    .tasks
+                    .model_input(task.binding(), event.revision, &request)
+                    .await?,
+                expected
+            );
+            assert!(matches!(
+                worker.attempts.list().await?[0].state,
+                AttemptState::Failed { .. }
+            ));
+            assert!(
+                !worker
+                    .step(|| panic!("failed transport was replayed"))
+                    .await?
+            );
+        }
+        Ok(())
+    }))
+}
+
+#[test]
 fn tiny_wire_budget_never_reaches_transport_and_failed_reservation_stays_visible() -> Result<()> {
     runtime()?.block_on(Box::pin(async {
         let (_, policy, sql, mut worker) = fixture().await?;
@@ -642,6 +717,16 @@ fn tiny_wire_budget_never_reaches_transport_and_failed_reservation_stays_visible
                 .await?
         );
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let task = worker.tasks.read(&TaskId::new("a")?).await?;
+        let event = worker.tasks.latest_event(task.binding()).await?.unwrap();
+        let (request, _) = task_event_turn(worker.tasks.scope(), &event)?;
+        assert_eq!(
+            worker
+                .tasks
+                .model_input(task.binding(), event.revision, &request)
+                .await?,
+            ModelInput::Unconfirmed
+        );
         assert!(matches!(
             worker.attempts.list().await?[0].state,
             AttemptState::Failed { .. }
@@ -669,6 +754,16 @@ fn all_enabled_backends_preserve_automatic_question_answer_and_review_boundaries
                     .await?
             );
             let task = worker.tasks.read(&TaskId::new("native-task")?).await?;
+            let event = worker.tasks.latest_event(task.binding()).await?.unwrap();
+            let (request_id, _) = task_event_turn(worker.tasks.scope(), &event)?;
+            assert_eq!(
+                worker
+                    .tasks
+                    .model_input(task.binding(), event.revision, &request_id)
+                    .await?,
+                ModelInput::ModelResponded,
+                "{kind}"
+            );
             let TaskState::WaitingForInput { request, .. } = task.state() else {
                 return Err("expected durable question".into());
             };
@@ -696,6 +791,16 @@ fn all_enabled_backends_preserve_automatic_question_answer_and_review_boundaries
                     .await?
             );
             let task = worker.tasks.read(&TaskId::new("native-task")?).await?;
+            let event = worker.tasks.latest_event(task.binding()).await?.unwrap();
+            let (request_id, _) = task_event_turn(worker.tasks.scope(), &event)?;
+            assert_eq!(
+                worker
+                    .tasks
+                    .model_input(task.binding(), event.revision, &request_id)
+                    .await?,
+                ModelInput::ModelResponded,
+                "{kind}"
+            );
             assert!(matches!(task.state(), TaskState::Reviewable { .. }));
             assert!(
                 !worker

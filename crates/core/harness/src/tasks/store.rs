@@ -3,6 +3,9 @@ use super::*;
 mod action;
 #[path = "delegation.rs"]
 mod delegation;
+#[path = "input.rs"]
+mod input;
+pub use input::{ModelInput, task_event_turn};
 #[path = "lineage.rs"]
 mod lineage;
 #[path = "reply_store.rs"]
@@ -53,6 +56,10 @@ impl ScopedTasks {
                 },
                 SqlStatement {
                     sql: OUTBOX,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: input::SCHEMA,
                     params: vec![],
                 },
                 SqlStatement {
