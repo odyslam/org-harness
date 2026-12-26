@@ -13,7 +13,9 @@ const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
 const origin = `http://127.0.0.1:${port}`
 
 http.createServer(async (request, response) => {
-  if (request.method === 'POST' && request.url === '/api') {
+  // A chat link (/?chat=ID or /?space=ID) loads the same page; the client reads the query.
+  const path = new URL(request.url, origin).pathname
+  if (request.method === 'POST' && path === '/api') {
     // Same check the desk makes, applied to this origin, then the request goes out as the desk's own origin.
     if (request.headers.origin && request.headers.origin !== origin) { response.writeHead(403).end(); return }
     const headers = { 'content-type': request.headers['content-type'] || '', ...(request.headers.authorization ? { authorization: request.headers.authorization } : {}) }
@@ -25,7 +27,7 @@ http.createServer(async (request, response) => {
     request.pipe(upstream)
     return
   }
-  const file = request.method === 'GET' && files[request.url]
+  const file = request.method === 'GET' && Object.hasOwn(files, path) && files[path]
   if (!file) { response.writeHead(404).end(); return }
   response.writeHead(200, { 'content-type': `${file[1]}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
     'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })

@@ -27,7 +27,7 @@ const button = (text, action) => { const b = node('button', undefined, text); b.
 
 // Access: the desk's private URL carries #token=…; keep it for this tab only.
 let token = new URLSearchParams(location.hash.slice(1)).get('token');
-if (token) { sessionStorage.setItem('desk-token', token); history.replaceState(null, '', location.pathname); }
+if (token) { sessionStorage.setItem('desk-token', token); history.replaceState(null, '', location.pathname + location.search); }
 token = token || sessionStorage.getItem('desk-token');
 // Edge session: a host that signs the browser in at its edge (for example Cloudflare Access) marks the page. No desk token exists then.
 if (document.documentElement?.dataset.session === 'edge') token = 'edge';
@@ -42,6 +42,24 @@ let member = '', query = '', spacesEnabled = false, owner = false;
 let plan = null;          // the owner's last `settings` reply: the model plan the desk host configured and its sign-in state
 let sending = false, ready = false, reviewed = null, problem = null, authGeneration = 0;
 
+// Links: the address names the open chat (?chat=ID) or space (?space=ID), so it can be shared, reloaded, opened in
+// another tab and walked with back and forward. Access sign-in keeps the path and query, not a #fragment.
+// An ID grants nothing: a link opens only a chat or space already in this member's own lists, and anything else
+// shows as unavailable without asking the desk about it, so a link never reveals or opens someone else's chat.
+// The breadcrumb's parents have addresses too: ?view=spaces lists the spaces, ?view=chats the private chats.
+const linkOf = session => location.pathname + (!session ? '' : session.startsWith('space:') ? `?space=${encodeURIComponent(session.slice(6))}` : `?chat=${encodeURIComponent(session)}`);
+const LISTS = {spaces: 'Spaces', chats: 'Private chats'};
+const listLink = name => `${location.pathname}?view=${name}`;
+function linked() {
+  const params = new URLSearchParams(location.search), space = params.get('space'), chat = params.get('chat');
+  return space ? `space:${space}` : chat && !chat.startsWith('space:') ? chat : null;
+}
+function listed() { const name = new URLSearchParams(location.search).get('view'); return !linked() && Object.hasOwn(LISTS, name || '') ? name : null; }
+const showLink = (replace = false) => { const href = listing ? listLink(listing) : linkOf(current); if (location.pathname + location.search !== href) history[replace ? 'replaceState' : 'pushState'](null, '', href); };
+let missing = linked();   // the chat or space the address names that is not open: still loading, or unavailable to this member
+let listing = listed();   // the list page shown in place of a chat, if any
+if (listing) view = 'all'; // whose sidebar holds the same lists
+
 // Pins and read markers are display state for this browser. They hold IDs only, never message text.
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* display state only */ } };
@@ -50,7 +68,7 @@ let pins = stored('chat-pins', []), seen = stored('chat-seen', null);
 
 function lock() {
   authGeneration++; token = null; sessionStorage.removeItem('desk-token');
-  chats = []; spaces = []; current = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; held = null; reviewed = null; host = {enabled: false}; member = ''; query = '';
+  chats = []; spaces = []; current = null; missing = null; listing = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; held = null; reviewed = null; host = {enabled: false}; member = ''; query = '';
   owner = false; plan = null; planLink = null; planProblem = null; planBusy = false; planConfirm = null; planCode = ''; clearTimeout(planTimer);
   $('#message').value = ''; $('#search').value = ''; problem = 'Access expired. Open a fresh private desk URL.';
   render();
@@ -122,7 +140,8 @@ async function loadChats(quiet = false) {
     const shared = await Promise.all((snapshot.spaces || []).map(s => spaceTurns(s.id, chatOf(spaceKey(s.id))?.turns).then(turns => ({session: spaceKey(s.id), space: s.id, kind: 'space', turns}), () => null)));
     if (!token) return;
     spacesEnabled = Array.isArray(snapshot.spaces); spaces = snapshot.spaces || []; chats = [...loaded, ...shared.filter(Boolean)]; sortChats(); ready = true;
-    if (current?.startsWith('space:') && !chatOf(current)) current = null; // removed from that space
+    if (current?.startsWith('space:') && !chatOf(current)) { missing = current; current = null; } // removed from that space: say so, open nothing else
+    if (missing && chatOf(missing)) { held = inboxGroup(rootOf(chatOf(missing))); current = missing; missing = null; reviewed = null; }
     if (!seen) { seen = Object.fromEntries(chats.filter(c => c.turns.length).map(c => [c.session, c.turns.at(-1).request])); store('chat-seen', seen); }
     problem = null;
   } catch (error) { problem = error.message; }
@@ -141,7 +160,7 @@ async function openChat(session) {
   if (pending) return;
   const root = rootOf(chatOf(session));
   if (root !== rootOf(chatOf(current))) held = root ? inboxGroup(root) : null;
-  current = session; reviewed = null; problem = null; render(true); $('#message').focus();
+  current = session; missing = null; listing = null; reviewed = null; problem = null; showLink(); render(true); $('#message').focus();
   if (!session) return;
   try { await loadChat(session); } catch (error) { problem = error.message; }
   render(true);
@@ -166,6 +185,7 @@ async function submit() {
       const {session, digest} = job.review;
       await api({op: 'session_create', session, role: 'executive', previous: null, digest});
       job.session = current = session;
+      showLink(true); // the new chat takes the place of the blank one in history
     }
     await api({op: 'conversation_send', session: job.session, request: job.request, prompt: job.prompt, after: job.after, acknowledge: job.acknowledge});
     pending = null; reviewed = null;
@@ -371,11 +391,18 @@ function row(chat, where) {
   return [wrap, list];
 }
 // Where the main chat started a thread, show it as a card that opens the thread.
+// It is a link, so it also opens in a new tab. The list pages use the same card for spaces and private chats.
 function threadCard(thread) {
-  const card = button('', () => openChat(thread.session)), text = node('span', 'row-text'); card.className = 'thread-card'; card.disabled = !!pending;
+  const card = appLink(node('a', 'thread-card'), linkOf(thread.session)), text = node('span', 'row-text');
   text.append(node('span', 'name', titleOf(thread)), node('span', 'detail', latest(thread)));
-  card.append(mark(thread.kind === 'hand' ? 'hand' : 'globe', thread.session), text, isRunning(thread) ? node('span', 'spin') : node('span', 'state', 'Open'));
+  card.append(isSpaceChat(thread) ? mark('knot', thread.space) : mark(thread.kind === 'hand' ? 'hand' : 'globe', thread.session), text, isRunning(thread) ? node('span', 'spin') : node('span', 'state', 'Open'));
   return card;
+}
+// A plain click on an app link navigates in place; a modified or middle click, or the context menu, opens it the browser's way.
+function appLink(a, href) {
+  a.href = href;
+  a.addEventListener('click', e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(a.getAttribute('href')); });
+  return a;
 }
 function section(title, action) { const head = node('div', 'section'); head.append(node('span', undefined, title), node('span', 'line')); if (action) head.append(action); return head; }
 
@@ -587,9 +614,12 @@ function render(jump = false) {
   const chat = chatOf(current), last = lastTurn(), running = isRunning(chat), space = currentSpace();
   markSeen(); renderSidebar(); window.activity?.sync();
 
-  const parent = chat?.parent && rootOf(chat), crumb = $('#crumb');
-  $('#title').textContent = chat ? titleOf(chat) : 'New chat';
-  crumb.textContent = parent ? titleOf(parent) : space ? 'Spaces' : 'Private'; crumb.disabled = !parent || !!pending; crumb.title = parent ? 'Back to the main chat' : '';
+  const parent = chat?.parent && rootOf(chat), crumb = $('#crumb'), inSpaces = !!space || !!missing?.startsWith('space:');
+  $('#title').textContent = listing ? LISTS[listing] : chat ? titleOf(chat) : missing ? (ready ? 'Unavailable' : 'Opening…') : 'New chat';
+  // Each crumb above the current page is a link to that page; a list page is the top, so it has none.
+  crumb.textContent = parent ? titleOf(parent) : inSpaces ? 'Spaces' : 'Private'; crumb.href = parent ? linkOf(parent.session) : listLink(inSpaces ? 'spaces' : 'chats');
+  crumb.title = parent ? 'Back to the main chat' : inSpaces ? 'All spaces' : 'All private chats'; crumb.setAttribute('aria-disabled', String(!!pending));
+  crumb.hidden = $('.chat-head .slash').hidden = !!listing;
   $('#members').hidden = !space;
   // The owner's model button opens the plan; others see only the model name.
   const model = $('#model'), [tone, label] = planState(plan);
@@ -625,7 +655,19 @@ function render(jump = false) {
     if (shown) thread.append(meta(answer));
   }
   if (pending && !chat?.turns.some(t => t.request === pending.request)) thread.append(pending.choice ? pickedLine({prompt: pending.prompt}, pending.prompt.replace(/^@agent\s+/i, '')) : bubble('mine', pending.prompt), sending ? working('Sending…') : node('div', 'status', 'Not confirmed'));
-  if (!thread.children.length) {
+  if (listing) {
+    const spaced = listing === 'spaces', items = spaced ? spaces.map(s => chatOf(spaceKey(s.id))).filter(Boolean) : chats.filter(c => !c.parent && !spaceOf(c.space));
+    const top = node('div', 'list-top'), add = button(spaced ? 'New space' : 'New chat', () => spaced ? newSpace() : openChat(null)); add.className = 'secondary';
+    top.append(node('p', 'hint', spaced ? 'Shared chats with colleagues. Members see the whole history.' : 'Your own chats with the agent. Only you see them.'));
+    if (!spaced || spacesEnabled) top.append(add);
+    const cards = node('div', 'thread-cards'); cards.append(...items.map(threadCard));
+    if (ready) thread.append(top, items.length ? cards : node('div', 'none', spaced ? (spacesEnabled ? 'No spaces yet' : 'This desk has no spaces.') : 'No private chats yet'));
+  } else if (missing && ready) {
+    // One message whether the chat was deleted or is someone else's, so a link reveals nothing about it.
+    const kind = missing.startsWith('space:') ? 'space' : 'chat', lost = node('div', 'welcome', `This ${kind} is not available`);
+    lost.append(node('p', 'hint', `It may have been deleted, or it is not shared with ${nameOf(member) || 'you'}. Check you are signed in with the right account, or choose a chat from the list.`));
+    thread.append(lost);
+  } else if (!thread.children.length && !missing) {
     const welcome = node('div', 'welcome', space ? space.name : 'What can I help with?');
     if (space) welcome.append(node('p', 'hint', space.goal)); thread.append(welcome);
   }
@@ -639,6 +681,7 @@ function render(jump = false) {
   let blocked = true;
   if (pending && !sending) tell(problem || 'Not confirmed.', ['Retry', submit], ['Edit', discard]);
   else if (problem) tell(problem, ...(token ? [['Reload', () => loadChats()]] : []));
+  else if (missing || listing) { /* the thread says it is opening or unavailable, or lists chats; nothing can be sent */ }
   else if (space?.role === 'viewer') tell('You can read this space, but not write in it.');
   else if (space && space.state !== 'open') tell('This space is archived. You can read it, but not write in it.');
   else if (!ready || (running && !space) || sending) { /* the thread already shows progress */ }
@@ -651,6 +694,7 @@ function render(jump = false) {
   else blocked = false;
   const offer = offerOf(blocked); renderChoices(offer);
 
+  $('.foot').hidden = !!listing || !!missing; // nothing to send on a list page or an unavailable link
   const typed = !!$('#message').value.trim();
   // In a space, others keep writing while the agent works, so Stop shows only when the box is empty.
   const stops = running && !(space && typed) && space?.role !== 'viewer';
@@ -690,10 +734,20 @@ $('#composer').addEventListener('submit', e => {
   message.value = ''; grow(); submit();
 });
 $('#new-chat').addEventListener('click', () => openChat(null));
+// Opens what the address names, the way a pasted link does: after back and forward, and for links inside the app.
+function route() {
+  if (document.body.dataset.page) $('#view-inbox').click(); // leave Workflows or Memories for the chat
+  const target = linked(), list = listed();
+  if (list) { current = null; missing = null; listing = list; held = null; view = 'all'; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); render(true); return; }
+  if (target && !chatOf(target)) { current = null; listing = null; missing = target; held = null; render(true); return; }
+  openChat(target);
+}
+function navigate(href) { if (pending) return; history.pushState(null, '', href); route(); }
+addEventListener('popstate', () => { if (pending) showLink(); else route(); }); // stay with a message in flight
+appLink($('#crumb'), listLink('chats'));
 for (const name of ['inbox', 'all']) $(`#view-${name}`).addEventListener('click', () => { view = name; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
 $('#model').addEventListener('click', showPlan);
 $('#members').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
-$('#crumb').addEventListener('click', () => { const chat = chatOf(current); if (chat?.parent) openChat(chat.parent); });
 $('#pin').addEventListener('click', () => { pins = pins.includes(current) ? pins.filter(id => id !== current) : [...pins, current]; store('chat-pins', pins); render(); });
 const search = $('#search');
 search.addEventListener('input', () => { query = search.value; renderSidebar(); });

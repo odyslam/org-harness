@@ -994,7 +994,10 @@ Object class names are stable.
 - **Chat client:** the build bundles the `apps/ui` files (`host/ui.mjs`). After
   Access sign-in, GET `/` and each file name return them with `no-store` and a
   same-origin content policy. The page carries the edge-session marker, so it
-  holds no token. Other pages and old model-form routes return 404.
+  holds no token. Chat links such as `/?chat=ID`, `/?space=ID` and `/?view=spaces` return
+  the same page, which opens only what the member's own lists hold
+  ([chat links](LOCAL-DESK.md#preview-the-chat-ui)). Other pages and old
+  model-form routes return 404.
 - **Conversations:** a desk session runs in its own session object, with the binding
   that the desk registered.
 - **Tasks** — the directory routes a single owner alarm to Rust
