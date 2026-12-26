@@ -116,5 +116,6 @@ artifact checks. [Offline Nanoeval](docs/SDK.md#offline-nanoeval) checks
 behavior under scripts. The [live comparison](docs/SDK.md#live-codex-comparison)
 and [live memory exercise](docs/BACKENDS.md#opt-in-live-model-memory-check)
 require separate permission and can spend quota. The [launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes)
-reports its own historical results. Local checks establish neither production
-readiness nor effectiveness on real organizational work.
+supplied a reviewed decision. The [routing trial](docs/IDEAS.md#routing-transfer-trial)
+left discovery to the model. Both use synthetic organizations. Real workloads
+and production deployments need separate validation.

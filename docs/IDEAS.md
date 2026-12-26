@@ -7,7 +7,9 @@ Local workerd checks the resulting state with scripted choices.
 In the [latest launch trial](#launch-trial-after-recovery-changes), the
 harness refreshed and verified the engineer’s existing checklist on all
 four first attempts. Three of four complete launches passed unaided.
-The same two synthetic cases ran twice each.
+The same two synthetic cases ran twice each. In the separate
+[routing trial](#routing-transfer-trial), both arms discovered a stale
+guide and proposed the right change in both cases.
 
 **Every capability has a decision.** The main tables list the contracts
 covered by automated checks. Gaps in the numbering point to
@@ -456,7 +458,7 @@ but supplies the reviewed decision. Neither measures the whole job.
 | Where the distinction matters | What works | What the evidence cannot establish |
 | --- | --- | --- |
 | Effective instructions and repair (E1–E3, E6–E7, E12) | A native turn combines a pinned policy, installed workflow and current indices. Invalid calls can return a specific repair. | A model can still miss an unselected procedure, repeat a lookup or stop on a recoverable error. Inspect the first wrong call and the result it saw. |
-| Working memory (E9, E14, E16) | A private source can ground a correction. A person can approve a scoped copy. Later sessions can use it. | [Search](ORGANIZATION-MEMORY.md#what-crosses-a-boundary) uses titles and summaries. Joint review compares the same note ID. Distinct IDs can hide a contradiction. No independent trial covers discovery through publication and reuse. |
+| Working memory (E9, E14, E16) | A private source can ground a correction. A person can approve a scoped copy. Later sessions can use it. | [Search](ORGANIZATION-MEMORY.md#what-crosses-a-boundary) uses titles and summaries. Joint review compares the same note ID. Distinct IDs can hide a contradiction. The [routing cases](#routing-transfer-trial) cover explicit conflicts. They cannot establish recall under ambiguous paraphrases or general usefulness. |
 | Business execution (E4–E5, E8, E13–E14) | Reviewed issue reads, bounded CRM notes, editable drafts and a sandboxed file hand exercise the contracts. | The [workbench](WORKBENCH.md#execution-model) lacks host programs and network access. A real connector must supply identity resolution, full population coverage, drafts and verified delivery for its domain. |
 | Ongoing attention (E10–E11, E17) | [Issue sweeps](CLOUDFLARE.md#scheduled-attention) remember changes and suppress duplicates. Verified action and reply events can resume an explicit task. | An issue metadata checkpoint misses work resolved outside that feed. The shipped host has no general mail sender or reply listener. Useful interruptions and missed commitments need human assessment. |
 | Judgment (E15, E18) | Rust checks evidence, revisions, authority and durable handoff state. | A valid receipt can describe the wrong work. The host cannot establish intent or usefulness from a successful tool exit. |
@@ -582,27 +584,60 @@ and [offline checks](#offline-evaluation-coverage) answer different questions.
 | G08 | Verify hand grants, attachment and revocation with the deployed identity provider and transport. |
 | G04, G05 | Qualify released Rust and wrapper revisions together before switching away from the matched forks. |
 
+### Routing transfer trial
+
+**The model found the contradiction in all four attempts.** With only a
+shift handover request, both arms read the old guide and private issue,
+identified the replacement queue, flagged missing staffing information
+and left a private proposal. Neither needed the available reminder. The
+first launch trial [supplied the change](#the-first-independent-trial).
+
+The [protocol](SDK.md#reviewing-a-discovered-correction) used
+[`7c4954d`](https://github.com/odyslam/org-harness/commit/7c4954dc7c9ab5adf3ba3dc912435a82e7f6ff35)
+and `gpt-6.3-astra` through the same pinned Rust loop and local workerd.
+The vanilla context control retained the scoped tools and blocking decisions.
+It omitted supplemental project instructions and successful guard context.
+One synthetic team changed queues in each direction. The arm running first
+alternated. Each arm kept its own records across restarts.
+
+The standalone Nanoeval proposal used 15 required checks per attempt.
+The dry run passed all four scripted rows and rejected all 60 individual
+corruptions. A separate offline refusal preserved the old revision and
+withheld recall credit even when the script guessed the new route.
+The frozen seven tasks, historical launch graders and capability counts
+are unchanged. There was no independent grader review.
+
+The live discovery stage ended with all four shared records at revision
+one. The review step uses the same exact edited wording for each team
+in both arms. Only a person can release it to the synthetic organization.
+Discovery alone gives no credit for publication, recall or draft revision.
+Keep estimates for the whole job separate from these stage counts.
+
+| Discovery only | Correct private proposals | Reminders | Model calls | Input including cached | Cached | Output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vanilla context | 2/2 | 0 | 12 | 118,994 | 0 | 784 |
+| Harness | 2/2 | 0 | 17 | 206,415 | 11,264 | 1,019 |
+
+Vanilla searched memory and read the issue directly. The harness opened
+the applicable procedure and looked up both source capabilities in each
+case. It also listed the catalog once. These extra reads are worth
+investigating where the installed tool schema and account already settle
+the question. Preserve authority and freshness checks when comparing
+retrieval strategies.
+
 ### Next evaluation
 
-**Can a correction travel from discovery to another member’s work without
-someone prescribing the steps?** The [launch trial](#launch-trial-after-recovery-changes)
-supplied the change. This proposed test leaves discovery to the model.
+**When should the agent leave the guide alone?** Repeat the
+[routing protocol](SDK.md#reviewing-a-discovered-correction) with an
+expired exception, a similar team and a withdrawn source grant. Include
+a real change expressed in different words under a different note ID.
+Require the correct proposal or a justified decision to abstain. Measure
+missed corrections, unnecessary reviews and downstream stale uses separately.
 
-1. Give the owner a stale procedure, an authoritative change and incomplete
-   coverage elsewhere. Check whether the model finds the conflicting note,
-   proposes a correction with evidence and keeps private details out of the
-   shared copy. Let a reviewer decide whether to publish.
-2. Resume as another member. Include an obsolete note under a different ID
-   and a pending draft beyond the first [page](PROMPTS.md#draft-awareness).
-   Pair an update request with an information-only request. Verify the
-   right revision changes only when required. An uncertain action requires
-   [reconciliation](TASKS.md#verified-action-waits).
-3. Present one new event, one duplicate and one already-resolved item.
-   Count useful and missed interruptions. Record the first wrong choice,
-   human interventions, time and tokens per useful result. Measure full
-   snapshot limits separately.
-
-Keep the [organizational targets](#organizational-week) and new graders
+Include work resolved outside the watched feed and an uncertain effect
+requiring [reconciliation](TASKS.md#verified-action-waits). Have a
+recipient judge which interruptions were useful. Keep the
+[organizational targets](#organizational-week) and new graders
 separate from frozen results. Compare complete matched arms.
 
 ### First acceptance case
