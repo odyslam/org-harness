@@ -1,5 +1,6 @@
 mod context;
 pub mod recent;
+mod sources;
 use super::*;
 use org_harness_runtime::{
     catalog::{CatalogPin, CatalogRecord},
@@ -10,6 +11,8 @@ use org_harness_runtime::{
     tasks::TaskDetails,
 };
 use serde::{Deserialize, Serialize};
+pub use sources::LinearCursor;
+use sources::{Cursor, Progress};
 use std::num::NonZeroU32;
 
 pub use super::source::Host;
@@ -26,6 +29,8 @@ pub struct Policy {
     request_bytes: NonZeroU32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     recent_sessions: Vec<SessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linear: Option<sources::Selection>,
 }
 
 #[derive(Deserialize)]
@@ -59,11 +64,20 @@ pub enum Command {
         status: u16,
         body: String,
     },
+    LinearPage {
+        attempt: SessionId,
+        sweep: LinearCursor,
+        status: u16,
+        body: String,
+    },
     Dispatch {
         attempt: SessionId,
         bytes: NonZeroU32,
         #[serde(default)]
         recent: Vec<recent::Receipt>,
+    },
+    Recheck {
+        attempt: SessionId,
     },
     Finish {
         attempt: SessionId,
@@ -103,7 +117,12 @@ enum Phase {
 
 #[derive(Serialize, Deserialize)]
 enum Stage {
-    Reading { digest: String },
+    Reading {
+        digest: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recheck: Option<Box<Pending>>,
+    },
+    Verified(Pending),
     Ready(Pending),
     Sent(Pending),
 }
@@ -124,6 +143,8 @@ struct Candidate {
     url: String,
     updated: String,
     fingerprint: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linked: Option<[String; 2]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -132,6 +153,8 @@ struct Checkpoint {
     pages: usize,
     records: usize,
     digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    combined: Option<Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -162,7 +185,11 @@ impl State {
             return None;
         };
         let stage = match stage {
-            Stage::Reading { .. } => "reading",
+            Stage::Reading { recheck: None, .. } => "reading",
+            Stage::Reading {
+                recheck: Some(_), ..
+            } => "rechecking",
+            Stage::Verified(_) => "sources_verified",
             Stage::Ready(_) => "ready",
             Stage::Sent(_) => "request_reserved",
         };
@@ -215,6 +242,7 @@ impl State {
 
 struct Authority<'a> {
     source: &'a Source,
+    linear: Option<&'a org_harness_runtime::evidence::linear::Source>,
     record: CatalogRecord,
     timeout_ms: NonZeroU32,
     epoch: u64,
@@ -230,25 +258,10 @@ impl Authority<'_> {
         {
             return Err(Error::AccessDenied.into());
         }
+        if let Some(selection) = &grant.policy.linear {
+            selection.validate(self)?;
+        }
         Ok(())
-    }
-
-    fn page(
-        &self,
-        grant: &Grant,
-        attempt: &SessionId,
-        deadline: i64,
-        sweep: &Sweep,
-    ) -> Result<Value> {
-        let query = sweep.query(
-            self.source,
-            &self.record,
-            attempt.clone(),
-            grant.policy.page_items,
-        )?;
-        Ok(
-            json!({"kind":"read","attempt":attempt,"deadline_ms":deadline,"query":query,"sweep":sweep}),
-        )
     }
 }
 
@@ -265,6 +278,7 @@ impl Team {
         Ok(Authority {
             source,
             record,
+            linear: host.linear.as_ref(),
             route: digest(source)?,
             timeout_ms: host.timeout_ms,
             epoch: desk.attention_epoch,
@@ -334,6 +348,9 @@ impl Team {
                     )
                     .into());
                 }
+                if let Some(selection) = &policy.linear {
+                    selection.validate(&authority)?;
+                }
                 self.attention_targets(&scope, &pin, &policy).await?;
                 if state.route.as_ref() != Some(&authority.route) {
                     state.coverage = None;
@@ -363,18 +380,19 @@ impl Team {
                         let deadline = now
                             .checked_add(i64::from(grant.policy.timeout_ms.get()))
                             .ok_or(Error::InvalidRecord)?;
-                        let sweep = Sweep::default();
+                        let sweep = Cursor::start();
                         grant.remaining =
                             grant.remaining.checked_sub(1).ok_or(Error::InvalidRecord)?;
                         state.attempts =
                             state.attempts.checked_add(1).ok_or(Error::InvalidRecord)?;
-                        work = Some(authority.page(&grant, &attempt, deadline, &sweep)?);
+                        work = Some(sweep.work(&authority, &grant, &attempt, deadline)?);
                         state.phase = Phase::Running {
                             grant,
                             attempt,
                             deadline,
                             stage: Stage::Reading {
                                 digest: digest(&sweep)?,
+                                recheck: None,
                             },
                         };
                     } else {
@@ -402,7 +420,9 @@ impl Team {
                 let id = match &other {
                     Command::Check { attempt, .. }
                     | Command::Page { attempt, .. }
+                    | Command::LinearPage { attempt, .. }
                     | Command::Dispatch { attempt, .. }
+                    | Command::Recheck { attempt }
                     | Command::Finish { attempt, .. }
                     | Command::Fail { attempt } => attempt,
                     _ => return Err(Error::AccessDenied.into()),
@@ -418,11 +438,13 @@ impl Team {
                     match (other, stage) {
                         (Command::Check { target, .. }, stage) => {
                             if let Some(target) = target
-                                && !matches!(&stage, Stage::Ready(pending) | Stage::Sent(pending) if pending.targets.contains(&target))
+                                && !matches!(&stage, Stage::Ready(pending) | Stage::Sent(pending) | Stage::Verified(pending) if pending.targets.contains(&target))
                             {
                                 return Err(Error::AccessDenied.into());
                             }
-                            if let Stage::Ready(pending) | Stage::Sent(pending) = stage
+                            if let Stage::Ready(pending)
+                            | Stage::Sent(pending)
+                            | Stage::Verified(pending) = stage
                                 && digest(&self.attention_context(&scope, now).await?)?
                                     != pending.context
                             {
@@ -430,67 +452,94 @@ impl Team {
                             }
                             return Ok(json!({"authorized":true}));
                         }
+                        (Command::Recheck { .. }, Stage::Sent(pending))
+                            if grant.policy.linear.is_some() =>
+                        {
+                            if digest(&self.attention_context(&scope, now).await?)?
+                                != pending.context
+                            {
+                                return Err(Error::RevisionConflict.into());
+                            }
+                            let sweep = Cursor::start();
+                            work = Some(sweep.work(&authority, &grant, &attempt, deadline)?);
+                            state.phase = Phase::Running {
+                                grant,
+                                attempt,
+                                deadline,
+                                stage: Stage::Reading {
+                                    digest: digest(&sweep)?,
+                                    recheck: Some(Box::new(pending)),
+                                },
+                            };
+                        }
                         (
-                            Command::Page {
-                                mut sweep,
-                                status,
-                                body,
-                                ..
+                            page,
+                            Stage::Reading {
+                                digest: expected,
+                                recheck,
                             },
-                            Stage::Reading { digest: expected },
                         ) => {
+                            let (sweep, status, body) = match page {
+                                Command::Page {
+                                    sweep,
+                                    status,
+                                    body,
+                                    ..
+                                } => (Cursor::Github(sweep), status, body),
+                                Command::LinearPage {
+                                    sweep,
+                                    status,
+                                    body,
+                                    ..
+                                } => (Cursor::Linear(sweep), status, body),
+                                _ => return Err(Error::AccessDenied.into()),
+                            };
                             if digest(&sweep)? != expected
                                 || body.len() > self.policy.request_bytes.get()
                             {
                                 return Err(Error::RevisionConflict.into());
                             }
-                            let read = sweep.read(
-                                authority.source,
-                                &authority.record,
-                                attempt.clone(),
-                                grant.policy.page_items,
-                            )?;
-                            match sweep.accept(&read, status, &body, now) {
+                            let pass = Pass {
+                                scope: &scope,
+                                authority: &authority,
+                                attempt: &attempt,
+                                now,
+                                deadline,
+                            };
+                            match sweep.accept(&pass, &grant.policy, status, &body) {
                                 Err(_) => state.stop(now, "unavailable_or_inconsistent_source"),
-                                Ok(None) if sweep.pages() >= grant.policy.pages.get() as usize => {
-                                    state.stop(now, "incomplete_page_budget")
-                                }
-                                Ok(None) => {
-                                    work =
-                                        Some(authority.page(&grant, &attempt, deadline, &sweep)?);
+                                Ok(Progress::Incomplete(reason)) => state.stop(now, reason),
+                                Ok(Progress::More(next)) => {
+                                    work = Some(next.work(&authority, &grant, &attempt, deadline)?);
                                     state.phase = Phase::Running {
                                         grant,
                                         attempt,
                                         deadline,
                                         stage: Stage::Reading {
-                                            digest: digest(&sweep)?,
+                                            digest: digest(&next)?,
+                                            recheck,
                                         },
                                     };
                                 }
-                                Ok(Some(records)) => {
-                                    let pass = Pass {
-                                        scope: &scope,
-                                        authority: &authority,
-                                        attempt: &attempt,
-                                        now,
-                                        deadline,
-                                    };
-                                    if let Some((mut pending, mut dispatch)) = self
-                                        .prepare_attention(&mut state, &pass, sweep, records)
+                                Ok(Progress::Complete(snapshot)) => {
+                                    if let Some(pending) = recheck {
+                                        let previous =
+                                            state.coverage.as_ref().ok_or(Error::InvalidRecord)?;
+                                        if snapshot.coverage.digest != previous.digest {
+                                            state.stop(now, "source_changed_during_review");
+                                        } else {
+                                            state.coverage = Some(snapshot.coverage);
+                                            state.phase = Phase::Running {
+                                                grant,
+                                                attempt,
+                                                deadline,
+                                                stage: Stage::Verified(*pending),
+                                            };
+                                        }
+                                    } else if let Some((pending, dispatch)) = self
+                                        .prepare_attention(&mut state, &pass, &grant, snapshot)
                                         .await?
                                     {
-                                        if !grant.policy.recent_sessions.is_empty() {
-                                            pending.targets = self
-                                                .attention_targets(
-                                                    &scope,
-                                                    &grant.pin,
-                                                    &grant.policy,
-                                                )
-                                                .await?;
-                                            dispatch["targets"] = json!(pending.targets);
-                                            dispatch["instructions"] =
-                                                json!(context::with_recent_sessions());
-                                        }
                                         work = Some(dispatch);
                                         state.phase = Phase::Running {
                                             grant,
@@ -523,7 +572,14 @@ impl Team {
                                 stage: Stage::Sent(pending),
                             };
                         }
-                        (Command::Finish { report, .. }, Stage::Sent(mut pending)) => {
+                        (Command::Finish { report, .. }, stage) => {
+                            let mut pending = match stage {
+                                Stage::Sent(pending) if grant.policy.linear.is_none() => pending,
+                                Stage::Verified(pending) if grant.policy.linear.is_some() => {
+                                    pending
+                                }
+                                _ => return Err(Error::AccessDenied.into()),
+                            };
                             let pass = Pass {
                                 scope: &scope,
                                 authority: &authority,

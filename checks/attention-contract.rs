@@ -1,3 +1,5 @@
+#[path = "attention-multi-contract.rs"]
+pub mod multi;
 #[path = "attention-recent-contract.rs"]
 pub mod recent;
 use super::*;

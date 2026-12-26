@@ -119,7 +119,9 @@ Hosted foreground inference and private memory review have authenticated backend
 [Connection learning](CLOUDFLARE.md#connection-learning) uses an independent
 one-time grant. Only the reviewed member can sample assignments and approve a
 personal note or a versioned procedure. [Scheduled attention](CLOUDFLARE.md#scheduled-attention)
-has separate consent, coverage and task handoff. For an issue check the owner
+has separate consent, coverage and task handoff. A [joint issue check](CLOUDFLARE.md#joint-github-and-linear-checks)
+compares two reviewed sources, withholds inactive pairs and verifies both
+listings again before accepting a model decision. For an issue check the owner
 can [select private sessions](CLOUDFLARE.md#selected-private-sessions). The
 session object projects visible turns from SQL. The private attention object
 assembles the model input. The organization stores coverage receipts and any

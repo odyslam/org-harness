@@ -18,6 +18,8 @@ async function settings(file = Path.join(root, 'deploy.local.json')) {
   const value = JSON.parse(await Fs.readFile(file, 'utf8'))
   for (const key of required) if (typeof value[key] !== 'string' || !value[key]) throw new Error(`${Path.basename(file)}: "${key}" required`)
   if ('relaySecret' in value || 'RELAY_SECRET' in value) throw new Error('Put RELAY_SECRET in host/.secrets.json only')
+  if ('linearIssuesToken' in value || 'LINEAR_ISSUES_TOKEN' in value) throw new Error('Put LINEAR_ISSUES_TOKEN in host/.secrets.json only')
+  if (value.linearIssues && (!value.githubIssues || Object.keys(value.linearIssues).some(key => !['scope','account','configuration','viewer_id','organization_id','workspace','team_id','team_key'].includes(key)))) throw new Error('Expected a Linear team alongside GitHub Issues')
   if ('githubIssuesToken' in value || 'GITHUB_ISSUES_TOKEN' in value) throw new Error('Put GITHUB_ISSUES_TOKEN in host/.secrets.json only')
   if (value.githubIssues?.task_reads !== undefined && typeof value.githubIssues.task_reads !== 'boolean') throw new Error('GitHub task_reads must be a boolean')
   if (value.githubIssues && Object.keys(value.githubIssues).some(key => !['scope','account','configuration','login','viewer_id','repository','repository_id','task_reads'].includes(key))) throw new Error('Unexpected GitHub Issues setting')
@@ -26,6 +28,7 @@ async function settings(file = Path.join(root, 'deploy.local.json')) {
 
 /** The Worker's plain settings. None of them is a secret. */
 const variables = value => ({
+  ...(value.linearIssues ? { LINEAR_ISSUES: JSON.stringify(value.linearIssues) } : {}),
   ...(value.githubIssues ? { GITHUB_ISSUES: JSON.stringify(value.githubIssues) } : {}),
   ...(value.modelProvider === 'codex' ? { RELAY_URL: value.relayUrl } : {}),
   ACCESS_ISSUER: value.accessIssuer, ACCESS_AUDIENCE: value.accessAudience, OWNER_EMAIL: value.ownerEmail, MEMBERS: JSON.stringify(value.members ?? {}),
@@ -82,7 +85,8 @@ try {
 } catch (error) {
   if (error.code !== 'EEXIST') throw error
 }
-const { PLAN_SECRET, RELAY_SECRET, GITHUB_ISSUES_TOKEN } = JSON.parse(await Fs.readFile(secrets, 'utf8'))
+const { PLAN_SECRET, RELAY_SECRET, GITHUB_ISSUES_TOKEN, LINEAR_ISSUES_TOKEN } = JSON.parse(await Fs.readFile(secrets, 'utf8'))
+if (value.linearIssues && !LINEAR_ISSUES_TOKEN) throw new Error('Linear needs a separate LINEAR_ISSUES_TOKEN secret')
 if (value.githubIssues && !GITHUB_ISSUES_TOKEN) throw new Error('GitHub Issues needs its own GITHUB_ISSUES_TOKEN secret')
 PlanTransport.route({ ...variables(value), PLAN_SECRET, RELAY_SECRET })
 ChildProcess.execFileSync(Path.join(harness, 'scripts/verify-cloudflare-sdk'), {

@@ -16,6 +16,8 @@ export type Env = {
   SPACE_WRITERS?: string
   GITHUB_ISSUES?: string
   GITHUB_ISSUES_TOKEN?: string
+  LINEAR_ISSUES?: string
+  LINEAR_ISSUES_TOKEN?: string
   RELAY_SECRET?: string
   RELAY_URL?: string
   /** For example `https://team.cloudflareaccess.com`. */

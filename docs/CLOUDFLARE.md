@@ -27,7 +27,7 @@ task and approval decisions. The host supplies identity and transport.
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
 | [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
-| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Unchanged sweep, proposed task, separate human start, selected chat, quiet decision and stale result refusal. |
+| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. [Joint checks](#joint-github-and-linear-checks) use `attention_catalog`. | Local workerd and scripted Codex. Changed issues, linked closure, unchanged silence, selected chat, late result refusal and separate human start. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), [resume on readback](#verified-writer-results), [watch a direct reply](TASKS.md#direct-reply-watches), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. [Space agent replies](#hosted-workspace-api) run on the host Worker. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
@@ -1185,7 +1185,7 @@ fields fail before transport. Use the returned argument guidance to correct
 the call. A permission failure leaves coverage incomplete. Report the gap,
 continue with authorized evidence and leave any access change to the member.
 
-The [transport](../apps/cloudflare/host/GitHub.ts) sends only fixed Rust
+The [GitHub transport](../apps/cloudflare/host/IssuePages.ts) sends only fixed Rust
 queries to `https://api.github.com/graphql` with redirects disabled. Tool calls
 use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).
 Each read checks the returned viewer and repository. The organization
@@ -1359,9 +1359,9 @@ Sampling cannot schedule checks, start tasks or authorize external actions.
 
 ## Scheduled attention
 
-The owner can authorize a finite series of private checks of **one reviewed
-GitHub Issues account**. It starts paused. A matching source, host model and
-catalog pin are required. The series permits reading issue metadata and
+The owner can authorize a finite series of private checks of a reviewed
+GitHub repository, optionally [paired with a Linear team](#joint-github-and-linear-checks).
+It starts paused. The sources, host model and catalog pin must match. The series permits reading issue metadata and
 sending a bounded work summary to the selected model. It grants no issue
 detail reads, task starts, memory writes, business actions or recurring
 delegation. Task reads have their own [host setting](#github-issues).
@@ -1391,7 +1391,7 @@ the per-attempt deadline, catalog and account checks and the checkpoint.
 The host arms recovery before requesting work. A lost reply can leave
 an attempt unconfirmed. Expiry stops the series without resubmission.
 
-A sweep starts at the first page. It verifies the viewer, repository,
+Each GitHub sweep starts at the first page. It verifies the viewer, repository,
 cursor chain, distinct IDs and URLs, stable total count and final count.
 The page size is 1–100. Host input, output and storage limits still apply
 to the aggregate. Incomplete pages, errors and budget exhaustion leave
@@ -1424,6 +1424,81 @@ not distinguish title collisions from quiet decisions.
 `execution.actions` lists separate action states. A finished turn, a
 reviewable task, an accepted action and verified readback are different
 observations. No check can approve its own proposal.
+
+### Joint GitHub and Linear checks
+
+Use this when one team tracks the same work in two places. For example, a
+GitHub issue may still be open after the release team completed its Linear
+ticket. The owner can link the two records by ID. The next check skips that
+pair and still considers unrelated work, even if it has the same title.
+
+1. Configure [GitHub Issues](#github-issues) for the owner. In the same
+   ignored host settings add a Linear source for that exact scope with a
+   distinct catalog account ID. Use the actual viewer, organization and team
+   IDs, the workspace URL key and team key. Change `configuration` when access
+   changes. The Worker variable `LINEAR_ISSUES` contains this object.
+
+```json
+{
+  "linearIssues": {
+    "scope": {"organization":"example","principal":"owner","project":"work"},
+    "account":"release-team","configuration":"v1",
+    "viewer_id":"VIEWER_ID","organization_id":"ORGANIZATION_ID",
+    "workspace":"example","team_id":"TEAM_ID","team_key":"REL"
+  }
+}
+```
+
+2. Set `LINEAR_ISSUES_TOKEN` in the ignored host `.secrets.json` to a
+   read-only [Linear OAuth access token](https://linear.app/developers/graphql).
+   The Worker adds the bearer prefix. The fixed GraphQL hosts use distinct
+   secrets with redirects disabled. The deployment helper requires both.
+3. As owner, preview `{"op":"attention_catalog"}` through `POST /api`.
+   It adds the Linear account to the GitHub preview. It adds no chat or task
+   tool. Merge the reviewed account into the [current catalog](#github-issues)
+   with `catalog_replace`, preserving existing procedures, selections and
+   other accounts. Use the new `host_health.catalog.pin`. Create fresh private
+   chats if you want excerpts under the new pin.
+4. Add the following field inside the [enable policy](#scheduled-attention).
+   Omit `links` to consider both feeds independently. Each explicit link uses
+   a GitHub issue node ID and a Linear issue ID. Each ID can appear once.
+   Issue numbers, titles and display keys such as `REL-42` cannot stand in
+   for those IDs. Omit `linear` entirely for GitHub alone. Installing the
+   account leaves existing grants unchanged in scope.
+
+```json
+{"linear":{"account":"release-team","pages":3,"links":[{"github":"GITHUB_NODE_ID","linear":"LINEAR_ISSUE_ID"}]}}
+```
+
+**What the check sees.** Each traversal reads GitHub first and follows
+[Linear cursors](https://linear.app/developers/pagination) through the team's
+visible, non-archived issues. Subteams are excluded. Both readers use
+`page_items` and have separate page budgets. Linear supplies no independent
+total in this connection. Rust checks identity, cursor progress, IDs and
+issue links. Missing linked records, insufficient pages, partial GraphQL
+errors or changed access stop the attempt. A failed traversal cannot replace
+the last complete checkpoint. Issue descriptions and comments are never
+requested. The private model input can include inactive issue metadata to
+help recognize work handled elsewhere. Native request records can retain it.
+
+**How to read the result.** Inspect `coverage.combined.github` and
+`coverage.combined.linear` for per-source pages, counts and digests.
+`coverage.combined.withheld` identifies linked pairs suppressed because
+GitHub was closed or Linear reported completed, canceled or duplicate.
+These are tracker states. They neither prove business success nor close
+an existing task. Two open linked records form one candidate with both
+links. Without an explicit link, similarity is a clue for the model and
+cannot establish that two records are identical.
+
+A change on either service can prompt one tool-free turn. After that turn
+both listings are read again within the same deadline. Budget for up to
+twice the sum of the two page limits. The host accepts a decision only after
+matching both digests, the current work context and any selected chat
+revisions. A changed listing yields `source_changed_during_review`, leaves
+the decision uncommitted and requires a fresh grant. Even an unrelated
+listing change can stop this attempt. These reads cannot freeze either
+provider. Inspect the links again before starting a proposed task. A
+recorded task carries no authority to execute, publish memory or send.
 
 ### Selected private sessions
 

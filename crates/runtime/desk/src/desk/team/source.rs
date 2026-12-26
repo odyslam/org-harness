@@ -100,6 +100,7 @@ pub(super) async fn save(
 #[serde(deny_unknown_fields)]
 pub struct Host {
     pub(super) source: Option<Source>,
+    pub(super) linear: Option<org_harness_runtime::evidence::linear::Source>,
     pub(super) execution: ExecutionProfile,
     pub(super) timeout_ms: NonZeroU32,
 }

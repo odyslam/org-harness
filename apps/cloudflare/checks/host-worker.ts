@@ -115,6 +115,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!body.includes('CLAUDE_PRIVATE_SENTINEL')) throw new Error('Unexpected Claude request')
     return Provider.response(null, 'claude', 'Private answer')
   }
+  if (input instanceof Request && url === 'https://api.linear.app/graphql') return GitHub.linear(input)
   if (input instanceof Request && url === 'https://api.github.com/graphql') return GitHub.request(input)
   if (url === 'https://fixture-access.invalid/cdn-cgi/access/certs') {
     keyReads++
@@ -148,6 +149,14 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       }))
     }
     if (body.includes('Triage this private work queue')) {
+      if (body.includes('Compare the two issue feeds')) {
+        if (payload.tools?.length || /PRIVATE_|NEVER_INCLUDE|STAGING_REVIEW_DONE/.test(body))
+          throw new Error('Joint attention leaked data or enabled tools')
+        const other = body.includes('linear:team:other')
+        if (!other && (!body.includes('I_cross') || !body.includes('QA-1'))) throw new Error('Missing linked pair')
+        return Provider.response(null, 'codex', JSON.stringify({ decision: 'propose', source_id: other ? 'linear:team:other' : 'I_cross',
+          details: { title: other ? 'Check follow-up' : 'Superseded suggestion', rationale: 'Review status', description: 'Inspect the record' } }))
+      }
       if (body.includes('I_confirmed') || body.includes('I_changing')) {
         if (!body.includes('STAGING_REVIEW_DONE') || !body.includes('recent_sessions') || !body.includes('historical context') ||
             payload.tools?.length || /SOURCE_ONLY_SENTINEL|Inspect authorized context|PRIVATE_|STALE_BODY_WITHHOLD|Check a different member/.test(body))

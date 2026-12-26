@@ -985,6 +985,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     Box::pin(correction_contract::verify(sql.clone())).await?;
     Box::pin(action_wait_contract::verify(sql.clone())).await?;
     Box::pin(attention_contract::verify(sql.clone())).await?;
+    let multi = Box::pin(attention_contract::multi::verify(sql.clone())).await?;
     let recent = Box::pin(attention_contract::recent::verify(sql.clone())).await?;
     Box::pin(import_coverage(sql.clone())).await?;
     Box::pin(task_quota_contract(sql.clone())).await?;
@@ -1299,7 +1300,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         serde_json::from_value::<Operation>(json!({"op":"snapshot","principal":"owner"})).is_err()
     );
     Ok(
-        json!({"recent_sessions":recent,"task_inputs":inputs,"guidance":guidance,"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
+        json!({"multi_source":multi,"recent_sessions":recent,"task_inputs":inputs,"guidance":guidance,"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
     )
 }
 #[path = "task-attempts-contract.rs"]

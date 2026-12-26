@@ -25,6 +25,11 @@ export async function request(input: Request) {
     return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
   }
   if (variables.first === 2) return new Response('DENIED_BODY_WITHHOLD', { status: 403 })
+  if ([8, 9, 10, 11].includes(Number(variables.first))) {
+    const item = { ...issue, id: 'I_cross', number: 14, url: 'https://github.com/example/product/issues/14', title: 'Review access request' }
+    const issues = { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [item] }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
+  }
   if (variables.first === 6 || variables.first === 7) {
     const item = { ...issue, id: variables.first === 6 ? 'I_confirmed' : 'I_changing', title: 'Confirm the staging checklist' }
     const issues = { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [item] }
@@ -123,4 +128,21 @@ export function step(body: string, outputs: { output: string }[]) {
       return Provider.response(null, 'codex')
     default: throw new Error('Unexpected issue step')
   }
+}
+
+let activeReads = 0
+export async function linear(input: Request) {
+  if (input.method !== 'POST' || input.redirect !== 'manual' || input.headers.get('authorization') !== 'Bearer PRIVATE_LINEAR')
+    throw new Error('Invalid team transport')
+  const { query, variables } = await input.json() as { query: string; variables: Record<string, unknown> }
+  if (variables.team !== 'qa' || variables.after !== null || ![8, 9, 10, 11].includes(Number(variables.first)) ||
+      !query.startsWith('query AttentionTeam(') || /description|comments|mutation/.test(query)) throw new Error('Unexpected team query')
+  if (variables.first === 11) return Response.json({ errors: [{ message: 'PRIVATE_LINEAR' }], data: null })
+  const type = variables.first === 9 && ++activeReads === 1 ? 'started' : 'completed'
+  const ticket = { id: 'case', identifier: 'QA-1', title: 'Access review', url: 'https://linear.app/acme/issue/QA-1',
+    description: 'NEVER_INCLUDE', state: { type }, team: { id: 'qa' }, updatedAt: '2026-01-01T10:00:00Z' }
+  const nodes = [ticket]
+  if (variables.first === 10) nodes.push({ ...ticket, id: 'other', identifier: 'QA-2', url: 'https://linear.app/acme/issue/QA-2', state: { type: 'started' } })
+  return Response.json({ data: { viewer: { id: 'viewer' }, team: { id: 'qa', key: 'QA', organization: { id: 'co', urlKey: 'acme' },
+    issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } })
 }

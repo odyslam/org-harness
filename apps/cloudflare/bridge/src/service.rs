@@ -51,6 +51,7 @@ pub enum Command {
     },
     GithubCatalog {
         scope: Scope,
+        linear: Option<Box<org_harness::evidence::linear::Source>>,
         source: Box<github::Source>,
         execution: org_harness::catalog::ExecutionProfile,
     },
@@ -296,9 +297,16 @@ pub async fn execute(
             scope,
             source,
             execution,
+            linear,
         } => {
             directory.load().await?.authorize_scope(&scope)?;
-            Ok(serde_json::to_value(source.catalog(&scope, execution)?)?)
+            let mut catalog = source.catalog(&scope, execution)?;
+            if let Some(linear) = linear {
+                catalog.accounts.push(linear.account(&scope)?);
+                catalog.accounts.sort_by(|a, b| a.id.cmp(&b.id));
+                catalog.validate()?;
+            }
+            Ok(serde_json::to_value(catalog)?)
         }
         Command::CatalogRead { scope, account } => {
             directory.load().await?.authorize_scope(&scope)?;

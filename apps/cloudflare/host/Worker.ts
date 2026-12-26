@@ -7,6 +7,7 @@ import * as Host from './Host.ts'
 import type { DeskReply, Env, Member, Setup } from './Host.ts'
 import * as Access from './Access.ts'
 import * as GitHub from './GitHub.ts'
+import * as IssuePages from './IssuePages.ts'
 import * as Model from './Model.ts'
 import * as Settings from './Settings.ts'
 import * as SpaceAgent from './SpaceAgent.ts'
@@ -128,13 +129,16 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
       await organization.execute({ op: 'initialize', owner: Host.owner(env) })
       return json(200, await Host.attention(env).attention(operation.control))
     }
-    if (op === 'github_catalog') {
+    if (op === 'github_catalog' || op === 'attention_catalog') {
+      if (op === 'attention_catalog' && who.principal !== Host.taskMember) return json(403, { error: 'Owner required' })
+      const linear = op === 'attention_catalog' ? IssuePages.linear(env) : undefined
+      if (op === 'attention_catalog' && !linear) return json(409, { error: 'Linear source unavailable' })
       const source = GitHub.source(env)
       if (!source || Object.keys(operation).length !== 1) return json(409, { error: 'GitHub Issues source unavailable' })
       await organization.execute({ op: 'initialize', owner: Host.owner(env) })
       const scope = { organization: env.ORGANIZATION, principal: who.principal, project: who.project }
       const execution = { provider: env.MODEL_PROVIDER, model: env.MODEL }
-      return json(200, await organization.execute({ op, scope, source, execution }))
+      return json(200, await organization.execute({ op: 'github_catalog', scope, source, linear, execution }))
     }
     if (op === 'teammate_sign_ins') {
       if (who.principal !== 'owner') return json(403, { error: 'Only the owner sees teammate sign-ins.' })

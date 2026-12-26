@@ -1,5 +1,5 @@
 import organizationModule from './organization.wasm'
-import * as Body from '../src/Body.ts'
+import * as IssuePages from './IssuePages.ts'
 import * as Engine from '../src/Engine.ts'
 import type * as Session from '../src/Session.ts'
 import * as Host from './Host.ts'
@@ -25,24 +25,8 @@ export function connection(env: Host.Env, storage: DurableObjectStorage): Pick<S
   } }
 }
 
-export async function fetchPage(env: Host.Env, query: unknown, signal: AbortSignal) {
-  signal.throwIfAborted()
-  let status = 0, body = ''
-  try {
-    const response = await fetch(new Request('https://api.github.com/graphql', {
-      method: 'POST', redirect: 'manual', signal, cache: 'no-store',
-      headers: { authorization: 'Bearer ' + env.GITHUB_ISSUES_TOKEN, 'content-type': 'application/json', 'user-agent': 'org-harness' },
-      body: JSON.stringify(query),
-    }))
-    status = response.status
-    if (status === 200) {
-      const result = await Body.read(response, { limit: Host.limits.request_bytes, tooLarge: 'oversized', invalid: 'invalid' })
-      if ('text' in result) body = result.text
-      else status = result.status
-    } else await response.body?.cancel()
-  } catch { status = 0 }
-  signal.throwIfAborted()
-  return { status, body }
+export function fetchPage(env: Host.Env, query: unknown, signal: AbortSignal) {
+  return IssuePages.fetchPage(env, query, signal, 'github')
 }
 
 async function correction(env: Host.Env, principal: string, command: unknown) {

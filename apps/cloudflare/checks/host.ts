@@ -48,6 +48,10 @@ const bindings = [
     scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'release', configuration: 'v1',
     task_reads: true, login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
   }))] : []),
+  ...(codex ? [text('LINEAR_ISSUES_TOKEN', 'PRIVATE_LINEAR'), text('LINEAR_ISSUES', JSON.stringify({
+    scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'team', configuration: 'v1',
+    viewer_id: 'viewer', organization_id: 'co', workspace: 'acme', team_id: 'qa', team_key: 'QA',
+  }))] : []),
   text('MEMBERS', JSON.stringify({
     'member@example.test': { principal: 'member', project: 'engineering' },
     'ody@example.test': { principal: 'ody', project: 'engineering' }, 'gone@example.test': { principal: 'gone', project: 'engineering' },
@@ -817,7 +821,12 @@ async function verify() {
     }
     await api({ op: 'github_catalog' }, member, 409)
     await api({ op: 'github_catalog', account: 'other' }, owner, 409)
-    const catalog = await api({ op: 'github_catalog' })
+    await api({ op: 'attention_catalog' }, member, 403)
+    const githubOnly = await api({ op: 'github_catalog' })
+    const catalog = await api({ op: 'attention_catalog' })
+    Assert.equal(githubOnly.accounts.length, 1)
+    Assert.equal(catalog.accounts[1].service, 'linear')
+    Assert.deepEqual(catalog.capabilities, githubOnly.capabilities)
     Assert.doesNotMatch(JSON.stringify(catalog), /PRIVATE_/)
     Assert.equal(catalog.accounts[0].id, 'release')
     await api({ op: 'catalog_replace', expected: null, catalog })
@@ -986,6 +995,42 @@ async function verify() {
     Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
     Assert.equal((await attention({ op: 'pause', revision: recovered.revision })).status, 'paused')
     console.log('PASS attention SIGKILL after dispatch: durable checkpoint, expired occurrence, no replay or new task')
+    const joint = (revision: number, page_items: number) => ({ ...enable, revision, pin: updated,
+      policy: { ...enable.policy, attempts: 1, page_items, linear: { account: 'team', pages: 1, links: [{ github: 'I_cross', linear: 'case' }] } } })
+    const beforeJoint = await attention(readAttention)
+    await attention(joint(beforeJoint.revision, 8))
+    const covered = await waitAttention()
+    Assert.equal(covered.status, 'exhausted', JSON.stringify(covered))
+    Assert.equal(covered.requests, beforeJoint.requests)
+    Assert.equal(covered.coverage.combined.withheld[0].linear_inactive, 'completed')
+    Assert.equal(covered.coverage.combined.github.records, 1)
+    Assert.equal(covered.coverage.combined.linear.records, 1)
+    await attention(joint(covered.revision, 9))
+    const late = await waitAttention()
+    Assert.equal(late.last.reason, 'source_changed_during_review', JSON.stringify(late))
+    Assert.equal(late.requests, beforeJoint.requests + 1)
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
+    await attention(joint(late.revision, 10))
+    const newWork = await waitAttention()
+    Assert.equal(newWork.last.outcome, 'proposed', JSON.stringify(newWork))
+    Assert.equal(newWork.last.occurrence.stage, 'sources_verified')
+    Assert.equal(newWork.execution.task.status, 'recorded')
+    Assert.equal(newWork.execution.task.attempt, null)
+    Assert.equal(newWork.requests, beforeJoint.requests + 2)
+    const newSnapshot = await api({ op: 'snapshot' })
+    Assert.equal(newSnapshot.tasks.length, afterAttention.tasks.length + 1)
+    Assert.match(JSON.stringify(newSnapshot.tasks), /linear\.app\/acme\/issue\/QA-2/)
+    Assert.doesNotMatch(JSON.stringify(newSnapshot.tasks), /NEVER_INCLUDE|PRIVATE_LINEAR|Superseded suggestion/)
+    await attention(joint(newWork.revision, 10))
+    const unchanged = await waitAttention()
+    Assert.equal(unchanged.last.outcome, 'quiet')
+    Assert.equal(unchanged.requests, newWork.requests)
+    await attention(joint(unchanged.revision, 11))
+    const unavailable = await waitAttention()
+    Assert.equal(unavailable.status, 'incomplete')
+    Assert.deepEqual(unavailable.coverage, unchanged.coverage)
+    Assert.equal(unavailable.requests, unchanged.requests)
+    console.log('PASS joint attention: linked closure, live recheck, independent new work, unchanged silence and partial failure')
     const learn = (control: unknown, status = 200) => api({ op: 'connection_learning', control }, owner, status)
     const pin = (await api(diagnostic)).catalog.pin
     const start = { op: 'start', revision: 0, pin, account: 'release', configuration: 'v1',
@@ -1042,7 +1087,7 @@ async function verify() {
       await learn({ op: 'edit_memory', revision: next.revision, copy }, 409)
     }
     Assert.equal((await learn({ op: 'discard', revision: next.revision })).status, 'idle')
-    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, newSnapshot.tasks.length)
     const guided = await api({ op: 'session_new', role: 'executive' })
     await api({ op: 'session_create', session: guided.session, role: 'executive', digest: guided.digest })
     await api({ op: 'conversation_send', session: guided.session, request: 'guide', prompt: 'Exercise the reviewed release guide' })
