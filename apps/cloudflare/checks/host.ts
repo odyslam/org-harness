@@ -391,17 +391,19 @@ async function verify() {
   await api({ op: 'settings' }, token('owner@example.test', { exp: 1 }), 403)
   await api({ op: 'settings' }, token('stranger@example.test'), 403)
   // A signed-in member gets the chat client, marked as an edge session. Strangers and unsigned requests get no page.
-  for (const path of ['/', '/index.html', '/app.js', '/style.css']) {
+  // Chat and space links reload the same page; the client resolves the ID against the member's own lists.
+  const links = ['/?chat=0190a3f4-0000-7000-8000-000000000001', '/?space=room']
+  for (const path of ['/', '/index.html', '/app.js', '/style.css', ...links]) {
     const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': owner } })
     Assert.equal(response.status, 200, path)
     Assert.equal(response.headers.get('cache-control'), 'no-store')
     Assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self'/)
     const body = await response.text()
-    if (path === '/' || path === '/index.html') Assert.match(body, /<html data-session="edge"/)
+    if (path === '/' || path === '/index.html' || links.includes(path)) Assert.match(body, /<html data-session="edge"/)
     else Assert.doesNotMatch(body, /<html/i)
   }
-  for (const identity of ['', token('stranger@example.test')]) {
-    const response = await fetch(base + '/', { headers: { 'cf-access-jwt-assertion': identity } })
+  for (const identity of ['', token('stranger@example.test')]) for (const path of ['/', ...links]) {
+    const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': identity } })
     Assert.equal(response.status, 403)
     Assert.doesNotMatch(await response.text(), /<html|<script|<!doctype/i)
   }

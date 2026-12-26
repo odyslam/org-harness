@@ -120,6 +120,8 @@
   // Workflows and Memories hide the chat themselves, so closing here must not show it again.
   for (const id of ['#view-workflows', '#view-memories']) $(id)?.addEventListener('click', () => { if (open) { open = false; view.hidden = true; render(); } });
   function hide() { open = false; view.hidden = true; $('main.chat').hidden = false; render(); }
+  // Back and forward open the chat the address names, so they leave this view as choosing a chat does.
+  addEventListener('popstate', () => { if (open) hide(); });
   function goChat(session) { hide(); app.open(session); }
 
   function render() {
