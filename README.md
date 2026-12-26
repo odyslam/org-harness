@@ -122,7 +122,7 @@ same native inbox/session. `scripts/desk-auto-tasks` also enables separately
 authorized periodic memory review. Ordinary `scripts/desk` makes no model calls unless foreground chat is separately authorized.
 The separate `scripts/task-run` command remains available for one foreground turn.
 
-See [Attached tasks](docs/TASKS.md) for commands, privacy and recovery boundaries.
+See [Attached tasks](docs/TASKS.md) for commands and [hosted recovery](docs/TASKS.md#hosted-execution) for missed or cancelled work.
 
 ## Preferences and private sessions
 

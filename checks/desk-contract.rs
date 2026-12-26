@@ -84,6 +84,95 @@ async fn call(team: &mut Team, principal: &PrincipalId, operation: Value) -> Res
         .await
 }
 
+async fn missed_schedule_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+    let mut policy = Policy::local()?;
+    policy.scope = Scope::new(
+        OrganizationId::new("schedule-contract")?,
+        PrincipalId::new("owner")?,
+        ProjectId::new("private")?,
+    );
+    let owner = policy.scope.principal().clone();
+    let mut team = Team::open_hosted(sql.clone(), policy.clone(), "schedule".into()).await?;
+    team.automatic_tasks(Some(owner.clone()));
+    let now = org_harness_desk::desk::now()?;
+    let stale = std::num::NonZeroU32::new(60_000).unwrap();
+    let due = now + i64::from(stale.get());
+    let change = |id: &str, revision: u64, change: Value| json!({"op":"tasks","command":{"command":"change","id":id,"revision":revision,"change":change}});
+    for id in ["a", "b", "c"] {
+        let record = json!({"op":"tasks","command":{"command":"create","id":id,"role":"executive","details":{"title":"Review status","rationale":"Evidence may change","description":"Check once and return a draft."}}});
+        call(&mut team, &owner, record).await?;
+        call(&mut team, &owner, change(id, 1, json!({"command":"start"}))).await?;
+        call(&mut team,&owner,change(id,2,json!({"command":"schedule","id":"check","run_at_ms":due,"instruction":"Check current evidence."}))).await?;
+    }
+    assert_eq!(
+        team.task_pass(&owner, now, stale).await?,
+        json!({"state":"idle","next_due_ms":due})
+    );
+    call(
+        &mut team,
+        &owner,
+        change("a", 3, json!({"command":"cancel","reason":"Withdrawn"})),
+    )
+    .await?;
+    drop(team);
+    let mut team = Team::open_hosted(sql.clone(), policy.clone(), "restart".into()).await?;
+    team.automatic_tasks(Some(owner.clone()));
+    let late = due + i64::from(stale.get());
+    let first = team.task_pass(&owner, late, stale).await?;
+    assert_eq!(first["state"], "start");
+    assert_eq!(first["task"]["event"]["task"], "b");
+    assert_eq!(first["task"]["event"]["cause"]["scheduled_at_ms"], due);
+    assert_eq!(first["task"]["event"]["revision"], 4);
+    call(
+        &mut team,
+        &owner,
+        change(
+            "b",
+            4,
+            json!({"command":"cancel","reason":"Stopped before handoff"}),
+        ),
+    )
+    .await?;
+    drop(team);
+    let mut team = Team::open_hosted(sql, policy, "settle".into()).await?;
+    team.automatic_tasks(Some(owner.clone()));
+    let deadline = first["next_due_ms"].as_i64().unwrap();
+    assert_eq!(
+        team.task_pass(&owner, deadline - 1, stale).await?["state"],
+        "waiting"
+    );
+    let uncertain = team.task_pass(&owner, deadline, stale).await?;
+    assert_eq!(uncertain["state"], "settle");
+    assert_eq!(uncertain["task"], first["task"]);
+    let binding = serde_json::from_value(first["task"]["binding"].clone())?;
+    let attempt = serde_json::from_value(first["task"]["attempt"].clone())?;
+    team.task_finish(&owner, &binding, &attempt, Some("Cancelled".into()))
+        .await?;
+    let second = team.task_pass(&owner, deadline, stale).await?;
+    assert_eq!(second["state"], "start");
+    assert_eq!(second["task"]["event"]["task"], "c");
+    assert_ne!(second["task"]["request"], first["task"]["request"]);
+    assert_eq!(second["task"]["event"]["revision"], 4);
+    call(
+        &mut team,
+        &owner,
+        change(
+            "c",
+            4,
+            json!({"command":"outcome","summary":"Check complete"}),
+        ),
+    )
+    .await?;
+    let binding = serde_json::from_value(second["task"]["binding"].clone())?;
+    let attempt = serde_json::from_value(second["task"]["attempt"].clone())?;
+    team.task_finish(&owner, &binding, &attempt, None).await?;
+    assert_eq!(
+        team.task_pass(&owner, deadline, stale).await?,
+        json!({"state":"idle","next_due_ms":null})
+    );
+    Ok(())
+}
+
 async fn external_event_contract(sql:Arc<dyn Sql+Send+Sync>)->Result<()>{
     let mut policy=Policy::local()?;
     policy.scope=Scope::new(OrganizationId::new("event-contract")?,PrincipalId::new("owner")?,ProjectId::new("private")?);
@@ -690,6 +779,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
+    Box::pin(missed_schedule_contract(sql.clone())).await?;
     Box::pin(external_event_contract(sql.clone())).await?;
     let hosted_tasks = task_host_contract(sql.clone()).await?;
     let mut policy = Policy::local()?;

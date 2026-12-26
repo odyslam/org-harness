@@ -1,9 +1,9 @@
 # Capability ledger
 
-**Finish Partial rows first.** F04 connects exact private artifact revisions
-across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 parks private foreground waits and pages receipts. B12 and B19 report host health and guide connector recovery. P12 has native disposable inspection. Hosted disposable execution remains open.
-M11 now groups corrections to the same note across opted-in sessions.
-M08 still requires human assessment of learning quality.
+**Finish Partial rows first.** The remaining engineering gates are hosted
+disposable inputs, shared execution and cleanup, worker quotas and recovery,
+and proactive attention. Keep human assessment, live provider verification
+and upstream qualification separate from credential-free checks.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -249,7 +249,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | C07 | Advance sweep anchors only with truthful coverage/effect receipts. | Explicit local source coverage | Partial | **Finish S5.** Persist per-source sweep checkpoints only from truthful coverage receipts; incomplete/unavailable sources retain their prior anchor. Separate successful inference from covered sources and verified effects. Do not advance every source because the model produced a final answer. |
 | C08 | Suppress unchanged backlog; changes may resurface it. | Local attention snooze/dismiss/source-revision behavior | Partial | **Finish S5.** Reconcile stable source/task/action IDs and revisions with snooze/dismiss reasons before resurfacing work. Check unchanged versus materially changed backlog. Semantic similarity may assist review, but must not silently suppress unrelated obligations or require a model call for every notification. |
 | C09 | Local learning and attention can pause independently across restart. | [Workflow controls](../crates/runtime/desk/src/workflows.rs) read the underlying stores. Local source learning and attention have separate persistent toggles. Hosted private review has its own pause. | Checked | Hosted proactive attention and reconnect behavior remain under M10. Listing a trigger or template cannot schedule it. |
-| C10 | Resume/coalesce missed schedules without duplicate execution. | One-shot wake, persisted reservation deadline and exact settlement after lost admission. The shared session alarm preserves coincident task and review deadlines through pause, drain and restart. | Partial | **Finish S4.** Qualify missed occurrences across deployment and cancellation. Recurrence requires its own approval. |
+| C10 | Resume/coalesce missed schedules without duplicate execution. | The [portable schedule check](../checks/desk-contract.rs) advances past coincident deadlines, reopens the desk and cancels before and after reservation. Only the remaining one-shot task starts after settlement. The shared alarm preserves task and review deadlines. | Partial | **Finish S4.** Verify missed occurrences and cancellation across a deployed upgrade. Recurrence requires its own approval. |
 | C11 | Automation dispatched, terminal and effect-verified are distinct. | Native inbox and action/task states | Partial | **Finish S5.** Add explicitly approved recurrence around S4 task execution with visible occurrence, dispatch, terminal and effect states. Keep recurrence approval separate from external-action approval. Exclude a general workflow/DAG builder and do not treat enqueue as completed automation. |
 | C12 | Mobile capture is an optional scoped input with idempotent sweep. | No mobile capture service | Open | Authorized intake, pending/read/swept state and selective review |
 

@@ -561,8 +561,8 @@ effectiveness; presentation acceptance belongs to a separate UI project.
 
 ## Task controls
 
-The task API records work, answers durable questions, edits one-shot external
-waits and reviews outcomes. Task data remains private to the authenticated member.
+The task API records work, answers durable questions, edits timed follow-ups,
+accepts [one-shot event signals](TASKS.md#one-shot-event-waits) and reviews outcomes. Task data remains private to the authenticated member.
 The ordinary server's sweep admits due work but never invokes a task model.
 An explicitly authorized task-worker mode executes queued work for one selected
 member, while the HTTP desk stays usable. Questions and outcomes remain human

@@ -180,8 +180,8 @@ scoped attempt table; it retains the latest reserved/finished/failed event revis
 per task. Existing desk and nanocode state
 formats do not change. The native inbox uses the task's existing session ID.
 
-Start, answer, due and explicit user-follow-up transitions atomically save their
-outbox event. Delivery uses a deterministic request ID and flushes native admission
+Starts, answers, due check-ins, matching notifications and explicit follow-ups
+atomically save their outbox event. Delivery uses a deterministic request ID and flushes native admission
 before acknowledging the outbox. A restart between these steps reuses that admission.
 
 The host cancels superseded queued events before dispatch. It refuses automatic
@@ -305,7 +305,8 @@ live model quality, external-source coverage or full end-to-end equivalence.
 
 The [host Worker](CLOUDFLARE.md#host-worker) runs the owner's tasks without an
 open client. Recording a task does not start it. An explicit start, delegation,
-answer or follow-up produces the event that can authorize a new turn.
+answer, matching one-shot notification or follow-up produces the event that can
+authorize a new turn.
 
 1. The directory arms a retry before calling `Team::task_pass`. Rust checks the
    configured owner and current membership. The local and hosted workers use
@@ -338,8 +339,16 @@ a new follow-up on an uncertain attempt. Expiry never proves an effect failed.
 
 The local workerd check runs the Codex path with synthetic provider responses
 through delegation, a durable question, an authenticated answer, a timed
-follow-up, a reviewable outcome and owner acceptance. Aggregate quotas, external
-event intake, broader cancellation and deployed crash checks remain open.
+follow-up, a reviewable outcome and owner acceptance. A separate authenticated
+notification resumes an armed task once and returns a reviewable result.
+
+The [portable schedule check](../checks/desk-contract.rs) advances time past
+three simultaneous deadlines and reopens the hosted desk twice. A task cancelled
+before admission stays cancelled. Cancellation after reservation allows only
+settlement of that handoff. The surviving task runs once, and the wake index
+returns to idle. This covers one-shot schedules in native and WASM fixtures.
+Deployment recovery, aggregate quotas and recurring schedules remain open.
+
 Each session's [shared alarm](CLOUDFLARE.md#private-scheduled-memory-review)
 keeps task retries due when review pauses and restores the review deadline after
 a task acknowledgment drains. Task prompts remain ineligible as human evidence.
