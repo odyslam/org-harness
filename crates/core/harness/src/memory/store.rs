@@ -1,3 +1,4 @@
+pub(super) mod guidance;
 mod related;
 use super::*;
 use crate::{Error, MemoryId};
@@ -60,6 +61,10 @@ impl MemoryStore {
                 },
                 SqlStatement {
                     sql: related::BY_TERM,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: guidance::SCHEMA,
                     params: vec![],
                 },
                 SqlStatement {
@@ -130,6 +135,14 @@ impl ScopedMemory {
     }
 
     pub async fn commit(&self, mutation: &MemoryMutation) -> Result<MemoryReceipt, Error> {
+        self.commit_with_guidance(mutation, None).await
+    }
+
+    async fn commit_with_guidance(
+        &self,
+        mutation: &MemoryMutation,
+        marker: Option<&guidance::Marker>,
+    ) -> Result<MemoryReceipt, Error> {
         self.access.check(&mutation.space, true)?;
         if matches!(mutation.replacement, NoteState::Forgotten) && mutation.expected.is_none() {
             return Err(Error::InvalidInput(
@@ -158,51 +171,72 @@ impl ScopedMemory {
             NoteState::Forgotten => ("forgotten", String::new()),
         };
         let postings = related::postings(&search, &mutation.replacement)?;
+        let mut statements = vec![
+            SqlStatement {
+                sql: CLAIM,
+                params: vec![
+                    &space,
+                    mutation.request.as_str(),
+                    &digest,
+                    mutation.id.as_str(),
+                    &next,
+                    &base,
+                ],
+            },
+            SqlStatement {
+                sql: COMMIT,
+                params: vec![
+                    &space,
+                    mutation.request.as_str(),
+                    &digest,
+                    mutation.id.as_str(),
+                    &next,
+                    &base,
+                    state,
+                    &search,
+                    &encoded,
+                ],
+            },
+            SqlStatement {
+                sql: RECEIPT,
+                params: vec![&space, mutation.request.as_str()],
+            },
+            SqlStatement {
+                sql: related::REMOVE,
+                params: vec![&space, mutation.id.as_str()],
+            },
+            SqlStatement {
+                sql: self.store.sql.dialect().pick(&related::INSERT),
+                params: vec![&space, mutation.id.as_str(), &next, &encoded, &postings],
+            },
+        ];
+        if let Some(marker) = marker {
+            statements.push(SqlStatement {
+                sql: guidance::ACCEPT,
+                params: vec![
+                    &space,
+                    mutation.id.as_str(),
+                    &next,
+                    &encoded,
+                    marker.pack.as_str(),
+                    &marker.source,
+                    &marker.review,
+                    mutation.request.as_str(),
+                    &digest,
+                ],
+            });
+        } else if matches!(mutation.replacement, NoteState::Forgotten)
+            && matches!(mutation.space, MemorySpace::Organization { .. })
+        {
+            statements.push(SqlStatement {
+                sql: guidance::WITHDRAW,
+                params: vec![&space, mutation.id.as_str(), &next],
+            });
+        }
         let rows = self
             .store
             .sql
-            .transaction(
-                "memory.commit",
-                &[
-                    SqlStatement {
-                        sql: CLAIM,
-                        params: vec![
-                            &space,
-                            mutation.request.as_str(),
-                            &digest,
-                            mutation.id.as_str(),
-                            &next,
-                            &base,
-                        ],
-                    },
-                    SqlStatement {
-                        sql: COMMIT,
-                        params: vec![
-                            &space,
-                            mutation.request.as_str(),
-                            &digest,
-                            mutation.id.as_str(),
-                            &next,
-                            &base,
-                            state,
-                            &search,
-                            &encoded,
-                        ],
-                    },
-                    SqlStatement {
-                        sql: RECEIPT,
-                        params: vec![&space, mutation.request.as_str()],
-                    },
-                    SqlStatement {
-                        sql: related::REMOVE,
-                        params: vec![&space, mutation.id.as_str()],
-                    },
-                    SqlStatement {
-                        sql: self.store.sql.dialect().pick(&related::INSERT),
-                        params: vec![&space, mutation.id.as_str(), &next, &encoded, &postings],
-                    },
-                ],
-            )
+            .transaction("memory.commit", &statements)
             .await?;
         let receipt = rows
             .get(2)

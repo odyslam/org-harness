@@ -192,6 +192,7 @@ member's imports. Do not use this route for one-time or binary inputs.
 [host Worker](CLOUDFLARE.md#host-worker) serves it in production. The desk does not.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
+A click or tap outside a dialog closes it the same way Escape does.
 
 Turns carry only reply text, so when a completed reply ends with a question and a
 numbered list of two to six options, the client shows them as a dismissible card
@@ -448,7 +449,10 @@ page works unchanged behind Cloudflare Access.
 | Show, edit or forget one | `memory_read`, `memory_write` with `expected`, `memory_forget` |
 | Write a memory | `memory_write` with a new ID; shared notes include `review` |
 
-Every save defaults to **Only me** (`personal`). Project and Organization appear
+The owner can also review [starter procedures](ORGANIZATION-MEMORY.md#starter-procedures)
+through the API. These publish to the organization only.
+
+The memory form defaults to **Only me** (`personal`). Project and Organization appear
 only when `member.membership` grants write access to them; a hosted member added
 from `MEMBERS` can share to their project and only read organization memory.
 Edit and Forget appear only on audiences the member can write. Preferences stay

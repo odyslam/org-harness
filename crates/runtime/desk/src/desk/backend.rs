@@ -1,5 +1,6 @@
 use crate::Result;
 use nanocode_durability_core::Sql;
+pub use org_harness_runtime::memory::SharedReview;
 use org_harness_runtime::{
     actions::*,
     artifacts::*,
@@ -66,12 +67,6 @@ impl Audience {
             Self::Organization => MemorySpace::organization(scope),
         }
     }
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SharedReview {
-    pub evidence: String,
-    pub uncertainty: String,
 }
 
 #[derive(Deserialize)]
@@ -308,6 +303,16 @@ pub enum Operation {
         revision: u64,
         command: Command,
     },
+    GuidancePreview {
+        id: MemoryId,
+        restore: Option<NoteRevision>,
+    },
+    GuidanceApprove {
+        approval: GuidanceApproval,
+        review: SharedReview,
+        request: RequestId,
+        at_ms: i64,
+    },
     MemorySearch {
         #[serde(default)]
         audience: Audience,
@@ -503,6 +508,8 @@ impl Backend {
             | Operation::Roles {}
             | Operation::RoleRead { .. }
             | Operation::RoleSave { .. }
+            | Operation::GuidancePreview { .. }
+            | Operation::GuidanceApprove { .. }
             | Operation::Sessions {}
             | Operation::SessionNew { .. }
             | Operation::SessionFiles { .. }
@@ -666,12 +673,7 @@ impl Backend {
                         let review = review.ok_or(
                             "shared memory requires an explicit evidence and uncertainty review",
                         )?;
-                        Provenance::MemberReview {
-                            principal: self.actions.scope().principal().clone(),
-                            request: request.clone(),
-                            evidence: review.evidence,
-                            uncertainty: review.uncertainty,
-                        }
+                        review.provenance(self.actions.scope(), &request)
                     }
                 };
                 let note = Note {

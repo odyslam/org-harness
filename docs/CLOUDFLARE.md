@@ -11,7 +11,7 @@ Start with the route you actually intend to call.
 | Understand the installation | [Object topology](#object-topology), [ownership](#ownership), [plan configuration](#configure-a-plan) |
 | Embed a backend | [Organization RPC](#compose-a-private-object), [native inference](#connect-native-inference), [Workspace](#hosted-workspace-api), [Team](#full-desk-handler), [chat](#hosted-conversation-api) |
 | Resume private work | [Receipts and waits](#private-receipts-and-waits), [budget and interruption](#api-admission-and-recovery), [history](#private-history), [task recovery](TASKS.md#hosted-execution) |
-| Review knowledge | [Schedule](#private-scheduled-memory-review), [publish a proposal](#hosted-proposal-review-api), [compare corrections](#joint-correction-review) |
+| Review knowledge | [Schedule](#private-scheduled-memory-review), [publish a proposal](#hosted-proposal-review-api), [compare corrections](#joint-correction-review), [review a starter procedure](ORGANIZATION-MEMORY.md#starter-procedures) |
 | Connect evidence | [Issues](#github-issues), [corrections](#source-corrections), [one-time sample](#connection-learning), [attention](#scheduled-attention) |
 | Add a trusted adapter | [Writer readback](#verified-writer-results), [reply observations](#direct-reply-observations), [computation hand](#authenticated-computation-hand) |
 

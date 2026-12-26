@@ -556,6 +556,35 @@ impl Team {
             | Operation::SettingsSignOut {} => {
                 Err("Settings operations require the desk host".into())
             }
+            Operation::GuidancePreview { id, restore } => {
+                if !owner {
+                    return Err(Error::AccessDenied.into());
+                }
+                let memory = self.memory.scoped(org.access(principal)?);
+                let offer = memory.preview_guidance(&starter(id)?, restore).await?;
+                let limits = MemoryLimits {
+                    page_items: self.policy.memory_page_items,
+                    result_bytes: self.policy.workspace_bytes,
+                };
+                limits.check_result(&offer)?;
+                Ok(serde_json::to_value(offer)?)
+            }
+            Operation::GuidanceApprove {
+                approval,
+                review,
+                request,
+                at_ms,
+            } => {
+                if !owner {
+                    return Err(Error::AccessDenied.into());
+                }
+                let memory = self.memory.scoped(org.access(principal)?);
+                let guidance = starter(approval.id.clone())?;
+                let receipt = memory
+                    .approve_guidance(&guidance, &approval, request, at_ms, review)
+                    .await?;
+                Ok(serde_json::to_value(receipt)?)
+            }
             Operation::Roles {} => {
                 let roles = crate::roles::open(self.sql.clone(), &self.policy).await?;
                 Ok(json!({"roles":roles.list().await?,"editable":owner}))
@@ -953,5 +982,19 @@ impl Team {
                 Ok(result)
             }
         }
+    }
+}
+
+fn starter(id: MemoryId) -> Result<Guidance> {
+    match id.as_str() {
+        "prepare-followup" => Ok(Guidance {
+            pack: MemoryId::new("executive")?,
+            id,
+            title: "Prepare a follow-up".into(),
+            summary: "Verify the source and destination before drafting a follow-up for review."
+                .into(),
+            document: include_str!("../../../../../packs/executive/prepare-followup.md").into(),
+        }),
+        _ => Err(Error::NotFound.into()),
     }
 }

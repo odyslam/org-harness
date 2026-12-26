@@ -50,6 +50,57 @@ get another link until restored. A project reassignment removes access to the ol
 project; it does not move or publish old desk data. Personal memory follows the
 member within the organization; imports/attention/actions remain project-scoped.
 
+## Starter procedures
+
+The organization owner can adopt the [executive follow-up procedure](../packs/executive/prepare-followup.md)
+as an ordinary organization note. Each release can offer a revised copy.
+Nothing installs at startup. Role instructions, existing session pins, private
+preferences and permission to send stay unchanged.
+
+Use the authenticated desk `POST /api` on the Worker or the local host.
+Ask for the current offer after installing a new build.
+
+```json
+{"op":"guidance_preview","id":"prepare-followup"}
+```
+
+| Status | What to do |
+| --- | --- |
+| `offer` | Compare `current` with `proposed`. Check the pack and the action in `approval.change`. An install has no current note. |
+| `unchanged` | The accepted procedure is current. |
+| `independent` | The ID already belongs to another note or pack. Matching text alone never enrolls it. |
+| `edited` | A person changed the procedure or its review. Keep their copy. Reverting all the content and review fields makes a later upgrade eligible again. |
+| `withdrawn` | Someone forgot the note. To opt in again, explicitly repeat the preview with `restore` set to the returned revision. Inspect the restore offer before approving. |
+
+To decline, stop after preview. To publish, pass the returned `approval`
+object unchanged, a fresh request ID, the edit time and your own shareable
+evidence and uncertainty. Here `api` is your authenticated client and
+`offer` is the preview you just reviewed.
+
+```js
+const receipt = await api({
+  op: 'guidance_approve', approval: offer.approval,
+  request: crypto.randomUUID(), at_ms: Date.now(),
+  review: {
+    evidence: 'I checked this procedure against our team’s follow-up policy.',
+    uncertainty: 'Verify the account and destination for each draft.'
+  }
+})
+```
+
+[Team](../crates/runtime/desk/src/desk/team.rs) checks the owner and loads
+the installed text on both calls. [Scoped memory](../crates/core/harness/src/memory/store/guidance.rs)
+binds the offer to the reviewer’s scope, source copy, action and base revision.
+An intervening edit or pack change requires a fresh review. Retry an uncertain
+save with the identical command. A receipt confirms only the current copy.
+Use `memory_read` with `audience: "organization"` to inspect it.
+
+One SQL transaction saves the note, search terms and receipt alongside
+the source and review hashes in `org_memory_guidance`. Ordinary edits leave
+the hashes alone. Forgetting clears both hashes and keeps the pack ID beside
+the tombstone so an update cannot reinstall the note. Neither command is
+available to the model.
+
 ## SQL memory in the loop
 
 A colleague can discover a reviewed change without inheriting its author's
