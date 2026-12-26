@@ -113,6 +113,9 @@ pub enum SessionCommand {
         binding: Box<SessionBinding>,
         operation: org_harness::memory::hosted::publication::Operation,
     },
+    ReviewIndex {
+        binding: Box<SessionBinding>,
+    },
     ReviewMemory {
         binding: Box<SessionBinding>,
         name: String,
@@ -469,6 +472,23 @@ pub async fn execute(
                         operation,
                     )
                     .await
+                }
+                SessionCommand::ReviewIndex { binding: attached } => {
+                    if *attached != binding {
+                        return Err(Error::AccessDenied);
+                    }
+                    let memory = MemoryStore::open(sql)
+                        .await?
+                        .scoped(current.authorize_scope(&scope)?);
+                    let limits = BrainLimits::from(limits).memory;
+                    let indices = org_harness::prompt::memory_indices(&memory, limits).await?;
+                    let latest = directory.load().await?;
+                    latest.authorize_scope(&scope)?;
+                    if latest.revision != current.revision {
+                        return Err(Error::RevisionConflict);
+                    }
+                    limits.check_result(&indices)?;
+                    Ok(json!(indices))
                 }
                 SessionCommand::ReviewMemory {
                     binding: attached,

@@ -227,6 +227,11 @@ pub async fn verify(
     command(sql, tool("org_review_source", json!({}))).await?;
     command(
         sql,
+        json!({"op":"source_done","process":"host-two","attempt":attempt,"index":[]}),
+    )
+    .await?;
+    command(
+        sql,
         json!({"op":"memory_done","process":"host-two","attempt":attempt}),
     )
     .await?;
@@ -380,8 +385,13 @@ pub async fn verify(
     let dispatch = command(sql, alarm).await?["dispatch"].clone();
     let next = &dispatch["attempt"];
     let tool = |name: &str, input: Value| json!({"op":"tool","process":"host-two","attempt":next,"session":dispatch["session"],"name":name,"input":input});
-    let source = command(sql, tool("org_review_source", json!({}))).await?;
-    let window = &source["output"]["untrusted_conversation"];
+    command(sql, tool("org_review_source", json!({}))).await?;
+    let source = command(
+        sql,
+        json!({"op":"source_done","process":"host-two","attempt":next,"index":[]}),
+    )
+    .await?;
+    let window = &source["untrusted_conversation"];
     assert_eq!(window["through"], later["through"]);
     assert_eq!(window["entries"], later["entries"]);
     assert!(window["available"].as_u64() > window["through"].as_u64());

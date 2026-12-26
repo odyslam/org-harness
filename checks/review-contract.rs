@@ -301,7 +301,16 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":"foreign","name":"org_review_source","input":{}})).await.is_err());
     assert!(command(&sql,json!({"op":"guard","process":"host-one","attempt":attempt,"invocation":{"session_id":session,"root_session_id":"foreign","turn_id":attempt,"event":{"event":"turn_start"}}})).await.is_err());
     assert!(command(&sql,json!({"op":"guard","process":"host-one","attempt":attempt,"invocation":{"session_id":session,"root_session_id":session,"turn_id":attempt,"event":{"event":"before_tool","call_id":"a","name":"actions_send","input":"{}"}}})).await.is_err());
-    command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_source","input":{}})).await?;
+    let orientation = command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_source","input":{}})).await?;
+    assert_eq!(
+        orientation["index_request"]["command"]["op"],
+        "review_index"
+    );
+    assert!(orientation.get("output").is_none());
+    let source = |attempt: &Value| json!({"op":"source_done","process":"host-one","attempt":attempt,"index":[{"entries":[]}]});
+    assert!(command(&sql, source(&json!("old-attempt"))).await.is_err());
+    let oriented = command(&sql, source(&json!(attempt))).await?;
+    assert_eq!(oriented["memory_index"][0]["entries"], json!([]));
     let draft = json!({"seq":human["seq"],"entry":human["entry"],"excerpt":"HUMAN_PREFERS_EVIDENCE","title":"Preference","summary":"Prefer evidence","document":"Use evidence","uncertainty":"One historical statement"});
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_learning_propose","input":draft})).await.is_err());
     command(
@@ -383,7 +392,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let staged = command(&sql, complete_read(&record, &check["proposal"])).await?;
     assert_eq!(staged["output"]["published"], false);
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_finish","input":{"result":"no_durable_signal"}})).await.is_err());
-    command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_finish","input":{"result":"proposals"}})).await?;
+    command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_finish","input":{"result":"proposals","skipped":"Unclear identity","question":"Which team?"}})).await?;
     assert!(
         command(
             &sql,
@@ -414,6 +423,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert_eq!(finished["state"]["cursor"], page["through"]);
     assert_eq!(finished["state"]["pending"].as_array().unwrap().len(), 1);
     assert_eq!(finished["state"]["requests"], 2);
+    assert_eq!(finished["state"]["last_review"]["question"], "Which team?");
     let pending = &finished["state"]["pending"][0];
     assert_eq!(pending["draft"], correction);
     assert!(pending["publication"]["copy"].is_null());

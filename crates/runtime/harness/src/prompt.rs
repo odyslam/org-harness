@@ -25,6 +25,30 @@ pub trait TurnContextSource: Send + Sync {
     ) -> HostFuture<'a, Result<TurnContext, Error>>;
 }
 
+pub async fn memory_indices(
+    memory: &ScopedMemory,
+    limits: MemoryLimits,
+) -> Result<Vec<MemoryIndex>, Error> {
+    let scope = memory.access().scope();
+    let mut indices = Vec::new();
+    for space in [
+        MemorySpace::organization(scope),
+        MemorySpace::project(scope),
+        MemorySpace::personal(scope),
+    ] {
+        if memory.access().check(&space, false).is_err() {
+            continue;
+        }
+        let access = if memory.access().check(&space, true).is_ok() {
+            Access::Write
+        } else {
+            Access::Read
+        };
+        indices.push(MemoryIndex::load(memory, &space, access, limits).await?);
+    }
+    Ok(indices)
+}
+
 pub async fn assemble_turn_context(
     binding: &SessionBinding,
     observed_at_ms: i64,
@@ -42,23 +66,7 @@ pub async fn assemble_turn_context(
     if state.account != *binding.context().read_account() {
         return Err(Error::AccessDenied);
     }
-    let mut indices = Vec::new();
-    for space in [
-        MemorySpace::organization(scope),
-        MemorySpace::project(scope),
-        MemorySpace::personal(scope),
-    ] {
-        if current.check(&space, false).is_err() || memory.access().check(&space, false).is_err() {
-            continue;
-        }
-        let access =
-            if current.check(&space, true).is_ok() && memory.access().check(&space, true).is_ok() {
-                Access::Write
-            } else {
-                Access::Read
-            };
-        indices.push(MemoryIndex::load(memory, &space, access, limits).await?);
-    }
+    let indices = memory_indices(&memory.restrict(&current)?, limits).await?;
     let mut pins = Vec::new();
     for pin in binding.context().memories() {
         current.check(&pin.space, false)?;

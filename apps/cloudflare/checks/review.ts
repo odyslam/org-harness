@@ -216,6 +216,9 @@ try {
  Assert.deepEqual(prefix.pending.map((p:any)=>p.request),['original'])
  const prefixRequests = await reviewFixture(other,'requests')
  Assert.match(JSON.stringify(prefixRequests),/PRIVATE_WINDOW_ORIGINAL/)
+ Assert.match(JSON.stringify(prefixRequests[1]),/memory_index/)
+ Assert.match(JSON.stringify(prefixRequests[1]),/Reviewed guidance/)
+ Assert.doesNotMatch(JSON.stringify(prefixRequests[1]),/Use concise evidence in answers|Explicit reviewed preference/)
  Assert.doesNotMatch(JSON.stringify(prefixRequests),/PRIVATE_WINDOW_CORRECTION|PRIVATE_REVIEW_PREFERENCE/)
  await fixture(id,'script',{steps:[null],slow:true});await api(send('second','A second private preference','first'))
  await until(v=>v.conversation.turns.at(-1)?.state.status==='running'&&v.conversation.turns.at(-1)?.state.partial==='ok')
@@ -357,6 +360,13 @@ try {
  const cancelled=await reviewed(v=>v.phase.status==='incomplete',timed)
  Assert.equal(cancelled.cursor,0);Assert.equal(cancelled.pending.length,0)
  await reviewFixture(timed,'alarm');Assert.equal((await reviewFixture(timed,'requests')).length,2)
+ const decision={skipped:'PRIVATE_SKIP: unclear scope',question:'Which group does this apply to?'}
+ await reviewFixture(timed,'script',{steps:[noSignal[0],{name:'org_review_finish',input:{result:'no_durable_signal',...decision}},null]})
+ await review({op:'retry',revision:cancelled.revision,acknowledge:cancelled.phase.attempt,policy},timed)
+ const skipped=await reviewed(v=>v.phase.status==='scheduled'&&v.cursor>0,timed)
+ Assert.deepEqual(skipped.pending,[])
+ Assert.deepEqual(skipped.last_review,decision)
+ Assert.equal((await review({op:'read'},peer,'fixture-engineer')).last_review,null)
  const p=await review({op:'read'},peer,'fixture-engineer')
  await reviewFixture(peer,'script',{steps:noSignal,revoke:{scope:owner,revision:1,principal:'engineer'}})
  await review({op:'enable',revision:p.revision,policy},peer,'fixture-engineer')
@@ -371,7 +381,7 @@ try {
      if (tables.some(t=>t.name==='org_cloud_host')) {
        Assert.ok(!tables.some(t=>t.name==='org_review_host'))
        for (const table of tables.filter(t=>t.name.startsWith('org_')))
-         Assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM '+table.name).all()),/PRIVATE_WINDOW_|PRIVATE_REVIEW_PREFERENCE|PEER_REVIEW_PRIVATE|Answer style/)
+         Assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM '+table.name).all()),/PRIVATE_WINDOW_|PRIVATE_REVIEW_PREFERENCE|PEER_REVIEW_PRIVATE|Answer style|PRIVATE_SKIP/)
      }
      if (tables.some(t=>t.name==='org_review_host')) {
        const query = db.prepare('SELECT state FROM org_review_host')

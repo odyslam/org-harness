@@ -11,7 +11,7 @@ export type Copy = { audience: Audience; target: { id: string; revision: number 
 export type EvidenceRequest = { session: string }
 type Collection = { attempt: string; requests: EvidenceRequest[] }
 export type Command = { op: 'link'; revision: number; coordinator: string | null } | { op: 'consolidate'; revision: number; sources: string[] } | { op: 'inspect'; audience: Audience; id: string } | { op: 'search'; audience: Audience; query: string; after: string | null } | { op: 'edit'; revision: number; id: string; copy: Copy } | { op: 'approve' | 'reconcile' | 'retry_publication'; revision: number; id: string } | { op: 'read' } | { op: 'enable'; revision: number; policy: Policy } | { op: 'pause'; revision: number } | { op: 'retry'; revision: number; acknowledge: string; policy: Policy } | { op: 'dismiss'; revision: number; id: string }
-type State = { revision: number; cursor: number; attempts: number; requests: number; phase: { status: string; attempt?: string }; pending: unknown[]; group: unknown; comparison?: unknown; alarm_ms: number | null }
+type State = { revision: number; cursor: number; attempts: number; requests: number; phase: { status: string; attempt?: string }; pending: unknown[]; last_review: { skipped: string | null; question: string | null } | null; group: unknown; comparison?: unknown; alarm_ms: number | null }
 type ControlResult<C extends Command> = C extends { op: 'inspect' | 'search' } ? unknown : State
 type Dispatch = { attempt: string; session: string; deadline_ms: number; instructions: string; prompt: string; tools: Contracts.HostTool[] }
 type Reply = { state: State; collection?: Collection; comparison?: unknown; dispatch: Dispatch | null; memory_request?: unknown; publication_done?: { id: string; request: string } | null }
@@ -102,7 +102,12 @@ export function create(options: create.Options) {
           loopGuard: async invocation => { await check(); return command('guard', { invocation }) as Contracts.GuardDecision },
           tools: { call: async (name, input, _signal, context) => {
             await check()
-            const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; memory_request?: unknown; read?: boolean; proposal?: unknown }
+            const result = command('tool', { session: context.session_id, name, input }) as { output?: unknown; index_request?: unknown; memory_request?: unknown; read?: boolean; proposal?: unknown }
+            if (result.index_request) {
+              const index = await organization(result.index_request)
+              await check()
+              return command('source_done', { index })
+            }
             if (result.memory_request) {
               const response = await organization(result.memory_request) as { success: boolean; output: unknown }
               await check()

@@ -100,7 +100,7 @@ fn guidance(names: &[&str], catalog: bool) -> String {
         ),
         (
             &["org_learning_propose"][..],
-            "Before closing, if learning is enabled, consider durable corrections. Use org_learning_propose only with an exact source revision and excerpt. Prefer the existing concept. Omit weak guesses. Report private proposals as submitted for review, not remembered.",
+            "Before closing, if learning is enabled, consider durable corrections. Use org_learning_propose only with an exact source revision and excerpt. Read plausible notes first. Skip paraphrases and one-off requests. Resolve similar names from context or ask. Update only the affected concept. Report private proposals as submitted for review, not remembered.",
         ),
         (
             &["memory_apply_correction", "memory_read"][..],
