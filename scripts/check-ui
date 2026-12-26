@@ -1,11 +1,11 @@
 #!/bin/sh
 # Fast UI-only check: apps/ui against the mock desk in apps/ui/test, with no Rust or Worker build.
-# Installs Playwright and its Chromium once. Extra arguments go to `playwright test`, such as -g "workflows".
+# Installs Playwright, its Chromium and WebKit once; WebKit may also need `npx playwright install-deps webkit`. Extra arguments go to `playwright test`, such as -g "workflows".
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root/apps/ui/test"
 [ -d node_modules/@playwright/test ] || npm ci --no-audit --no-fund --silent
-npx playwright install chromium-headless-shell >/dev/null
+npx playwright install chromium-headless-shell webkit >/dev/null
 node --test --test-reporter=dot contract.test.mjs
 npx playwright test "$@"
 echo "Screenshots: output/ui-test/screens"

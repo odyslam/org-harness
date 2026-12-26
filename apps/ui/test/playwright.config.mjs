@@ -10,5 +10,10 @@ export default defineConfig({
   timeout: 15000,
   expect: { timeout: 4000 },
   reporter: [['list']],
-  use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, trace: 'retain-on-failure' },
+  use: { trace: 'retain-on-failure' },
+  // Tests tagged @touch also run on a touch phone in WebKit, the engine of every iOS browser.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'iphone', grep: /@touch/, use: { ...devices['iPhone 13'] } },
+  ],
 })

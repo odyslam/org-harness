@@ -79,6 +79,27 @@ test('in a space, people talk and @agent answers', async ({ page, open }) => {
   await shot(page, 'space')
 })
 
+test('a tap or click on a mention row inserts it @touch', async ({ page, open, isMobile }) => {
+  await open('/?space=launch-7f3a21')
+  const box = page.locator('#message'), rows = page.locator('#mentions .mention')
+  const pick = isMobile ? row => row.tap() : row => row.click()
+  // iOS Safari makes the click from mouse events after the touch, moves focus on that mousedown and drops the
+  // click when the page changes during the tap. Desktop WebKit does neither, so act it out here.
+  if (isMobile) await page.evaluate(() => {
+    addEventListener('click', e => { if (e.isTrusted) e.stopImmediatePropagation() }, true)
+    addEventListener('mousedown', e => { if (!e.defaultPrevented) document.activeElement.blur() })
+  })
+  await box.click()
+  await box.pressSequentially('@')
+  await pick(rows.filter({ hasText: 'Agent' }))
+  await expect(box).toHaveValue('@agent ')
+  await expect(box).toBeFocused()
+  await box.pressSequentially('and @')
+  await pick(rows.filter({ hasText: 'Sam' }))
+  await expect(box).toHaveValue('@agent and @sam ')
+  await expect(page.locator('#mentions')).toBeHidden()
+})
+
 test('sharing a space lists who can be added and adds them', async ({ page, open }) => {
   await open('/?space=launch-7f3a21')
   await page.click('#share')

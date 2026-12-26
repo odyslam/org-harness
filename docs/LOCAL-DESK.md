@@ -204,6 +204,8 @@ the composer. A failed read, such as an expired Access session, shows nothing.
 Typing @ in the box lists whom the message can mention, filtered as you type:
 the agent, and in a space's main chat its other members from `snapshot`.
 Arrow keys move, Enter or Tab inserts, Escape closes, and a click or tap inserts.
+A press picks on release without waiting for a click, which phones synthesize
+late and iOS drops when focus moves mid-tap.
 Viewers and archived spaces get no list.
 
 The address follows the open chat: `?chat=ID` for a private chat or thread and
@@ -249,7 +251,8 @@ dialog; see [Configure a plan](CLOUDFLARE.md#configure-a-plan).
 ### Test the UI without Rust
 
 `scripts/check-ui` checks `apps/ui` against a mock desk in about ten seconds,
-with no Rust toolchain or Worker build. It installs Playwright and Chromium once.
+with no Rust toolchain or Worker build. It installs Playwright, Chromium and
+WebKit once. Tests tagged `@touch` also run on an emulated iPhone in WebKit.
 To click through by hand, run `node apps/ui/test/mock.mjs [PORT]` and open the
 URL it prints. `#token=owner` signs in as the owner. `maya` is a member,
 `sam` is a viewer in the Launch space and `newcomer` has no chats or spaces yet.

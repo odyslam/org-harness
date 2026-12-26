@@ -755,7 +755,7 @@ message.addEventListener('input', () => { grow(); render(); });
 // Typing @ offers whom the message can mention: the agent, and in a space's main chat its other members.
 // Members come from the snapshot, which lists only spaces this member belongs to, so no one else is offered.
 const mentions = $('#mentions');
-let mentionKey = '', mentionActive = 0, mentionClosed = null;
+let mentionKey = '', mentionActive = 0, mentionClosed = null, mentionPress = null;
 function mentionQuery() {
   const at = message.selectionStart, m = at === message.selectionEnd && message.value.slice(0, at).match(/(?:^|\s)@([\w-]*)$/);
   return m ? {start: at - m[1].length - 1, end: at, text: m[1].toLowerCase()} : null;
@@ -774,7 +774,7 @@ function markMention(k) {
 }
 function insertMention(id) {
   const q = mentionQuery(); if (!q) return;
-  message.setSelectionRange(q.start, q.end);
+  message.focus(); message.setSelectionRange(q.start, q.end);
   // insertText keeps the edit undoable and fires input, which redraws and closes the list.
   if (!document.execCommand('insertText', false, `@${id} `)) { message.setRangeText(`@${id} `, q.start, q.end, 'end'); grow(); render(); }
 }
@@ -790,10 +790,17 @@ function renderMentions() {
   mentions.append(...options.map((o, k) => {
     const item = node('div', 'mention'), face = avatar(o.id); item.id = `mention-${k}`; item.setAttribute('role', 'option');
     item.append(face, node('span', 'name', o.label));
-    // Keep focus and the caret in the box on mouse and touch.
-    item.addEventListener('pointerdown', e => e.preventDefault());
+    // A press picks on release, so it never waits for a click. Phones build the click from mouse events after the
+    // touch, and the box's blur on that mousedown would close the list first; iOS then drops the click altogether.
+    // Preventing those defaults keeps focus and the caret in the box. Scrolling the list cancels the press.
+    item.addEventListener('pointerdown', e => { e.preventDefault(); mentionPress = k; });
+    item.addEventListener('mousedown', e => e.preventDefault());
+    item.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); });
+    item.addEventListener('pointerup', () => { if (mentionPress === k) insertMention(o.id); mentionPress = null; });
+    item.addEventListener('pointercancel', () => { mentionPress = null; });
     item.addEventListener('pointermove', () => { if (mentionActive !== k) markMention(k); });
-    item.addEventListener('click', () => insertMention(o.id));
+    // Enter, Tab and assistive technology click without a pointer.
+    item.addEventListener('click', e => { if (!e.detail) insertMention(o.id); });
     return item;
   }));
   markMention(0);
