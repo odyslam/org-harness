@@ -9,10 +9,11 @@ use crate::Result;
 pub use learning::learning;
 use nanocode_durability_core::Sql;
 use org_harness_runtime::{
-    AccountId, Error, PrincipalId, RequestId, Scope, SessionRegistry, SpaceId,
-    conversation::{ConversationLog, TurnState},
+    AccountId, ContextSnapshot, Error, PrincipalId, RequestId, RoleId, Scope, SessionBinding,
+    SessionId, SessionRegistry, SpaceId, TaskId,
+    conversation::{ConversationLog, Stage, TurnState},
     organization::{Membership, Organization, OrganizationStore, SpaceRole, SpaceState},
-    spaces::SpaceMessages,
+    spaces::{Refusal, SpaceMessages, SpaceTurns},
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -547,6 +548,16 @@ pub async fn messages(
         .await
         .map_err(refused)?;
     let account = &org.space_of(&scope).ok_or(Error::InvalidRecord)?.1.account;
+    let mentions: Vec<_> = page
+        .messages
+        .iter()
+        .filter(|m| m.mention)
+        .map(|m| &m.request)
+        .collect();
+    let refusals = SpaceMessages::open(sql.clone())
+        .await?
+        .refusals(&scope, &mentions)
+        .await?;
     let replies = replies(sql, policy, &scope, account).await?;
     let mut value = serde_json::to_value(&page)?;
     for (message, item) in page.messages.iter().zip(
@@ -559,14 +570,20 @@ pub async fn messages(
             if let Some((session, _)) = reply {
                 item["reply_session"] = json!(session);
             }
-            item["reply"] = match reply.map(|(_, state)| state) {
-                Some(TurnState::Running { stage, partial, .. }) => {
+            // A recorded refusal says why the agent did not take the mention,
+            // even when the host had already opened the reply before it failed.
+            item["reply"] = match (
+                refusals.get(&message.request),
+                reply.map(|(_, state)| state),
+            ) {
+                (Some(reason), _) => json!({"status":"unavailable","reason":reason}),
+                (None, Some(TurnState::Running { stage, partial, .. })) => {
                     json!({"status":"running","stage":stage,"partial":partial})
                 }
-                Some(state) => serde_json::to_value(state)?,
-                // No host with a model took the mention: none is connected,
-                // the agent was busy, or the host runs no agent in spaces.
-                None => json!({"status":"unavailable"}),
+                (None, Some(state)) => serde_json::to_value(state)?,
+                // No host took the mention and none said why: the message
+                // predates recorded refusals or no host runs agents in spaces.
+                (None, None) => json!({"status":"unavailable"}),
             };
         }
     }
@@ -602,6 +619,400 @@ async fn replies(
         }
     }
     Ok(replies)
+}
+
+/// The space's own agent session, created and prepared on the first mention.
+/// It reads the space's account, never a member's.
+pub async fn agent_binding(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    scope: &Scope,
+    account: &AccountId,
+) -> Result<SessionBinding> {
+    let registry = SessionRegistry::open(sql.clone()).await?;
+    if let Some(session) = registry
+        .sessions(scope, policy.workspace_bytes)
+        .await?
+        .into_iter()
+        .next()
+    {
+        let binding = registry.load(scope, &session).await?;
+        if binding.context().read_account() != account
+            || registry.start_state(scope, &session).await?.is_none()
+        {
+            return Err(Error::BindingConflict.into());
+        }
+        return Ok(binding);
+    }
+    let roles = crate::roles::open(sql.clone(), policy).await?;
+    let role = crate::roles::latest(&roles, &RoleId::new("executive")?).await?;
+    let session = SessionId::new(nanocode_platform::uuid_v7().to_string())?;
+    let binding = SessionBinding::new(
+        session.clone(),
+        ContextSnapshot::new(
+            scope.clone(),
+            TaskId::new(session.as_str())?,
+            account.clone(),
+            role.revision,
+            vec![],
+            role.policy,
+        )?,
+    );
+    registry.prepare(&binding).await?;
+    Ok(binding)
+}
+
+/// Colleagues' messages since the agent's last reply, oldest first, ending
+/// with the mention it answers. Fails with `BudgetExceeded` when even that
+/// mention does not fit one request.
+pub async fn agent_prompt(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    scope: &Scope,
+    sender: &PrincipalId,
+    seq: u64,
+    previous: Option<&RequestId>,
+) -> Result<String> {
+    let (_, space) = org.space_of(scope).ok_or(Error::NotFound)?;
+    let window = u64::from(policy.memory_page_items.get());
+    let page = SpaceMessages::open(sql)
+        .await?
+        .page(
+            org,
+            scope,
+            sender,
+            seq.saturating_sub(window),
+            policy.memory_page_items,
+            policy.request_bytes,
+        )
+        .await?;
+    let mut lines = std::collections::VecDeque::new();
+    for message in page.messages.iter().filter(|m| m.seq <= seq) {
+        if Some(&message.request) == previous {
+            lines.clear();
+            continue;
+        }
+        lines.push_back(format!("{}: {}", message.sender.as_str(), message.text));
+    }
+    let head = format!(
+        "You are the agent in the shared space \"{}\" (goal: {}). Colleagues talk to each other here and mention @agent when they want you. These are their messages since your last reply, oldest first:\n\n",
+        space.name, space.goal
+    );
+    let tail = format!(
+        "\n\nAnswer {}'s last message for everyone in the space.",
+        sender.as_str()
+    );
+    let budget = policy.request_bytes.get();
+    loop {
+        let required = head.len() + tail.len() + lines.iter().map(|l| l.len() + 1).sum::<usize>();
+        if required <= budget {
+            break;
+        }
+        if lines.len() <= 1 {
+            return Err(Error::BudgetExceeded {
+                required,
+                allowed: budget,
+            }
+            .into());
+        }
+        lines.pop_front();
+    }
+    Ok(format!(
+        "{head}{}{tail}",
+        lines.into_iter().collect::<Vec<_>>().join("\n")
+    ))
+}
+
+/// A host's step in running the space's agent itself. The host authenticates
+/// `principal`; each step checks that member's current role in the space.
+#[derive(serde::Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AgentCommand {
+    Start {
+        request: RequestId,
+        seq: u64,
+    },
+    Open {},
+    Settle {
+        request: RequestId,
+        state: TurnState,
+    },
+    Refuse {
+        request: RequestId,
+        reason: Refusal,
+    },
+    Stop {
+        request: RequestId,
+    },
+}
+
+pub async fn hosted(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    principal: &PrincipalId,
+    space: &SpaceId,
+    command: AgentCommand,
+) -> Result<Value> {
+    match command {
+        AgentCommand::Start { request, seq } => {
+            hosted_start(sql, policy, org, principal, space, request, seq).await
+        }
+        AgentCommand::Open {} => hosted_open(sql, policy, org, principal, space).await,
+        AgentCommand::Settle { request, state } => {
+            hosted_settle(sql, policy, org, principal, space, &request, state).await
+        }
+        AgentCommand::Refuse { request, reason } => {
+            refuse(sql, policy, org, principal, space, &request, reason).await
+        }
+        AgentCommand::Stop { request } => {
+            let scope = Scope::space(org.organization.clone(), space);
+            org.space_contributor(&scope, principal).map_err(refused)?;
+            let open = hosted_open(sql, policy, org, principal, space).await?;
+            if open["request"].as_str() != Some(request.as_str()) {
+                return Err("This reply is no longer running.".into());
+            }
+            Ok(open)
+        }
+    }
+}
+
+/// The process name that a hosted reply's copy in organization SQL carries.
+/// The reply runs in the host's session store; this copy only shows it.
+const HOSTED: &str = "hosted-space-reply";
+
+/// Records why the agent did not take `request`, a mention in `space`. A reply
+/// the host had already opened for it closes as failed, so the space's next
+/// mention can start.
+async fn refuse(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    principal: &PrincipalId,
+    space: &SpaceId,
+    request: &RequestId,
+    reason: Refusal,
+) -> Result<Value> {
+    let scope = Scope::space(org.organization.clone(), space);
+    org.space_member(&scope, principal).map_err(refused)?;
+    SpaceMessages::open(sql.clone())
+        .await?
+        .refuse(&scope, request, reason)
+        .await?;
+    if let Some(binding) = agent_session(sql.clone(), policy, &scope).await? {
+        let log =
+            ConversationLog::open(sql.clone(), binding.clone(), policy.workspace_bytes).await?;
+        if log.load().await?.turns.last().is_some_and(|turn| {
+            &turn.request == request && matches!(turn.state, TurnState::Running { .. })
+        }) {
+            log.finish(
+                request,
+                Err(org_harness_runtime::conversation::StopReason::Failed),
+            )
+            .await?;
+        }
+        let turns = SpaceTurns::open(sql).await?;
+        if turns
+            .open_turn(binding.session())
+            .await?
+            .is_some_and(|turn| &turn.request == request)
+        {
+            turns.finish(&binding, request).await?;
+        }
+    }
+    Ok(json!({"refused":reason}))
+}
+
+async fn agent_session(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    scope: &Scope,
+) -> Result<Option<SessionBinding>> {
+    let registry = SessionRegistry::open(sql).await?;
+    let Some(session) = registry
+        .sessions(scope, policy.workspace_bytes)
+        .await?
+        .into_iter()
+        .next()
+    else {
+        return Ok(None);
+    };
+    Ok(Some(registry.load(scope, &session).await?))
+}
+
+/// Opens the agent's reply to message `seq`, which `principal` posted as
+/// `request` and which mentions the agent, for a host that runs the turn in
+/// its own session store. It records the sender as the space turn's sender,
+/// which every later check of the turn rechecks, and returns the binding and
+/// prompt to run. A retried request returns `replayed` and starts nothing.
+/// Busy and oversized mentions return `refused` with the recorded reason.
+#[allow(clippy::too_many_arguments)]
+async fn hosted_start(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    principal: &PrincipalId,
+    space: &SpaceId,
+    request: RequestId,
+    seq: u64,
+) -> Result<Value> {
+    let scope = Scope::space(org.organization.clone(), space);
+    org.space_contributor(&scope, principal).map_err(refused)?;
+    let messages = SpaceMessages::open(sql.clone()).await?;
+    let page = messages
+        .page(
+            org,
+            &scope,
+            principal,
+            seq.saturating_sub(1),
+            std::num::NonZeroU32::MIN,
+            policy.request_bytes,
+        )
+        .await
+        .map_err(refused)?;
+    if !page.messages.first().is_some_and(|m| {
+        m.seq == seq && m.request == request && &m.sender == principal && m.mention
+    }) {
+        return Err(Error::InvalidInput("no such mention from you in this space".into()).into());
+    }
+    let (_, record) = org.space_of(&scope).ok_or(Error::NotFound)?;
+    let binding = agent_binding(sql.clone(), policy, &scope, &record.account).await?;
+    let log = ConversationLog::open(sql.clone(), binding.clone(), policy.workspace_bytes).await?;
+    let current = log.load().await?;
+    if current.turns.iter().any(|turn| turn.request == request) {
+        return Ok(json!({"replayed":true}));
+    }
+    let turns = SpaceTurns::open(sql.clone()).await?;
+    let last = current.turns.last();
+    if last.is_some_and(|turn| matches!(turn.state, TurnState::Running { .. })) {
+        return refuse(sql, policy, org, principal, space, &request, Refusal::Busy).await;
+    }
+    // A settled reply can leave its space turn open when the host stopped
+    // between the two writes.
+    if let Some(open) = turns.open_turn(binding.session()).await? {
+        turns.finish(&binding, &open.request).await?;
+    }
+    let after = last.map(|turn| turn.request.clone());
+    // The interrupted reply stays visible to everyone; a new mention continues
+    // without replaying it.
+    let acknowledge = last
+        .filter(|turn| matches!(turn.state, TurnState::Interrupted { .. }))
+        .map(|turn| turn.request.clone());
+    let prompt = match agent_prompt(
+        sql.clone(),
+        policy,
+        org,
+        &scope,
+        principal,
+        seq,
+        after.as_ref(),
+    )
+    .await
+    {
+        Ok(prompt) => prompt,
+        Err(error)
+            if matches!(
+                error.downcast_ref::<Error>(),
+                Some(Error::BudgetExceeded { .. })
+            ) =>
+        {
+            return refuse(
+                sql,
+                policy,
+                org,
+                principal,
+                space,
+                &request,
+                Refusal::TooLong,
+            )
+            .await;
+        }
+        Err(error) => return Err(error),
+    };
+    let now = super::now()?;
+    turns
+        .admit(org, &binding, request.clone(), principal.clone(), now)
+        .await?;
+    log.admit(
+        request,
+        prompt.clone(),
+        after.as_ref(),
+        acknowledge.as_ref(),
+        HOSTED,
+        now,
+    )
+    .await?;
+    Ok(json!({"binding":binding,"prompt":prompt}))
+}
+
+/// The space's open agent turn, for a member of the space, so the host can
+/// show its progress and settle it. Null when no reply is open.
+async fn hosted_open(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    principal: &PrincipalId,
+    space: &SpaceId,
+) -> Result<Value> {
+    let scope = Scope::space(org.organization.clone(), space);
+    org.space_member(&scope, principal).map_err(refused)?;
+    let Some(binding) = agent_session(sql.clone(), policy, &scope).await? else {
+        return Ok(Value::Null);
+    };
+    let Some(turn) = SpaceTurns::open(sql)
+        .await?
+        .open_turn(binding.session())
+        .await?
+    else {
+        return Ok(Value::Null);
+    };
+    Ok(json!({"binding":binding,"request":turn.request,"admitted_at_ms":turn.admitted_at_ms}))
+}
+
+/// Copies the final state of the hosted reply `request` into organization SQL
+/// and closes its space turn. Safe to repeat.
+async fn hosted_settle(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    org: &Organization,
+    principal: &PrincipalId,
+    space: &SpaceId,
+    request: &RequestId,
+    state: TurnState,
+) -> Result<Value> {
+    let scope = Scope::space(org.organization.clone(), space);
+    org.space_member(&scope, principal).map_err(refused)?;
+    let binding = agent_session(sql.clone(), policy, &scope)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let log = ConversationLog::open(sql.clone(), binding.clone(), policy.workspace_bytes).await?;
+    let running = log.load().await?.turns.last().is_some_and(|turn| {
+        &turn.request == request && matches!(turn.state, TurnState::Running { .. })
+    });
+    if running {
+        match state {
+            TurnState::Completed { answer } => log.finish(request, Ok(answer)).await?,
+            TurnState::Interrupted { reason, partial } => {
+                if !partial.is_empty() {
+                    log.progress(request, Stage::Thinking, &partial).await?;
+                }
+                log.finish(request, Err(reason)).await?;
+            }
+            TurnState::Running { .. } | TurnState::Waiting { .. } => {
+                return Err(Error::InvalidInput("only a finished reply settles".into()).into());
+            }
+        }
+    }
+    let turns = SpaceTurns::open(sql).await?;
+    if turns
+        .open_turn(binding.session())
+        .await?
+        .is_some_and(|turn| &turn.request == request)
+    {
+        turns.finish(&binding, request).await?;
+    }
+    Ok(json!({"settled":true}))
 }
 
 #[allow(clippy::too_many_arguments)]

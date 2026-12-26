@@ -19,6 +19,7 @@ const ICONS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   close: '<path d="M7 7l10 10M17 7 7 17"/>',
+  gear: '<path d="M12.22 2.75h-.44a1.75 1.75 0 0 0-1.75 1.75v.16a1.75 1.75 0 0 1-.88 1.51l-.38.22a1.75 1.75 0 0 1-1.75 0l-.13-.07a1.75 1.75 0 0 0-2.39.64l-.22.38a1.75 1.75 0 0 0 .64 2.39l.13.08a1.75 1.75 0 0 1 .88 1.51v.45a1.75 1.75 0 0 1-.88 1.52l-.13.08a1.75 1.75 0 0 0-.64 2.39l.22.38a1.75 1.75 0 0 0 2.39.64l.13-.07a1.75 1.75 0 0 1 1.75 0l.38.22a1.75 1.75 0 0 1 .88 1.51v.16a1.75 1.75 0 0 0 1.75 1.75h.44a1.75 1.75 0 0 0 1.75-1.75v-.16a1.75 1.75 0 0 1 .88-1.51l.38-.22a1.75 1.75 0 0 1 1.75 0l.13.07a1.75 1.75 0 0 0 2.39-.64l.22-.38a1.75 1.75 0 0 0-.64-2.39l-.13-.08a1.75 1.75 0 0 1-.88-1.52v-.45a1.75 1.75 0 0 1 .88-1.51l.13-.08a1.75 1.75 0 0 0 .64-2.39l-.22-.38a1.75 1.75 0 0 0-2.39-.64l-.13.07a1.75 1.75 0 0 1-1.75 0l-.38-.22a1.75 1.75 0 0 1-.88-1.51V4.5a1.75 1.75 0 0 0-1.75-1.75z"/><circle cx="12" cy="12" r="2.75"/>',
   people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8"/>',
 };
 const setIcon = (e, name) => { e.replaceChildren(); e.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`); return e; };
@@ -263,7 +264,16 @@ function renderChoices(offer) {
     return b;
   }));
 }
-const UNAVAILABLE = 'The agent did not answer: no model is connected here, it was busy with another reply, or this host does not run agents in spaces. Mention @agent again to retry.';
+// Why the agent did not take a mention, as the host recorded it, and what to do next.
+const UNAVAILABLE = {
+  no_model: () => owner ? 'The agent did not answer because no model is signed in. Connect a model plan with the model button above, then mention @agent again.' : 'The agent did not answer because no model is signed in. Ask the organization owner to connect a model plan, then mention @agent again.',
+  model_unconfirmed: () => 'The agent did not answer because the host could not confirm the model sign-in. The organization owner should check the model plan, then mention @agent again.',
+  busy: () => 'The agent did not answer because it was still replying to an earlier message here. When that reply finishes, mention @agent again.',
+  too_long: () => 'The agent did not answer because the messages since its last reply are too long for one request. Mention @agent again with a shorter message.',
+  turn_limit: () => 'The agent did not answer because it reached its reply limit on this host. Ask the organization owner to raise the limit.',
+  failed: () => 'The agent could not start a reply. Mention @agent again. If this repeats, ask the organization owner to check the host logs.',
+};
+const unavailable = reason => (UNAVAILABLE[reason] || (() => 'The agent did not answer this message. Mention @agent again to ask it.'))();
 const REASON = {cancelled: 'You stopped this reply.', failed: 'This reply failed before it finished.', host_restarted: 'The desk restarted before this reply finished.'};
 
 // Small Markdown subset, built as DOM nodes so model output can never inject markup.
@@ -435,29 +445,26 @@ function dialogForm(fields, label, save) {
   });
   return form;
 }
-// Teammate sign-ins: owner only. The host keeps the first and last UTC day each configured teammate passed Access, nothing else,
-// and only since it began recording; earlier visits are unknown, not absent. Being configured or seen is not being online.
-const dayLabel = day => new Date(`${day}T00:00:00Z`).toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+// Teammates: owner only. The host reports the first and last UTC day each configured teammate signed in, or null.
+const today = () => new Date().toISOString().slice(0, 10);
+function seenLabel(day) {
+  if (!day) return 'Not seen yet';
+  if (day === today()) return 'Active today';
+  const date = new Date(`${day}T00:00:00Z`), year = date.getUTCFullYear() !== new Date().getUTCFullYear();
+  return `Last seen ${date.toLocaleDateString([], {month: 'short', day: 'numeric', ...(year ? {year: 'numeric'} : {}), timeZone: 'UTC'})}`;
+}
 async function showTeam() {
-  openDialog('Teammate sign-ins', working('Checking…'));
   let result;
   try { result = await api({op: 'teammate_sign_ins'}); }
-  catch (error) { openDialog('Teammate sign-ins', node('div', 'status error', error.message)); return; }
-  const since = dayLabel(result.observed_since), people = node('div', 'people');
-  for (const {email, principal, first_seen, last_seen} of result.teammates) {
+  catch (error) { openDialog('Teammates', node('div', 'status error', error.message)); return; }
+  const people = node('div', 'people');
+  for (const {email, principal, last_seen} of result.teammates) {
     const line = node('div', 'person'), who = node('span', 'who');
     who.append(node('span', 'name', nameOf(principal)), node('span', 'hint', email));
-    const seen = last_seen
-      ? node('span', 'seen', `Signed in · last ${dayLabel(last_seen)}`)
-      : node('span', 'seen hint', `Not seen since ${since}`);
-    if (first_seen) seen.title = `First seen ${dayLabel(first_seen)} (UTC)`;
-    line.append(avatar(principal), who, seen); people.append(line);
+    line.append(avatar(principal), who, node('span', 'seen hint', seenLabel(last_seen))); people.append(line);
   }
-  if (!result.teammates.length) people.append(node('p', 'hint', 'No teammates are configured on this host.'));
-  openDialog('Teammate sign-ins',
-    node('p', 'hint', `Days each teammate opened this app after signing in, recorded since ${since} (UTC). Earlier sign-ins are unknown. This does not show who is online now.`),
-    people,
-    node('p', 'hint', 'Listed teammates are configured on this host; Cloudflare Access must also allow their email. Only the day is kept, never pages, messages, times or devices.'));
+  if (!result.teammates.length) people.append(node('p', 'hint', 'No teammates yet'));
+  openDialog('Teammates', people);
 }
 function newSpace() {
   openDialog('New space', node('p', 'hint', 'A shared chat for colleagues, like a channel. Members see its whole history. Mention @agent to ask the agent; it answers for everyone. Your private chats stay private.'),
@@ -603,11 +610,8 @@ function render(jump = false) {
   const parent = chat?.parent && rootOf(chat), crumb = $('#crumb');
   $('#title').textContent = chat ? titleOf(chat) : 'New chat';
   crumb.textContent = parent ? titleOf(parent) : space ? 'Spaces' : 'Private'; crumb.disabled = !parent || !!pending; crumb.title = parent ? 'Back to the main chat' : '';
-  const faces = $('#members'); faces.hidden = !space; faces.replaceChildren(...(space?.members || []).slice(0, 4).map(m => avatar(m.principal)));
-  if (space?.members.length > 4) faces.append(node('span', 'more', `+${space.members.length - 4}`));
-  const sharing = space?.can_manage && space.state === 'open';
-  if (sharing) faces.append(node('span', 'share', 'Share'));
-  faces.title = sharing ? 'Share this space' : 'Space members'; faces.setAttribute('aria-label', faces.title);
+  $('#members').hidden = !space;
+  $('#share').hidden = !(space?.can_manage && space.state === 'open');
   // The owner's model button opens the plan; others see only the model name.
   const model = $('#model'), [tone, label] = planState(plan);
   model.replaceChildren(); model.disabled = !owner; model.className = owner ? 'model-button' : '';
@@ -636,7 +640,7 @@ function render(jump = false) {
       thread.append(node('div', 'status error', REASON[reason] || 'This reply did not finish.'));
       if (partial) { const more = node('details', 'partial'); more.append(node('summary', undefined, 'Show what it wrote before stopping'), markdown(partial)); thread.append(more); }
     }
-    if (status === 'unavailable') thread.append(node('div', 'status', UNAVAILABLE));
+    if (status === 'unavailable') thread.append(node('div', 'status error', unavailable(reason)));
     const started = chat ? threadsOf(chat).filter(c => c.origin === turn.request) : [];
     if (started.length) { const cards = node('div', 'thread-cards'); cards.append(...started.map(threadCard)); thread.append(cards); }
     if (shown) thread.append(meta(answer));
@@ -710,6 +714,7 @@ $('#new-chat').addEventListener('click', () => openChat(null));
 for (const name of ['inbox', 'all']) $(`#view-${name}`).addEventListener('click', () => { view = name; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
 $('#model').addEventListener('click', showPlan);
 $('#members').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
+$('#share').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
 $('#crumb').addEventListener('click', () => { const chat = chatOf(current); if (chat?.parent) openChat(chat.parent); });
 $('#pin').addEventListener('click', () => { pins = pins.includes(current) ? pins.filter(id => id !== current) : [...pins, current]; store('chat-pins', pins); render(); });
 const search = $('#search');

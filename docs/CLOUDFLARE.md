@@ -29,7 +29,7 @@ task and approval decisions. The host supplies identity and transport.
 | [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
 | [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Two sweeps, one proposed task, separate human start and current evidence readback. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), [resume on readback](#verified-writer-results), [watch a direct reply](TASKS.md#direct-reply-watches), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
-| [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. No hosted agent turns in spaces. |
+| [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. [Space agent replies](#hosted-workspace-api) run on the host Worker. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
 
 For a custom host, `Workspace.create` offers `new_session`, `review_session`,
@@ -400,11 +400,21 @@ see [Spaces](LOCAL-DESK.md#spaces). On the Worker, `space_member` also accepts t
 email a teammate signs in with and maps it through `MEMBERS`; an unknown address
 answers 409 naming it. `candidates` also lists `MEMBERS` teammates who have not signed
 in yet, and adding one admits them to the team as their first sign-in would. Members
-the owner revoked are neither offered nor readmitted. The host Worker does not run agents in spaces yet:
-an `@agent` mention posts and reports `reply.status = "unavailable"`, and
-`space_stop` is refused. A client cannot choose a member's private account. Shared
-conversation admission, agent turn sender tracking, space worker execution
-and native-transcript deletion remain unavailable. For [shared proposal
+the owner revoked are neither offered nor readmitted. The host Worker runs [the agent in a
+space](LOCAL-DESK.md#the-agent-in-a-space) on a contributor's `@agent` mention
+when the host's model plan is signed in. Rust admits the turn in organization
+SQL: it records the sender, creates the space's session with the space's
+account and builds the prompt from the space's messages. The space session's
+object runs the turn with the shared `chatPolicy` limits and no member
+connectors. The organization service admits a space scope only for that open
+turn's session commands and rechecks the sender's contributor role on every
+check. The Worker copies a finished reply into organization SQL when a member
+reads the space. Any contributor can stop the running reply with `space_stop`.
+When the agent cannot answer, the message records why: no signed-in or
+unconfirmed plan, a running reply, an oversized conversation, a spent reply
+budget or a start failure. A client cannot choose a member's private account.
+Steering a running reply, space worker execution and native-transcript
+deletion remain unavailable. For [shared proposal
 review](LOCAL-DESK.md#space-learning), the Team route accepts `space_learning`.
 The Worker passes the authenticated principal and command to Rust.
 An open-space contributor can nominate one existing post. An organization
@@ -416,9 +426,10 @@ No credential or external dispatch is involved.
 
 The Team API supports [archive and reopen](LOCAL-DESK.md#archive-and-reopen)
 and exposes the [space session catalog](LOCAL-DESK.md#space-history).
-The hosted desk does not create space agent sessions. A space containing only
-human messages has no session IDs. Read the messages with `space_messages`. The
-service's space-scope execution refusal stays in place. Management controls do not
+The hosted desk creates a space's agent session on the first mention it
+starts. A space containing only human messages has no session IDs. Read the
+messages with `space_messages`. The service refuses every other space-scope
+command, including hands, memory review, task turns and source reads. Management controls do not
 grant organization-memory publication or access to private transcripts.
 
 Use the [Team API](#worker-and-adapter-coverage) for action review and task

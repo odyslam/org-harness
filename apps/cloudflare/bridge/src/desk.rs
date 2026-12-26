@@ -32,6 +32,11 @@ pub enum Request {
     Binding {
         session: SessionId,
     },
+    /// One step of a space agent turn that the host runs in the space session's own object.
+    SpaceAgent {
+        space: org_harness::SpaceId,
+        command: Box<org_harness_desk::desk::AgentCommand>,
+    },
     /// Admits at most one runnable task for a host-run turn.
     TaskAdmit {},
     TaskActive {},
@@ -113,6 +118,10 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
             .foreground_binding(&command.principal, &session)
             .await
             .and_then(|binding| Ok(serde_json::to_value(binding)?)),
+        Request::SpaceAgent {
+            space,
+            command: agent,
+        } => team.space_agent(&command.principal, &space, *agent).await,
         Request::SourceCorrection {
             host,
             command: correction,

@@ -520,7 +520,16 @@ pub async fn execute(
                 Err(StopReason::Failed)
             };
             let completed = answer.is_ok();
-            if run.event.is_some() {
+            // A task turn and a space reply answer without handing off to one member.
+            if run.event.is_some()
+                || state
+                    .binding
+                    .context()
+                    .scope()
+                    .principal()
+                    .as_str()
+                    .starts_with("space:")
+            {
                 log.finish(&request, answer).await?;
             } else {
                 log.finish_foreground(&request, answer).await?;

@@ -9,6 +9,7 @@ import * as Access from './Access.ts'
 import * as GitHub from './GitHub.ts'
 import * as Model from './Model.ts'
 import * as Settings from './Settings.ts'
+import * as SpaceAgent from './SpaceAgent.ts'
 import ui from 'harness:ui'
 
 export type { Env } from './Host.ts'
@@ -146,11 +147,18 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
       return json(200, await Settings.control(Model.account(env), { input: operation, provider: Model.configuration(env).provider }))
     }
     if (op === 'memory_review' || op === 'conversation' || op === 'conversation_page' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
+    if (op === 'space_stop') {
+      const { space, request } = operation as { space?: unknown; request?: unknown }
+      if (typeof space !== 'string' || typeof request !== 'string' || Object.keys(operation).length !== 3) return json(400, { error: 'Space and request required' })
+      await SpaceAgent.stop(env, who, space, request)
+      return json(200, { stop_requested: true, request })
+    }
   } catch (error) {
     if (op === 'source_correction') return json(409, { error: 'Correction refused. Read the current review and recheck its evidence before deciding again.' })
     if (op === 'connection_learning') return json(409, { error: 'Connection learning refused. Check the reviewed account, source learning switch, policy and revision.' })
     if (op === 'attention') return json(409, { error: 'Attention unavailable or refused. Check the reviewed source, limits and current revision.' })
     if (op === 'memory_review') return json(409, { error: 'Memory review unavailable or refused. Read the current state before retrying.' })
+    if (op === 'space_stop') return json(409, { error: error instanceof Error ? error.message.slice(0, 300) : 'This reply is no longer running.' })
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
     return json(409, { error: error instanceof Error ? error.message.slice(0, 300) : 'The desk refused this operation.' })
   }
@@ -160,6 +168,13 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     ;(operation as { principal: string }).principal = target
   }
   const control = { kind: 'operation', operation, space_writers: op === 'space_writer' ? env.SPACE_WRITERS : undefined }
+  const space = (operation as { space?: unknown }).space
+  // The space's running reply lives in its session object: settle a finished one before reading, and show progress.
+  let live: Awaited<ReturnType<typeof SpaceAgent.settle>> = null
+  if (op === 'space_messages' && typeof space === 'string') {
+    try { live = await SpaceAgent.settle(env, who, space) }
+    catch (error) { console.error('space reply not settled:', error instanceof Error ? error.message.slice(0, 300) : 'error') }
+  }
   let reply: DeskReply
   try {
     if (op === 'tasks' && who.principal === Host.taskMember) {
@@ -181,6 +196,12 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     if (target && await admit(target, { organization, policy })) reply = await desk(control)
   }
   if (!('ok' in reply)) return json(reply.denied ? 401 : 409, { error: reply.error })
+  if (op === 'space_send' && typeof space === 'string') {
+    const posted = reply.ok as { request: string; seq: number; mention?: boolean }
+    if (posted.mention) await SpaceAgent.start(env, who, space, posted)
+  }
+  if (live) for (const message of (reply.ok as { messages: { request: string; reply?: unknown }[] }).messages)
+    if (message.request === live.request) message.reply = { status: 'running', stage: live.state.stage, partial: live.state.partial }
   if (op === 'snapshot') {
     // Chat runs on this host for every member, so the snapshot says so.
     (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }

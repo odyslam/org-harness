@@ -83,6 +83,13 @@ export class MockPlans extends DurableObject<FixtureEnv> {
     await this.configure({ status: { claude: { state: 'signed_out' } } })
     await this.ctx.storage.put('operations', (await this.operations()) + 1)
   }
+  async signedIn(provider: string) { return ((await this.status()) as Record<string, { state?: string }>)[provider]?.state === 'authenticated' }
+  // A configured synthetic Claude plan supplies a fixture credential; the fixture's fetch answers for Anthropic.
+  async inject(provider: string) {
+    if (provider !== 'claude' || !await this.signedIn(provider)) throw new Error('Synthetic plan is not signed in')
+    return { headers: { authorization: 'Bearer PRIVATE_CLAUDE_PLAN' }, generation: 'fixture-1' }
+  }
+  async rejected() { throw new Error('Synthetic credential rejected') }
   async signIn() { throw new Error('No model sign-in is permitted in this fixture') }
   async complete() { throw new Error('No model sign-in is permitted in this fixture') }
   async operations() { return await this.ctx.storage.get<number>('operations') ?? 0 }
@@ -93,8 +100,21 @@ let jwks = ''
 let keyReads = 0
 let blockedFetches = 0
 let relayed = 0, taskRequests = 0, reviewRequests = 0, externalRequests = 0
-globalThis.fetch = async (input: RequestInfo | URL) => {
+let claudeRequests = 0
+globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input)
+  if (url === 'https://api.anthropic.com/v1/messages?beta=true') {
+    if (new Headers(init?.headers).get('authorization') !== 'Bearer PRIVATE_CLAUDE_PLAN') throw new Error('Incorrect Claude plan request')
+    const body = new TextDecoder().decode(init?.body as Uint8Array)
+    claudeRequests++
+    // The space request carries only the space's conversation, never the member's private chat.
+    if (body.includes('You are the agent in the shared space')) {
+      if (/CLAUDE_PRIVATE_SENTINEL|PRIVATE_/.test(body)) throw new Error('Space agent received private context')
+      return Provider.response(null, 'claude', 'Space answer')
+    }
+    if (!body.includes('CLAUDE_PRIVATE_SENTINEL')) throw new Error('Unexpected Claude request')
+    return Provider.response(null, 'claude', 'Private answer')
+  }
   if (input instanceof Request && url === 'https://api.github.com/graphql') return GitHub.request(input)
   if (url === 'https://fixture-access.invalid/cdn-cgi/access/certs') {
     keyReads++
@@ -141,6 +161,16 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (payload.store !== false || payload.model !== 'gpt-6.2-astra' || payload.max_output_tokens !== 8192 ||
         !body.includes('memory') || body.includes('PRIVATE_')) throw new Error('Incorrect native model request')
     const history = body.includes('history_query')
+    if (body.includes('You are the agent in the shared space')) {
+      // Earlier turns stay in the request, so only the latest message steers the fixture.
+      const latest = JSON.stringify(payload.input.filter((item: { role?: string }) => item.role === 'user').at(-1))
+      if (/Inspect authorized context|Continue with the reviewed note|github_issues_list|PRIVATE_/.test(body)) throw new Error('Space agent received private context')
+      if (!latest.includes("s last message for everyone in the space") ||
+          (latest.includes('what should we check first') && !latest.includes('owner: Context line from member'))) throw new Error('Space prompt lost the conversation')
+      if (latest.includes('SPACE_FAIL')) throw new Error('Synthetic provider failure')
+      if (latest.includes('SPACE_HOLD')) { await new Promise<void>(resolve => { release = resolve }); release = undefined }
+      return Provider.response(null, 'codex', 'Space answer')
+    }
     if (decisionCheck) return Decision.step(body, payload.input, history)
     if (body.includes('org_review_source')) {
       if (history) throw new Error('Review received history access')
@@ -308,7 +338,7 @@ export default {
     }
     if (url.pathname === '/__fixture/codex-metrics') return Response.json({ relayed, taskRequests, reviewRequests, blockedFetches })
     if (url.pathname === '/__fixture/unrelayed') return Worker.fetch(new Request(new URL('/api', url), request), { ...env, RELAY_SECRET: '' })
-    if (url.pathname === '/__fixture/metrics') return Response.json({ keyReads, blockedFetches, planOperations: await plans.operations() })
+    if (url.pathname === '/__fixture/metrics') return Response.json({ keyReads, blockedFetches, claudeRequests, planOperations: await plans.operations() })
     if (url.pathname === '/__fixture/unsupported') return Worker.fetch(new Request(new URL('/api', url), request), { ...env, MODEL_PROVIDER: 'pi' })
     return Worker.fetch(request, env)
   },

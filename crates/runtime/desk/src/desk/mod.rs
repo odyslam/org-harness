@@ -8,6 +8,7 @@ mod spaces;
 mod team;
 
 pub use backend::Operation;
+pub use spaces::{AgentCommand, agent_binding, agent_prompt};
 pub use team::{Team, attention, learning, token};
 
 use crate::Result;
