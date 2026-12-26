@@ -55,6 +55,7 @@ pub struct SharedReview {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    HostHealth {},
     CatalogRead {},
     CatalogReplace {
         expected: Option<u64>,
@@ -404,6 +405,7 @@ impl Backend {
             | Operation::ConversationPage { .. }
             | Operation::ConversationSend { .. }
             | Operation::ConversationStop { .. }
+            | Operation::HostHealth {}
             | Operation::CatalogRead {}
             | Operation::CatalogReplace { .. }
             | Operation::Roles {}

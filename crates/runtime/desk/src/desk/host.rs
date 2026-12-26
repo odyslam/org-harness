@@ -2,6 +2,7 @@ use super::{Operation, Policy};
 use crate::Result;
 use nanocode_durability_core::{Sql, StoreFuture};
 use org_harness_runtime::{PrincipalId, Scope, desk::DeskStore};
+use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -19,7 +20,37 @@ pub struct Snapshot {
     pub hand: Value,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Connection {
+    Connecting,
+    Connected,
+    Stopped { reason: &'static str },
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum HandHealth {
+    Unsupported,
+    Detached,
+    Attachment(Box<AttachmentHealth>),
+}
+
+#[derive(Serialize)]
+pub struct AttachmentHealth {
+    pub id: String,
+    pub session: org_harness_runtime::SessionId,
+    pub account: org_harness_runtime::AccountId,
+    pub catalog: Option<org_harness_runtime::catalog::CatalogPin>,
+    pub expires_at_ms: u64,
+    pub workbench: org_harness_workbench::Limits,
+    pub connection: Connection,
+}
+
 pub trait Host: Send + Sync {
+    fn hand_health(&self, _: &PrincipalId) -> HandHealth {
+        HandHealth::Unsupported
+    }
     fn recover<'a>(&'a mut self, _: &'a DeskStore, _: &'a Policy) -> FutureResult<'a, ()> {
         Box::pin(async { Ok(()) })
     }

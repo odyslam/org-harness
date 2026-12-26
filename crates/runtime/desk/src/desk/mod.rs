@@ -1,5 +1,6 @@
 mod activity;
 pub mod backend;
+mod health;
 pub mod host;
 mod morning;
 mod sessions;

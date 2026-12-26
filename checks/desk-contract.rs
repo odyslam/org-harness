@@ -80,7 +80,7 @@ impl Host for Probe {
 }
 
 async fn call(team: &mut Team, principal: &PrincipalId, operation: Value) -> Result<Value> {
-    team.handle(principal, serde_json::from_value(operation)?)
+    Box::pin(team.handle(principal, serde_json::from_value(operation)?))
         .await
 }
 
@@ -446,6 +446,26 @@ async fn writer_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     Ok(serde_json::to_value(preview)?)
 }
 
+async fn health_contract(team: &mut Team, owner: &PrincipalId, peer: &PrincipalId) -> Result<()> {
+    let health = json!({"op":"host_health"});
+    assert_eq!(call(team, owner, health.clone()).await?["catalog"]["status"], "unconfigured");
+    let source = json!({
+        "execution":{"provider":"codex","model":"fixture-model"},
+        "accounts":[{"id":"source","service":"issues","label":"private-label","self_identity":"private-member","configuration":"config-v1","health":{"status":"unavailable","reason":"private-error"}}],
+        "capabilities":[{"id":"lookup","account":"source","tool":{"name":"issue_lookup","description":"private-description","parameters":{"type":"object"}}}],
+        "procedures":[],"selected":[],"writing":null
+    });
+    call(team, peer, json!({"op":"catalog_replace","expected":null,"catalog":source})).await?;
+    let diagnostic = call(team, peer, health.clone()).await?;
+    assert_eq!(diagnostic["catalog"]["accounts"][0]["configuration"], "config-v1");
+    assert_eq!(diagnostic["catalog"]["accounts"][0]["status"], "unavailable");
+    assert_eq!(diagnostic["catalog"]["available"], json!([]));
+    assert_eq!(diagnostic["catalog"]["capabilities"][0]["id"], "lookup");
+    assert!(!diagnostic.to_string().contains("private-"));
+    assert_eq!(call(team, owner, health).await?["catalog"]["status"], "unconfigured");
+    Ok(())
+}
+
 pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
@@ -522,6 +542,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await
         .is_err()
     );
+    Box::pin(health_contract(&mut team, &owner, &peer)).await?;
     let note = json!({"op":"memory_write","audience":"personal","id":"preference","expected":null,"request":"memory-write","at_ms":1,"title":"Preference","summary":"Be precise","document":"Prefer source-grounded answers","kind":"preference"});
     call(&mut team, &owner, note.clone()).await?;
     assert!(

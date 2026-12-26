@@ -7,18 +7,10 @@ use nanocode_sync::{Atom, Signal, SinkExt, StreamExt, mpsc};
 use nanocode_tool_host::embedded::HostFuture;
 use nanocode_websocket::{IntoClientRequest, Message};
 use org_harness::{Error, SessionBinding, prompt::TurnAuthorization};
+pub use org_harness_desk::desk::host::Connection as Phase;
 pub use org_harness_workbench::control::Grant;
 use org_harness_workbench::{Hand, Workbench};
-use serde::Serialize;
 use std::{io::Read, sync::Arc, time::Duration};
-
-#[derive(Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum Phase {
-    Connecting,
-    Connected,
-    Stopped { reason: String },
-}
 
 pub struct Control {
     pub stop: Signal,

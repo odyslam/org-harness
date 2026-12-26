@@ -1,13 +1,13 @@
 # Capability ledger
 
 **Finish Partial rows first.** F04 connects exact private artifact revisions
-across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 parks private foreground waits and pages receipts. B12 is next for host diagnostics.
+across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 parks private foreground waits and pages receipts. B12 reports host health. B19 is next for connector recovery.
 M11 now groups corrections to the same note across opted-in sessions.
 M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 61 | 26 | 10 | 3 | 3 | 103 |
+| Foundation | 62 | 25 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -63,7 +63,7 @@ implementations stay with their adapters.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
-| Finish S2, work products and controls | 2 | B12, B19 |
+| Finish S2, work products and controls | 1 | B19 |
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
@@ -269,7 +269,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | B09 | Local research CSV is not a CRM synchronization or identity graph. | No research CSV adapter | Intentional | Add only if needed; require explicit semantics and write receipts |
 | B10 | Browser pages belong to sessions; stale handles fail. | Nanocode browser/computer primitives | SDK | Install authorized browser hand, page ownership and takeover integration |
 | B11 | Shared browser cookies are not account isolation. | No browser host exposed | Open | Explicit account/profile isolation and disclosure policy before enabling |
-| B12 | Shell startup, tool health and recovery make capabilities usable. | Local setup/preflight, owner-only subscription controls, host checks and pinned artifacts | Partial | **Finish S2.** Local settings distinguishes missing, invalid and unreadable ChatGPT credentials; the headless host distinguishes unavailable/uncertain vault state from signed-out, without leaking credentials. Make host capability/health diagnostics available before agent startup and on failed hand attachment, with bounded redacted errors and exact configuration identity. Reuse nanocode host execution/health primitives; no desktop login-shell bootstrap or automatic installation. |
+| B12 | Shell startup, tool health and recovery make capabilities usable. | Local setup, owner-only credential diagnostics and [`host_health`](CATALOG.md#host-diagnostics) on both Team APIs. Native/WASM checks cover redaction and scope. Workerd covers pre-sign-in reads and local attachment failure, isolation and status. | Checked | Returns recorded configuration and capability health plus the actual local hand phase. No remote account probe, startup, automatic installation or implicit repair. B19 owns recovery. |
 | B13 | Credential refresh is account/version-scoped and coalesced. | Nanocode auth/transport and maintained nanocode-ts Plans/PlanVault/Egress | SDK | The host checks provider/model compatibility. SDK `beforeDispatch` rechecks authority after injection and refuses an unreserved 401 retry for Claude and Codex. Unavailable status stays unknown. Verify real refresh contention and relay failures. |
 | B14 | Safe config changes compare reviewed versions and verify health. | No connector installer or autonomous configuration writer | Open | Versioned reviewable patches and bounded installation repair; not a general planner |
 | B15 | Keep review state and approval decisions independent of presentation. | The Rust APIs persist draft revisions, reviewed copies and approval receipts. Hosts serve JSON. | Intentional | Presentation belongs to a separate client. Exclude UI work from the backend queue. |
@@ -649,8 +649,8 @@ Under B12/B19, local Settings distinguishes missing credentials
 state and redacted error code/message). An unavailable status is not signed out. Isolated absent, malformed JSON, invalid token, directory-as-file and synthetic
 valid-credential fixtures check both preflight and repeated HTTP reads. They verify
 unchanged storage, owner-only controls and no automatic sign-in or inference.
-A status read leaves settings and execution consent unchanged. B12 and B19
-remain Partial for host diagnostics and recovery independent of inference.
+A status read leaves settings and execution consent unchanged. B12 reports catalog and attachment status independently of inference.
+B19 covers guided connector recovery.
 
 ### Remaining backend acceptance
 
@@ -687,7 +687,7 @@ if a gate requires external access and continue with the next eligible item.
 | Order | Scope | Exit check |
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
-| 2 | **S2 work and decisions** (B12, B19 and S3’s P12) | Handle transient files without learning from them. Expose recovery before startup. Validate F08 and A10. |
+| 2 | **S2 work and decisions** (B19 and S3’s P12) | Handle transient files without learning from them. Expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |

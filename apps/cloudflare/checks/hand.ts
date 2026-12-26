@@ -205,6 +205,8 @@ async function deskAttachmentCheck(id: string) {
   try {
     const original = await api({ op: 'snapshot' })
     Assert.equal(original.hand, null)
+    const health = () => api({ op: 'host_health' })
+    Assert.equal((await health()).hand.status, 'detached')
     for(const asset of ['/', '/app.js', '/style.css']) Assert.equal((await fetch(base + asset)).status,404)
     let grant = await issue(owner, id)
     await api({ op: 'hand_attach', endpoint, grant }, 'invalid', 401)
@@ -232,6 +234,12 @@ async function deskAttachmentCheck(id: string) {
     const connected = await attach(grant)
     Assert.equal(connected.connection.status, 'connecting')
     await phase('connected')
+    const attached = (await health()).hand
+    Assert.equal(attached.connection.status, 'connected')
+    Assert.equal(attached.id, connected.id)
+    Assert.equal(attached.account, grant.binding.context.read_account)
+    Assert.equal(attached.session, grant.binding.session)
+    Assert.doesNotMatch(JSON.stringify(attached), /ws:|endpoint|operating_policy|preferences|token/)
     await api({ op: 'hand_attach', endpoint, grant }, ownerToken, 409)
     await api({ op: 'hand_disconnect', id: 'stale-connection' }, ownerToken, 409)
     const membership = { status: 'active', project: 'engineering', project_access: 'read', organization_access: 'read' }
@@ -239,6 +247,7 @@ async function deskAttachmentCheck(id: string) {
     const invite = await api({ op: 'team_invite', revision: (await api({ op: 'team' })).revision, principal: 'engineer' })
     let memberToken = invite.token
     Assert.equal((await api({ op: 'snapshot' }, memberToken)).hand, null)
+    Assert.equal((await api({ op: 'host_health' }, memberToken)).hand.status, 'detached')
     await api({ op: 'hand_disconnect', id: connected.id }, memberToken, 409)
     if (provider !== 'pi') {
       const computed = await inference(owner, id, 'desk-connected-computation', [{ name: 'exec', input: { code: sum } }, null], { hand: true })
@@ -278,6 +287,12 @@ async function deskAttachmentCheck(id: string) {
       Assert.ok(Date.now() < deadline)
       await new Promise(resolve => setTimeout(resolve, 25))
     }
+    const failedAttachment = (await health()).hand
+    Assert.equal(failedAttachment.connection.status, 'stopped')
+    Assert.equal(failedAttachment.workbench.request_bytes, limits.request_bytes + 1)
+    Assert.equal(failedAttachment.session, id)
+    Assert.doesNotMatch(JSON.stringify(failedAttachment), /ws:|endpoint":|operating_policy|preferences|token/)
+    Assert.deepEqual((await health()).hand, failedAttachment)
     await revoke(owner, id)
     await attach(await issue(owner, id, Date.now() + 1000))
     await phase('connected')

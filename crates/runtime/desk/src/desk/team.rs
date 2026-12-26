@@ -277,6 +277,25 @@ impl Team {
         org.access(principal)?;
         let owner = principal == &org.owner;
         match op {
+            Operation::HostHealth {} => {
+                let scope = org.access(principal)?.scope().clone();
+                let record = catalog::CatalogStore::open(
+                    self.sql.clone(),
+                    scope.clone(),
+                    AccountId::new("local-imports")?,
+                    self.policy.workspace_bytes,
+                )
+                .await?
+                .read()
+                .await?;
+                let hand = self.host.hand_health(principal);
+                let value =
+                    super::health::report(record.as_ref(), hand, self.policy.request_bytes)?;
+                if self.directory.load().await?.access(principal)?.scope() != &scope {
+                    return Err(Error::AccessDenied.into());
+                }
+                Ok(value)
+            }
             Operation::CatalogRead {} => {
                 let scope = org.access(principal)?.scope().clone();
                 Ok(serde_json::to_value(

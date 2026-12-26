@@ -2,7 +2,7 @@ use super::Policy;
 use crate::Result;
 use nanocode_durability_core::Sql;
 use org_harness::{Error, PrincipalId, desk::DeskStore};
-use org_harness_desk::desk::host::{Context, FutureResult, Host, Snapshot};
+use org_harness_desk::desk::host::{Context, FutureResult, HandHealth, Host, Snapshot};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -170,6 +170,11 @@ impl Host for Native {
             self.hand_hosts.remove(principal);
             Ok(())
         })
+    }
+    fn hand_health(&self, principal: &PrincipalId) -> HandHealth {
+        self.hands
+            .get(principal)
+            .map_or(HandHealth::Detached, super::hands::Attachment::health)
     }
     fn snapshot(&self, principal: &PrincipalId) -> Snapshot {
         Snapshot {

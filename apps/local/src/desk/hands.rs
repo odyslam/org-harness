@@ -78,9 +78,7 @@ impl Attachment {
             } else {
                 "Connection ended. No work was replayed."
             };
-            control.phase.set(Phase::Stopped {
-                reason: reason.into(),
-            });
+            control.phase.set(Phase::Stopped { reason });
             control.done.fire();
         });
         Ok(this)
@@ -88,6 +86,19 @@ impl Attachment {
 
     pub fn bound_to(&self, binding: &SessionBinding) -> bool {
         &self.binding == binding
+    }
+
+    pub fn health(&self) -> org_harness_desk::desk::host::HandHealth {
+        use org_harness_desk::desk::host::{AttachmentHealth, HandHealth};
+        HandHealth::Attachment(Box::new(AttachmentHealth {
+            id: self.id.clone(),
+            session: self.binding.session().clone(),
+            account: self.binding.context().read_account().clone(),
+            catalog: self.binding.context().catalog().cloned(),
+            expires_at_ms: self.expires_at_ms,
+            workbench: self.workbench,
+            connection: self.control.phase.read(Clone::clone),
+        }))
     }
 
     pub fn snapshot(&self) -> Value {

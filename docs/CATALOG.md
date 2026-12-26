@@ -123,6 +123,27 @@ procedure bodies are retrieved only when relevant. Model guidance keeps source
 advice subordinate to user intent and explicit approvals. No model tool writes the
 catalog, changes membership, approves an effect or publishes shared memory.
 
+## Host diagnostics
+
+Post `{"op":"host_health"}` to the authenticated Team API on either host.
+This member-scoped read works before model startup. It requires no session,
+provider call, credential, installer or new grant. Use owner-only `settings`
+separately for credential status.
+
+`catalog.status` is `unconfigured` or `recorded`. A recorded catalog includes
+its exact pin, account IDs, configuration revisions, recorded status, capability
+IDs with their account and the available subset. These are last reviewed facts.
+Actual installation checks and current connector authorization still apply.
+Free-form failure text, labels, self identities and schemas stay out of this
+response. A report that exceeds the host byte policy fails explicitly.
+
+`hand.status` describes the local desk transport. `unsupported` means this desk
+has no native attachment control, including the example Worker. `detached`
+means no local attachment. `attachment` includes its ID, session, read account,
+catalog pin if any, limits, expiry and connection phase. A stopped transport
+reports a fixed recovery hint without exposing the endpoint, bearer or full
+session binding. A connected transport alone cannot authorize computation.
+
 ## Host controls
 
 The local desk's authenticated `/api` accepts:
