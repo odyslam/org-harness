@@ -396,7 +396,11 @@ Rust `desk::hosted::Desk` owns the commands:
 Space creation reserves a `space-<id>` account identifier, not a credential or a
 connected-account grant. People-only space chat (`space_send`, `space_messages`)
 runs through the full desk handler on the host Worker's `/api`, not this adapter;
-see [Spaces](LOCAL-DESK.md#spaces). The host Worker runs [the agent in a
+see [Spaces](LOCAL-DESK.md#spaces). On the Worker, `space_member` also accepts the
+email a teammate signs in with and maps it through `MEMBERS`; an unknown address
+answers 409 naming it. `candidates` also lists `MEMBERS` teammates who have not signed
+in yet, and adding one admits them to the team as their first sign-in would. Members
+the owner revoked are neither offered nor readmitted. The host Worker runs [the agent in a
 space](LOCAL-DESK.md#the-agent-in-a-space) on a contributor's `@agent` mention
 when the host's model plan is signed in. Rust admits the turn in organization
 SQL: it records the sender, creates the space's session with the space's

@@ -84,6 +84,16 @@ function configured(env: Env, email: string): Member | null {
   return { principal: found.principal!, project: found.project! }
 }
 
+/** The member a space manager means: a member name, or the email that teammate signs in with. */
+function teammate(env: Env, name: string): string | { error: string } {
+  if (!name.includes('@')) return identifier.test(name) ? name
+    : { error: `"${name.slice(0, 80)}" is not a member name. Pick a teammate from the list, or enter the email they sign in with.` }
+  const email = name.toLowerCase()
+  if (email === env.OWNER_EMAIL.toLowerCase()) return 'owner'
+  const member = configured(env, name) ?? configured(env, email)
+  return member?.principal ?? { error: `Nobody in this organization signs in as ${name.slice(0, 120)}. Check the address they use to sign in, or pick a teammate from the list.` }
+}
+
 const json = (status: number, value: unknown) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
 /** One desk operation. The desk's own Rust handler runs it inside the organization object, over that object's SQLite. */
@@ -152,6 +162,11 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
     return json(409, { error: error instanceof Error ? error.message.slice(0, 300) : 'The desk refused this operation.' })
   }
+  if (op === 'space_member' && typeof (operation as { principal?: unknown }).principal === 'string') {
+    const target = teammate(env, (operation as { principal: string }).principal)
+    if (typeof target !== 'string') return json(409, { error: target.error })
+    ;(operation as { principal: string }).principal = target
+  }
   const control = { kind: 'operation', operation, space_writers: op === 'space_writer' ? env.SPACE_WRITERS : undefined }
   const space = (operation as { space?: unknown }).space
   // The space's running reply lives in its session object: settle a finished one before reading, and show progress.
@@ -174,6 +189,12 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     return json(409, { error: 'The desk refused this operation.' })
   }
   if (!('ok' in reply) && reply.denied && who.principal !== 'owner' && await admit(who, { organization, policy })) reply = await desk(control)
+  // A configured teammate joins the team at their first sign-in. A space manager who adds them before that
+  // admits them the same way, so the add does not wait on them. Revoked members stay revoked.
+  if (op === 'space_member' && !('ok' in reply) && !reply.denied && reply.error.includes('is not an active member')) {
+    const target = teammates(env).find(([, member]) => member.principal === (operation as { principal: string }).principal)?.[1]
+    if (target && await admit(target, { organization, policy })) reply = await desk(control)
+  }
   if (!('ok' in reply)) return json(reply.denied ? 401 : 409, { error: reply.error })
   if (op === 'space_send' && typeof space === 'string') {
     const posted = reply.ok as { request: string; seq: number; mention?: boolean }
@@ -181,8 +202,11 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   }
   if (live) for (const message of (reply.ok as { messages: { request: string; reply?: unknown }[] }).messages)
     if (message.request === live.request) message.reply = { status: 'running', stage: live.state.stage, partial: live.state.partial }
-  // Chat runs on this host for every member, so the snapshot says so.
-  if (op === 'snapshot') (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
+  if (op === 'snapshot') {
+    // Chat runs on this host for every member, so the snapshot says so.
+    (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
+    await waitingTeammates(reply.ok as { spaces?: SpaceView[] }, { env, organization, policy })
+  }
   return json(200, reply.ok)
 }
 
@@ -203,6 +227,22 @@ async function admit(who: Member, options: admit.Options): Promise<boolean> {
 
 declare namespace admit {
   type Options = { organization: Host.DeskHost; policy: unknown }
+}
+
+type SpaceView = { can_manage?: boolean; state?: string; members: { principal: string }[]; candidates?: string[] }
+/** Adds configured teammates who have not signed in yet to the people a space manager can add. Members the owner revoked are not offered. */
+async function waitingTeammates(snapshot: { spaces?: SpaceView[] }, options: admit.Options & { env: Env }) {
+  const managed = snapshot.spaces?.filter(space => space.can_manage && space.state === 'open') ?? []
+  const configured = teammates(options.env).map(([, member]) => member.principal)
+  if (!managed.length || !configured.length) return
+  const team = await options.organization.desk({ policy: options.policy, principal: 'owner', request: { kind: 'operation', operation: { op: 'team' } } })
+  if (!('ok' in team)) return
+  const known = (team.ok as { members: Record<string, unknown> }).members
+  const waiting = configured.filter(principal => !Object.hasOwn(known, principal))
+  for (const space of managed) {
+    const present = new Set(space.members.map(member => member.principal))
+    space.candidates = [...new Set([...(space.candidates ?? []), ...waiting.filter(principal => !present.has(principal))])].sort()
+  }
 }
 
 type ChatOperation = { op: string; window?: unknown; command?: Review.Command; session?: unknown; request?: unknown; prompt?: unknown; after?: unknown; acknowledge?: unknown }

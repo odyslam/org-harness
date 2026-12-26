@@ -246,6 +246,10 @@ removes people with `space_member {space, principal, role}`, where `role` is
 `contributor`, `viewer` or `null`. Contributors post with `space_send {space,
 request, text}`; every member reads with `space_messages {space, after}`, which
 pages oldest first by `seq`. `snapshot` lists only the caller's spaces under `spaces`.
+Spaces are invite-only: nobody discovers a space they are not in. For each open space
+the caller manages, `candidates` lists the active members not in it yet, and the
+space's members dialog offers them with an Add button. Adding someone who is not an
+active member answers 409 with that reason.
 
 Messages are people talking to each other: an ordinary post runs no model and
 starts no turn. Each post records its sender and rechecks current space and organization

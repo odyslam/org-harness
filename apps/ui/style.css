@@ -121,6 +121,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 #send:disabled { background: #A9ABAB; }
 
 /* Spaces */
+#share { padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; font: inherit; font-size: 13px; color: var(--text); } #share:hover { background: var(--selected); }
 .theirs { display: flex; gap: 11px; max-width: 82%; } .theirs-body { min-width: 0; }
 .sender { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
 .bubble { width: fit-content; max-width: 100%; background: var(--bubble); border-radius: 12px; padding: 11px 17px; white-space: pre-wrap; overflow-wrap: anywhere; }

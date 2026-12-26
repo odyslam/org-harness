@@ -12,7 +12,7 @@ use org_harness_runtime::{
     AccountId, ContextSnapshot, Error, PrincipalId, RequestId, RoleId, Scope, SessionBinding,
     SessionId, SessionRegistry, SpaceId, TaskId,
     conversation::{ConversationLog, Stage, TurnState},
-    organization::{Organization, OrganizationStore, SpaceRole},
+    organization::{Membership, Organization, OrganizationStore, SpaceRole, SpaceState},
     spaces::{Refusal, SpaceMessages, SpaceTurns},
 };
 use serde_json::{Value, json};
@@ -25,6 +25,21 @@ pub fn list(org: &Organization, principal: &PrincipalId) -> Value {
         .into_iter()
         .filter_map(|(scope, space)| {
             let (id, _) = org.space_of(&scope)?;
+            let can_manage = &space.owner == principal || &org.owner == principal;
+            // Whoever manages an open space picks colleagues from the active
+            // members who are not in it yet, instead of guessing their IDs.
+            let candidates: Vec<_> = if can_manage && space.state == SpaceState::Open {
+                org.members
+                    .iter()
+                    .filter(|(who, membership)| {
+                        matches!(membership, Membership::Active { .. })
+                            && !space.members.contains_key(*who)
+                    })
+                    .map(|(who, _)| who)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             Some(json!({
                 "id": id,
                 "name": space.name,
@@ -33,7 +48,8 @@ pub fn list(org: &Organization, principal: &PrincipalId) -> Value {
                 "owner": space.owner,
                 "role": space.members.get(principal),
                 "revision":org.revision,
-                "can_manage": &space.owner == principal || &org.owner == principal,
+                "can_manage": can_manage,
+                "candidates": candidates,
                 "members": space.members.iter().map(|(principal, role)| json!({"principal":principal,"role":role})).collect::<Vec<_>>(),
             }))
         })
@@ -92,8 +108,16 @@ pub async fn member(
     target: PrincipalId,
     role: Option<SpaceRole>,
 ) -> Result<Value> {
+    let who = target.as_str().to_owned();
     org.set_space_member(principal, &space, target, role)
-        .map_err(refused)?;
+        .map_err(|error| match error {
+            // The only input the rules refuse here is someone who is not an
+            // active member, and only a manager of the space gets this far.
+            Error::InvalidInput(_) => Error::InvalidInput(format!(
+                "{who} is not an active member of this organization. Pick someone from the list, or ask the organization owner to add them to the team first."
+            )),
+            error => refused(error),
+        })?;
     let saved = directory.save(&org).await?;
     Ok(json!({"ok":true,"revision":saved.revision}))
 }

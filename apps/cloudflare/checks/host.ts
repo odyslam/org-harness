@@ -50,6 +50,7 @@ const bindings = [
   }))] : []),
   text('MEMBERS', JSON.stringify({
     'member@example.test': { principal: 'member', project: 'engineering' },
+    'ody@example.test': { principal: 'ody', project: 'engineering' }, 'gone@example.test': { principal: 'gone', project: 'engineering' },
     ...(decision ? {
       'editor@example.test': { principal: 'editor', project: 'operations' },
       'legal@example.test': { principal: 'legal', project: 'legal' },
@@ -215,6 +216,30 @@ async function verify() {
   const space = (await api({ op: 'space_create', name: 'Hosted launch', goal: 'Agree launch copy' }, member)).id as string
   await api({ op: 'space_messages', space }, owner, 409)
   await api({ op: 'space_send', space, request: 'outsider', text: 'Let me in' }, owner, 409)
+  // The space's manager picks teammates from a list. A sign-in email names the same teammate; a wrong one says so.
+  // A configured teammate who never signed in can be added; one the owner revoked is neither offered nor admitted.
+  await api({ op: 'team_set', revision: (await api({ op: 'team' })).revision, principal: 'gone', membership: { status: 'revoked' } })
+  Assert.deepEqual((await api({ op: 'snapshot' }, member)).spaces[0].candidates, ['ody', 'owner'])
+  const addAs = (principal: string, status = 409) => api({ op: 'space_member', space, principal, role: 'contributor' }, member, status)
+  Assert.match((await addAs('ody@github.test')).error, /^Nobody in this organization signs in as ody@github\.test\. Check the address/)
+  Assert.match((await addAs('Ody Slam')).error, /is not a member name\. Pick a teammate from the list/)
+  Assert.match((await addAs('gone@example.test')).error, /gone is not an active member of this organization\. Pick someone from the list/)
+  Assert.match((await addAs('nobody')).error, /nobody is not an active member/)
+  const before = await api({ op: 'team' })
+  Assert.equal(before.members.ody, undefined)
+  Assert.deepEqual(before.members.gone, { status: 'revoked' })
+  const ody = token('ody@example.test')
+  await addAs('Ody@Example.test', 200)
+  Assert.equal((await api({ op: 'team' })).members.ody.status, 'active')
+  const odyView = (await api({ op: 'snapshot' }, ody)).spaces
+  Assert.deepEqual(odyView.map((s: { id: string; role: string; can_manage: boolean; candidates: string[] }) => [s.id, s.role, s.can_manage, s.candidates]), [[space, 'contributor', false, []]])
+  Assert.deepEqual((await api({ op: 'snapshot' }, member)).spaces[0].candidates, ['owner'])
+  await api({ op: 'space_member', space, principal: 'owner', role: 'contributor' }, ody, 409)
+  await api({ op: 'space_member', space, principal: 'ody', role: null }, member)
+  Assert.deepEqual((await api({ op: 'snapshot' }, ody)).spaces, [])
+  await api({ op: 'space_messages', space }, ody, 409)
+  await api({ op: 'snapshot' }, token('gone@example.test'), 401)
+  console.log('PASS hosted space invites: picker lists signed-in and configured teammates, email resolves, wrong address and revoked member refused with guidance')
   await api({ op: 'space_member', space, principal: 'owner', role: 'contributor' }, member)
   await api({ op: 'space_task_change', space, id: 'plan', revision: 1, change: { command: 'start' } }, member, 409)
   const spaceWriter = (command: unknown) => ({ op: 'space_writer', space, command })

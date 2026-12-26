@@ -264,8 +264,12 @@ try:
     assert [(s['id'],s['role'],s['can_manage']) for s in created]==[(space,'contributor',True)]
     as_member(writer2,{'op':'space_messages','space':space},409)
     as_member(writer2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'},409)
+    assert {'writer','reader'} <= set(created[0]['candidates']) and 'other' not in created[0]['candidates']
+    assert 'is not an active member of this organization' in as_member(other2,{'op':'space_member','space':space,'principal':'nobody','role':'contributor'},409)['error']
     as_member(other2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'})
     as_member(other2,{'op':'space_member','space':space,'principal':'reader','role':'viewer'})
+    assert not {'writer','reader'} & set(as_member(other2,{'op':'snapshot'})['spaces'][0]['candidates'])
+    assert as_member(writer2,{'op':'snapshot'})['spaces'][0]['candidates']==[]
     def space_writer(op,**args):
         return {'op':'space_writer','space':space,'command':{'op':op,**args}}
     msg={'destination':{'kind':'new_message','recipient':'review@example.test'},'body':'Check the schedule'}

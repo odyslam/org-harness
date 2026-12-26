@@ -501,16 +501,27 @@ function newSpace() {
     }));
 }
 function showSpace(space) {
-  const people = node('div', 'people');
+  const people = node('div', 'people'), problem = node('div', 'status error'); problem.setAttribute('role', 'alert');
   const change = async (principal, role) => { await api({op: 'space_member', space: space.id, principal, role}); await loadChats(); const updated = spaceOf(space.id); if (updated) showSpace(updated); else $('#dialog').close(); };
-  for (const {principal, role} of space.members) {
-    const line = node('div', 'person'); line.append(avatar(principal), node('span', 'name', nameOf(principal)), node('span', 'hint', principal === space.owner ? 'owner' : role));
-    if (space.can_manage && principal !== space.owner) { const remove = button('Remove', () => change(principal, null).catch(error => { remove.title = error.message; })); remove.className = 'plain'; line.append(remove); }
-    people.append(line);
-  }
-  const content = [node('p', 'hint', space.goal), people];
-  if (space.can_manage && space.state === 'open') content.push(dialogForm([['principal', 'Add someone', 'Member name']], 'Add to space', ({principal}) => change(principal, 'contributor')));
-  openDialog(space.name, ...content);
+  const act = (label, principal, role) => { const b = button(label, () => { b.disabled = true; problem.textContent = ''; change(principal, role).catch(error => { problem.textContent = error.message; b.disabled = false; }); }); b.className = 'plain'; return b; };
+  const person = (principal, label, action) => { const line = node('div', 'person'); line.append(avatar(principal), node('span', 'name', nameOf(principal)), node('span', 'hint', label)); if (action) line.append(action); return line; };
+  for (const {principal, role} of space.members)
+    people.append(person(principal, principal === space.owner ? 'owner' : role, space.can_manage && principal !== space.owner ? act('Remove', principal, null) : null));
+  const sharing = space.can_manage && space.state === 'open';
+  const content = [node('p', 'hint', space.goal), node('p', 'hint', 'Only people in this space can see it and its history.'), node('h3', undefined, `In this space (${space.members.length})`), people];
+  if (sharing) {
+    // Everyone this person may add is listed as soon as Share opens; nothing to type or expand first.
+    const candidates = space.candidates || [];
+    content.push(node('h3', undefined, `Can add (${candidates.length})`));
+    if (candidates.length) { const more = node('div', 'people'); for (const principal of candidates) more.append(person(principal, 'not in this space', act('Add', principal, 'contributor'))); content.push(more); }
+    else content.push(node('p', 'hint', 'Everyone on the team is already in this space. The organization owner adds new teammates to the team.'));
+    content.push(problem, dialogForm([['principal', token === 'edge' ? 'Or add by member name or sign-in email' : 'Or add by member name', token === 'edge' ? 'odyslam or name@example.com' : 'odyslam']], 'Add to space', ({principal}) => {
+      // The hosted Worker maps a sign-in email to its teammate; a local desk knows only member names.
+      if (token !== 'edge' && !/^[A-Za-z0-9._-]+$/.test(principal)) throw new Error(`"${principal}" is not a member name. Pick a teammate above, or enter a name such as odyslam.`);
+      return change(principal, 'contributor');
+    }));
+  } else content.push(node('p', 'hint', space.state === 'open' ? 'Only the space owner or the organization owner can add people.' : 'This space is archived, so nobody can be added.'), problem);
+  openDialog(sharing ? `Share ${space.name}` : space.name, ...content);
 }
 
 // Model plan: the owner-only `settings`, `settings_sign_in`, `settings_complete` and `settings_sign_out` commands.
@@ -630,6 +641,7 @@ function render(jump = false) {
   crumb.title = parent ? 'Back to the main chat' : inSpaces ? 'All spaces' : 'All private chats'; crumb.setAttribute('aria-disabled', String(!!pending));
   crumb.hidden = $('.chat-head .slash').hidden = !!listing;
   $('#members').hidden = !space;
+  $('#share').hidden = !(space?.can_manage && space.state === 'open');
   // The owner's model button opens the plan; others see only the model name.
   const model = $('#model'), [tone, label] = planState(plan);
   model.replaceChildren(); model.disabled = !owner; model.className = owner ? 'model-button' : '';
@@ -816,6 +828,7 @@ appLink($('#crumb'), listLink('chats'));
 for (const name of ['inbox', 'all']) $(`#view-${name}`).addEventListener('click', () => { view = name; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
 $('#model').addEventListener('click', showPlan);
 $('#members').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
+$('#share').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
 $('#pin').addEventListener('click', () => { pins = pins.includes(current) ? pins.filter(id => id !== current) : [...pins, current]; store('chat-pins', pins); render(); });
 const search = $('#search');
 search.addEventListener('input', () => { query = search.value; renderSidebar(); });
