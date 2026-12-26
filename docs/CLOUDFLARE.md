@@ -919,6 +919,11 @@ No shared space or scheduled review receives this transport.
    Relist after restart or a changed issue. The [result contract](CATALOG.md#compact-source-results)
    explains gaps, failures and repair.
 
+Omit unused list fields. Explicit nulls, positional arrays and unrecognized
+fields fail before transport. Use the returned argument guidance to correct
+the call. A permission failure leaves coverage incomplete. Report the gap,
+continue with authorized evidence and leave any access change to the member.
+
 The [transport](../apps/cloudflare/host/GitHub.ts) sends only the two Rust
 queries to `https://api.github.com/graphql` with redirects disabled. Pages
 use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).

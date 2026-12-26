@@ -541,7 +541,9 @@ cursor, and cursor progression on every page. Authentication, permission,
 rate-limit, availability, and schema failures remain incomplete coverage. Records
 already observed remain available with that caveat; failure is never an empty
 successful read. The fixture hand and [GitHub Issues adapter](docs/CATALOG.md#compact-source-results)
-exercise these contracts. Completion describes
+exercise these contracts. The [hosted issue workflow](docs/CLOUDFLARE.md#github-issues)
+returns repair guidance for malformed calls and stale detail IDs. A denied
+read leaves the agent free to inspect its existing private brief. Completion describes
 the returned pages, not a provider-wide consistent snapshot or absence of late arrivals.
 The observation timestamp belongs to the final page, not to every collected record.
 

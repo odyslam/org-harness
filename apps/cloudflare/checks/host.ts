@@ -357,11 +357,11 @@ try {
     Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Friday|SOURCE_ONLY_SENTINEL/)
     for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
       const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
-      for (const marker of ['SOURCE_ONLY_SENTINEL','STALE_BODY_WITHHOLD','PRIVATE_ISSUES']) Assert.equal(storage.includes(marker), false)
+      for (const marker of ['SOURCE_ONLY_SENTINEL','STALE_BODY_WITHHOLD','DENIED_BODY_WITHHOLD','PRIVATE_ISSUES']) Assert.equal(storage.includes(marker), false)
     }
     const drift = await fetch(base + '/__fixture/issue-drift', { method: 'POST', body: source.session })
     Assert.deepEqual(await drift.json(), { withheld: true, reads: 1 })
-    console.log('PASS GitHub Issues: scoped catalog, stale detail refusal, refresh, private brief revision, readback and withheld result after drift')
+    console.log('PASS GitHub Issues: scoped catalog, invalid arguments, unavailable tool, stale detail, refresh, 403 without retry, private readback and drift refusal')
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')

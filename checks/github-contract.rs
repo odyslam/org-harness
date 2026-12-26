@@ -41,13 +41,27 @@ pub fn verify() -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
         json!({"repo":"R_product","first":1,"after":null})
     );
     for input in [
+        json!({"limit":null}),
+        json!({"after":null}),
+        json!([1, "cursor"]),
         json!({"limit":0}),
         json!({"limit":2}),
         json!({"account":"other"}),
         json!({"query":"mutation"}),
         json!({"after":""}),
     ] {
-        assert!(plan(LIST, input).is_err());
+        assert!(
+            matches!(plan(LIST, input), Err(Error::InvalidInput(reason)) if reason.contains("limit") && reason.contains("after"))
+        );
+    }
+    for input in [
+        json!(["I_3", 3, "2026-01-02T14:00:00Z"]),
+        json!({"number":3}),
+        json!({"number":0,"id":"I_3","updated_at":"earlier"}),
+    ] {
+        assert!(
+            matches!(plan(READ, input), Err(Error::InvalidInput(reason)) if reason.contains("detail_inputs"))
+        );
     }
     for field in [
         "configuration",

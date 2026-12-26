@@ -152,27 +152,42 @@ impl Read {
         let catalog = source.install(binding, record)?;
         let selection = match name {
             LIST => {
-                let List { limit, after } = serde_json::from_value(input)?;
+                let invalid = || {
+                    Error::InvalidInput(format!(
+                        "Use an object with only optional limit (integer 1–100 within host limit {max}) and after (previous next cursor). Omit unused fields."
+                    ))
+                };
+                if input
+                    .as_object()
+                    .is_none_or(|fields| fields.values().any(Value::is_null))
+                {
+                    return Err(invalid());
+                }
+                let List { limit, after } = serde_json::from_value(input).map_err(|_| invalid())?;
                 let first = limit.unwrap_or(max);
                 if first > max
                     || first.get() > 100
                     || after.as_ref().is_some_and(|s| s.trim().is_empty())
                 {
-                    return Err(Error::InvalidInput(format!(
-                        "Use an issue page size within both GitHub's 1–100 range and host limit {max}, and only the previous next cursor."
-                    )));
+                    return Err(invalid());
                 }
                 Selection::Page { first, after }
             }
             READ => {
-                let key: Key = serde_json::from_value(input)?;
+                let invalid = || {
+                    Error::InvalidInput(
+                        "Pass one exact detail_inputs object from the latest github_issues_list page in this turn.".into(),
+                    )
+                };
+                if !input.is_object() {
+                    return Err(invalid());
+                }
+                let key: Key = serde_json::from_value(input).map_err(|_| invalid())?;
                 if key.id.trim().is_empty()
                     || key.updated_at.trim().is_empty()
                     || key.number.get() > i32::MAX as u32
                 {
-                    return Err(Error::InvalidInput(
-                        "Use the exact issue detail input from a fresh listing.".into(),
-                    ));
+                    return Err(invalid());
                 }
                 Selection::Issue(key)
             }

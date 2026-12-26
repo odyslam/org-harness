@@ -211,5 +211,7 @@ These are credential-free scripted checks, not live connector health, semantic
 usefulness, prompt-injection immunity, cloud deployment or comparative model
 quality. [Source checks](../checks/github-contract.rs) compare native and
 WASM requests, results and failures. [Worker checks](../apps/cloudflare/checks/host.ts)
-cover the account preview, stale detail, refreshed brief and catalog drift.
+cover account preview, invalid inputs, unavailable tools, stale detail,
+refreshed evidence, denied reads without retry, private brief readback
+and catalog drift.
 Live access and human assessment remain separate gates in [the ledger](IDEAS.md).

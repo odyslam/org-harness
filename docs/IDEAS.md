@@ -7,7 +7,7 @@ M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 54 | 33 | 10 | 3 | 3 | 103 |
+| Foundation | 55 | 32 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -67,7 +67,7 @@ implementations stay with their adapters.
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
-| Validate with representative work | 9 | F01, F05, F07, F08, M05, M08, A10, T02, B18 |
+| Validate with representative work | 8 | F01, F07, F08, M05, M08, A10, T02, B18 |
 | Adapter-only | 5 | F03, P15, A08, B03, B07 |
 | Planned Open | 2 | M09, M18 |
 
@@ -106,7 +106,7 @@ account, source-day or business-destination requirement.
 | F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; metadata discovery and exact-revision reads in native loops | Checked | Host admission must supply the actual approved project/runbook content; no filesystem crawler or automatic execution of procedure-like memory. The [matched case](#live-codex-comparison) checks selected account and procedure delivery. Real connector coverage and compliance remain separate. |
 | F03 | Structured sources first; browser fallback for missing capability. | Host-reviewed account/capability catalog, exact installed tool contract validation and explicit health | Partial | **Adapter-only.** S1 admission is implemented; each installed source/browser adapter must bind the actual account, health, schema, coverage and host grant. Browser fallback and every connector are not foundation deliveries. Catalog metadata cannot authenticate an account or install a tool. |
 | F04 | General computation, file joins and scripts complement business tools. | [Workbench](WORKBENCH.md) uses the nanocode virtual filesystem and shell on an authenticated hand with fresh scratch per call. | Partial | **Finish S2.** Connect bounded private artifact revisions to hand inputs/outputs so multi-step computation can resume without copying datasets through chat. Retain explicit readback and fresh sandbox calls. Persistent host terminals, Python runtimes and package installation are optional hand capabilities, not a second execution engine in the harness or Durable Object. |
-| F05 | Inspect failures, repair arguments and continue useful work. | Native loop, typed errors, installed-tool guidance and [scripted stale issue recovery](#current-evidence). | Partial | **Validate.** Exercise malformed arguments, stale IDs, unavailable tools and denied access through a representative installed adapter. The native loop and typed repair guidance already exist; add only repairs demonstrated by a failing case. Never use credential or permission escalation as recovery; adapter-specific work is P15. |
+| F05 | Inspect failures, repair arguments and continue useful work. | Nanocode returns unsupported calls. The [Rust issue adapter](../crates/runtime/harness/src/evidence/github.rs) gives argument and refresh guidance. [Scripted Worker recovery](../apps/cloudflare/checks/github.ts) continues with private readback after a denied read. | Checked | [Portable checks](../checks/github-contract.rs) reject malformed inputs. The installed adapter exercises stale IDs, changed issues, missing tools and denied access. Automatic retries and authority expansion are excluded. M05 covers independent judgment and P15 covers other adapters. |
 | F06 | Return useful files/URLs through a deliverable interface. | [Artifacts](DELIVERABLES.md) store text, Markdown, JSON and CSV. Both hosts can read and edit exact revisions. | Partial | **Finish S2.** Add bounded private binary artifacts, exact-version download and safe inspection through B08. Identify whether a returned link was actually fetched and verified. No arbitrary URL proxy or public hosting. |
 | F07 | Progress by meaningful phases; self-contained evidence-backed handoff. | Role packs, public turn progress and task outcomes. The [brief check](#current-evidence) inspects the resulting document. | Partial | **Validate.** Have a human assess a long workflow for meaningful progress, usable handoff, evidence and unresolved work. Role packs and task outcomes exist. No extra progress agent or mandatory phase machine without an observed failure. |
 | F08 | Completion is proportional readback, not exit status or enqueue acknowledgment. | Action receipts and task states | Partial | **Validate.** Run a permitted effect through its adapter and compare the intended fields and requested source coverage. Generic receipts and task states exist; mocks are not live acceptance. Do not turn this into a universal business-success verifier; adapter receipts remain A08. |
@@ -565,10 +565,14 @@ checked the corrected date, URL, source update time and unresolved dependency.
 The check also refused a peer, inspected shared storage for source markers and
 withheld a successful result after a catalog change.
 
-This exercises portions of F01, F05, F07 and M05. The fixture specifies
-the calls and expected revision. It cannot establish independent model
-judgment, live GitHub access or human acceptance. None of those four
-validation rows changes status.
+**F05 · Tool failure recovery.** The same [scripted turn](../apps/cloudflare/checks/github.ts)
+checks repair guidance for an invalid limit, an unavailable tool and a
+detail ID from outside the current page. All three fail before transport.
+A later HTTP 403 leaves coverage incomplete and withholds the response
+body. The loop reads back the private brief without retrying the denied
+read or switching accounts. The fixture specifies the calls and expected
+revision. F01, F07 and M05 still require evidence of independent decisions
+or human assessment.
 
 ### Human evidence
 
@@ -682,7 +686,7 @@ if a gate requires external access and continue with the next eligible item.
 
 | Order | Scope | Exit check |
 | --- | --- | --- |
-| 1 | **Validation** (M08, F01, F05, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
+| 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
 | 2 | **S2 work and decisions** (F04, F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Stage exact artifacts for the hand. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
