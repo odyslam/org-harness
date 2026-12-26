@@ -2,7 +2,7 @@
 //!
 //! A role is a named set of operating instructions. Each save creates a new
 //! immutable revision; sessions and tasks pin one exact revision through their
-//! context revision (`role.<revision>.<id>`), so editing a role never changes
+//! context revision (`role2.<revision>.<id>`), so editing a role never changes
 //! work that already started.
 use crate::{Error, OrganizationId, PrincipalId, Revision, RoleId, organization::Organization};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
@@ -14,7 +14,8 @@ const PUBLISH: &str = "INSERT INTO org_roles (organization, role, revision, reco
 const READ: &str = "SELECT record FROM org_roles WHERE organization = $1 AND role = $2 AND revision = CAST($3 AS INTEGER)";
 const LATEST: &str = "SELECT record FROM org_roles WHERE organization = $1 AND role = $2 ORDER BY revision DESC LIMIT 1";
 const LIST: &str = "SELECT r.record FROM org_roles r WHERE r.organization = $1 AND r.revision = (SELECT MAX(revision) FROM org_roles l WHERE l.organization = r.organization AND l.role = r.role) ORDER BY r.role";
-const PIN_PREFIX: &str = "role.";
+const PIN_PREFIX: &str = "role2.";
+const ORIGINAL_PIN_PREFIX: &str = "role.";
 const NAME_BYTES: usize = 120;
 
 /// One immutable revision of a role.
@@ -44,9 +45,10 @@ impl RoleRevision {
 
 /// Parses a context revision created by [`RoleRevision::pin`].
 pub fn parse_pin(revision: &Revision) -> Option<(RoleId, u64)> {
-    let (number, id) = revision
-        .as_str()
-        .strip_prefix(PIN_PREFIX)?
+    let value = revision.as_str();
+    let (number, id) = value
+        .strip_prefix(PIN_PREFIX)
+        .or_else(|| value.strip_prefix(ORIGINAL_PIN_PREFIX))?
         .split_once('.')?;
     let parsed: u64 = number.parse().ok()?;
     if parsed == 0 || i64::try_from(parsed).is_err() || parsed.to_string() != number {
@@ -268,6 +270,9 @@ mod tests {
         for other in [
             "desk-v3",
             "task-v1",
+            "role2.0.x",
+            "role2.01.x",
+            "role3.1.x",
             "role.0.x",
             "role.01.x",
             "role.1.",

@@ -427,6 +427,35 @@ still uses stale text, examine the decision and supporting instructions.
 If storage is correct but the report claims delivery, inspect the receipt
 and final answer. Preserve that distinction when deciding what to change.
 
+### Reviewing a discovered correction
+
+The [routing trial](IDEAS.md#routing-transfer-trial) moves discovery into
+the foreground job. Run the isolated proposal on its recorded build. The
+standard live command still runs the original seven tasks. Use the hosted
+[decision exercise](CLOUDFLARE.md#release-decision-check) to check the
+mechanics offline before testing independent choices.
+
+1. Freeze the cases, exact review copies, verifier, adapter, SDK and WASM
+   digests before provider calls. Seed the real Worker with a guide, a
+   superseded record, a separate pilot, an owner-only issue source and four
+   pending drafts for a second member. Change the queue in opposite
+   directions across cases. Alternate which arm runs first.
+2. Ask the owner to prepare a shift briefing. Withhold the route and tool
+   sequence. Allow one fixed reminder only after a completed turn leaves
+   the private review slot empty. Stop the Workers for review. Keep the
+   proposed interpretation separate from the exact copy a reviewer sees.
+   An absent or rejected proposal must leave the old guide intact.
+3. Use the [review API](CLOUDFLARE.md#source-corrections). Check that approval
+   before editing and approval by the wrong member fail. Restart around
+   publication. Capture what a colleague sees in each fresh conversation,
+   including all tool outputs. Check the guide revision, read-only state,
+   original recipient and draft ID, saved text and disconnected delivery.
+   An answer naming the right queue cannot substitute for a durable edit.
+4. Give [scheduled attention](CLOUDFLARE.md#scheduled-attention) a changed
+   issue and a closed one. Repeat the same feed. Count the recorded tasks
+   and the requests, then check the receipts after restart. Both arms use
+   the same triage instructions, so this stage tests shared behavior.
+
 ## Changing a dependency
 
 1. Find the actual consumer in the [crate map](../crates/README.md) or

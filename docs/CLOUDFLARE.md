@@ -987,7 +987,7 @@ ASCII characters without spaces. Preserve an existing vault key. Keep secrets
 out of `deploy.local.json`. A missing relay, a non-HTTPS origin, a mismatched
 plan family or a stale agent receipt blocks packaging.
 
-With the `cf` CLI installed, `node host/deploy.mjs --dry-run` checks the bundle
+With the `cf` CLI 1.0 or later installed, `node host/deploy.mjs --dry-run` checks the bundle
 without upload. Omitting `--dry-run` deploys it. The script creates a local
 secrets file with a vault key if absent. It never invents a shared relay secret.
 

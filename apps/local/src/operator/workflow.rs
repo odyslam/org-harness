@@ -278,7 +278,7 @@ fn native_operator_revises_then_withdraws_the_same_cross_session_draft() -> Resu
                     session.clone(),
                     org_harness::RoleId::new("executive")?,
                     prompt.into(),
-                    client(phase, calls.clone(), "role.1.executive")?,
+                    client(phase, calls.clone(), "role2.1.executive")?,
                     ClaudeModel::Haiku55,
                     NonZeroU32::new(128).unwrap(),
                     run::policy(15_000, policy.request_bytes.get())?,
@@ -453,9 +453,21 @@ fn operator_recognizes_pinned_roles_and_legacy_policies_without_accepting_drift(
                     RoleId::new("executive")?
                 ]
             );
+            let executive = latest(&roles, &RoleId::new("executive")?).await?;
+            assert!(
+                !executive
+                    .policy
+                    .contains("There is no send, external account")
+            );
+            assert!(!executive.policy.contains("memory_apply_correction"));
+            assert!(executive.policy.contains("accountable Chief of Staff"));
             assert_eq!(
-                latest(&roles, &RoleId::new("executive")?).await?.policy,
-                LegacyRole::Executive.policy(PromptVersion::V3)
+                for_binding(
+                    &roles,
+                    &session(executive.revision.clone(), executive.policy.clone())?
+                )
+                .await?,
+                executive
             );
 
             let mut organization =
@@ -481,7 +493,27 @@ fn operator_recognizes_pinned_roles_and_legacy_policies_without_accepting_drift(
                 )
                 .await?;
             let first = latest(&roles, &RoleId::new("support")?).await?;
-            assert_eq!(first.revision.as_str(), "role.1.support");
+            assert_eq!(first.revision.as_str(), "role2.1.support");
+            let previous = LegacyRole::Executive.policy(PromptVersion::V3);
+            let old_policy = previous.replacen(
+                include_str!("../../../../packs/legacy/executive-desk-v2.md"),
+                "Answer support tickets.",
+                1,
+            );
+            let original_pin = Revision::new("role.1.support")?;
+            let old = session(original_pin.clone(), old_policy.clone())?;
+            for swapped in [
+                session(first.revision.clone(), old_policy.clone())?,
+                session(original_pin.clone(), first.policy.clone())?,
+            ] {
+                assert!(for_binding(&roles, &swapped).await.is_err());
+            }
+            assert_eq!(for_binding(&roles, &old).await?.policy, old_policy);
+            let drifted = session(
+                original_pin,
+                old_policy.replace("Answer support tickets.", "Send messages."),
+            )?;
+            assert!(for_binding(&roles, &drifted).await.is_err());
             let binding = session(first.revision.clone(), first.policy.clone())?;
             assert!(is_operator_binding(&roles, &binding).await?);
 
@@ -494,8 +526,9 @@ fn operator_recognizes_pinned_roles_and_legacy_policies_without_accepting_drift(
                 )
                 .await?;
             assert_eq!(for_binding(&roles, &binding).await?, first);
+            assert_eq!(for_binding(&roles, &old).await?.policy, old_policy);
             let second = latest(&roles, &RoleId::new("support")?).await?;
-            assert_eq!(second.revision.as_str(), "role.2.support");
+            assert_eq!(second.revision.as_str(), "role2.2.support");
             assert!(second.policy.starts_with("Escalate billing."));
             for forged in [
                 session(second.revision.clone(), first.policy.clone())?,

@@ -515,7 +515,9 @@ starts with `executive` and `business-development`, seeded from `packs/`. Every
 role runs the same harness: tools, memory rules, review gates and task worker.
 
 Only the owner adds or edits roles. Each save creates an immutable revision.
-Sessions and tasks pin one revision in their context revision, `role.<revision>.<id>`.
+New sessions and independently created tasks use `role2.<revision>.<id>`.
+Treat pins as opaque. Use [`parse_pin`](../crates/core/harness/src/roles.rs)
+to recover the role ID and revision.
 An edit changes only new sessions and tasks. The host checks each pinned
 binding against its stored revision and refuses any mismatch.
 
@@ -531,10 +533,20 @@ take any stored role ID. Bindings from earlier builds (`desk-v1`, `desk-v2`,
 procedures and preference pins retain their existing checks. Built-in roles are
 seeded individually, so interrupted initialization never overwrites an edited role.
 
-Role revisions store the role instructions, not the shared harness frame. Changing
-that frame requires a new pin format and a verifier for the old format; editing
-the compiled legacy packs would invalidate their old bindings. The
-[hosted Team API](CLOUDFLARE.md#worker-and-adapter-coverage) routes `roles`
+The prefix selects the shared instructions. `role.` uses the original memory
+and imports policy. `role2.` uses [scoped knowledge](../packs/executive/memory.md)
+and leaves tool availability to the installed manifest. Both verify the entire
+policy against the exact stored role. Swapping prefixes fails.
+
+Upgrade all readers before creating new bindings. Earlier builds cannot
+reopen `role2.` sessions. Reopening an existing session keeps its policy.
+For different instructions, use a newly reviewed session. New seeds never
+replace stored roles, even when the stored instructions match an old default.
+Owners can review the current [executive](../packs/executive/operating.md)
+and [business development](../packs/business_development/operating.md)
+seeds and explicitly save a new role revision.
+
+The [hosted Team API](CLOUDFLARE.md#worker-and-adapter-coverage) routes `roles`
 and `role_read` for members and `role_save` for the owner.
 
 ## Optional periodic reviewer

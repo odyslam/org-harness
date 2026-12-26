@@ -127,7 +127,7 @@ fn client(calls: Arc<AtomicU64>, inspect: bool) -> Result<ClaudeClient> {
 fn native_catalog_records_revises_and_reopens_without_starting_or_changing_department() -> Result<()>
 {
     nanocode_executor::Builder::new_current_thread().enable_all().build()?.block_on(async {
-        for (name, legacy) in [("executive", crate::roles::LegacyRole::Executive), ("business-development", crate::roles::LegacyRole::BusinessDevelopment)] {
+        for name in ["executive", "business-development"] {
             let role = org_harness::RoleId::new(name)?;
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../output/catalog-native").join(nanocode_platform::uuid_v4().to_string());
             nanocode_executor::fs::create_dir_all(&root).await?;
@@ -160,9 +160,10 @@ fn native_catalog_records_revises_and_reopens_without_starting_or_changing_depar
                 assert_eq!(records.len(), 2);
                 assert!(records.iter().any(|task| matches!(task.state(), TaskState::Cancelled { .. })));
                 assert!(records.iter().any(|task| matches!(task.state(), TaskState::Recorded {})));
+                let pinned = crate::roles::latest(&crate::roles::open(sql.clone(), &policy).await?, &role).await?;
                 for task in records {
                     assert!(tasks.pending_events(task.binding()).await?.is_empty());
-                    assert_eq!(task.binding().context(), &ContextSnapshot::new(policy.scope.clone(), task.binding().context().task().clone(), AccountId::new("local-imports")?, Revision::new(format!("role.1.{name}"))?, vec![], legacy.policy(crate::roles::PromptVersion::V2))?);
+                    assert_eq!(task.binding().context(), &ContextSnapshot::new(policy.scope.clone(), task.binding().context().task().clone(), AccountId::new("local-imports")?, Revision::new(format!("role2.1.{name}"))?, vec![], pinned.policy.clone())?);
                     assert_ne!(task.binding().session(), &sessions[0]);
                 }
                 assert!(TaskAttempts::open(sql.clone(), policy.scope.clone(), policy.workspace_bytes).await?.list().await?.is_empty());

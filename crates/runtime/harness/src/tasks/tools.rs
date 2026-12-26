@@ -1,9 +1,28 @@
 use crate::{Error, RequestId, SessionBinding};
 use nanocode_tool_host::{FunctionHandler, FunctionTool, ToolContext, embedded::HostFuture};
-use org_harness_core::tasks::{ReadbackRoute, ScopedTasks, TaskChange};
+use org_harness_core::tasks::{ReadbackRoute, ScopedTasks, Task, TaskChange};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{num::NonZeroUsize, sync::Arc};
+
+fn task_result(task: &Task) -> Value {
+    let binding = task.binding();
+    let context = binding.context();
+    json!({
+        "binding": {
+            "session": binding.session(),
+            "context": {
+                "scope": context.scope(),
+                "task": context.task(),
+                "read_account": context.read_account(),
+                "revision": context.revision(),
+            },
+        },
+        "details": task.details(),
+        "revision": task.revision(),
+        "state": task.state(),
+    })
+}
 
 pub struct TaskTools {
     readback: Option<ReadbackRoute>,
@@ -35,7 +54,7 @@ impl TaskTools {
         let definitions = [
             (
                 "current_task_read",
-                "Read this host-bound task's title, rationale, execution context, exact revision, pending question/follow-up, latest answer and durable outcome. No identity arguments.",
+                "Refresh this task's ID, session, account, details, revision and state after a change or conflict. No identity arguments.",
                 json!({}),
             ),
             (
@@ -93,7 +112,7 @@ impl TaskTools {
         let (expected, change) = match name {
             "current_task_read" => {
                 serde_json::from_value::<Empty>(input)?;
-                let value = serde_json::to_value(task)?;
+                let value = task_result(&task);
                 self.budget(&value)?;
                 return Ok(value);
             }
@@ -130,7 +149,7 @@ impl TaskTools {
                         self.max_bytes,
                     )
                     .await?;
-                return Ok(serde_json::to_value(next)?);
+                return Ok(task_result(&next));
             }
             "schedule_current_task_follow_up" => {
                 let args: Schedule = serde_json::from_value(input)?;
@@ -169,16 +188,13 @@ impl TaskTools {
             }
             _ => return Err(Error::AccessDenied),
         };
-        self.budget(&serde_json::to_value(task.preview(
-            expected,
-            change.clone(),
-            now,
-        )?)?)?;
-        Ok(serde_json::to_value(
-            self.tasks
-                .change(&self.binding, expected, change, now)
-                .await?,
-        )?)
+        let preview = task.preview(expected, change.clone(), now)?;
+        self.budget(&task_result(&preview))?;
+        let next = self
+            .tasks
+            .change(&self.binding, expected, change, now)
+            .await?;
+        Ok(task_result(&next))
     }
     fn id(&self, revision: u64, kind: &str) -> Result<RequestId, Error> {
         let data = serde_json::to_vec(&(&self.binding, revision, kind))?;
