@@ -124,6 +124,13 @@ struct Checkpoint {
     digest: String,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Deferred {
+    fingerprint: String,
+    task: TaskId,
+    revision: u64,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct State {
     revision: u64,
@@ -133,6 +140,8 @@ struct State {
     route: Option<String>,
     coverage: Option<Checkpoint>,
     reviewed: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    deferred: BTreeMap<String, Deferred>,
     last: Option<Value>,
     handoff: Option<Value>,
 }
@@ -318,6 +327,7 @@ impl Team {
                 if state.route.as_ref() != Some(&authority.route) {
                     state.coverage = None;
                     state.reviewed.clear();
+                    state.deferred.clear();
                     state.last = None;
                     state.handoff = None;
                     state.route = Some(authority.route.clone());

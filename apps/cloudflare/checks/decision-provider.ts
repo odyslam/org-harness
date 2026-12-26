@@ -41,6 +41,7 @@ export function step(body: string, input: Item[], history: boolean) {
     throw new Error('Unexpected reviewer continuation')
   }
   if (body.includes('Continue the host-bound task') && body.includes('Verify the release copy')) {
+    if (!body.includes('wait_for_current_task_action') || !body.includes('Do not schedule a timer for this readback')) throw new Error('Missing installed writer guidance')
     const results = input.slice(input.findLastIndex(item => item.role === 'user') + 1).filter(item => item.type === 'function_call_output')
     if (!results.length) return call('current_task_read', {})
     const revision = JSON.parse(results[0]!.output!).revision
@@ -73,7 +74,15 @@ export function step(body: string, input: Item[], history: boolean) {
   if (prompt.includes('Where should I check')) {
     if (/SOURCE_WORKING_DETAIL|I_method|Old lookup location/.test(body)) throw new Error('Private source reached another person')
     if (!n && body.includes('Updated lookup')) return call('memory_read', { id: 'release-method', space })
-    if (n === 1 && JSON.parse(last).revision === 2) return answer(JSON.parse(last).state.note.document)
+    if (n === 1 && JSON.parse(last).revision === 2) return call('artifacts_read', { id: 'lookup-guide' })
+    if (n === 2 && JSON.parse(last).document.body.includes('planning board')) {
+      const latest = JSON.parse(outputs[0]!)
+      return call('artifacts_write', { id: 'lookup-guide', expected: 1, document: {
+        ...JSON.parse(last).document, body: latest.state.note.document, evidence: latest.id + ' revision ' + latest.revision,
+      } })
+    }
+    if (n === 3) return call('artifacts_read', { id: 'lookup-guide', revision: 2 })
+    if (n === 4) return answer(JSON.parse(last).document.body)
     throw new Error('Missing published lookup')
   }
   if (prompt.includes('Report the current team date')) {

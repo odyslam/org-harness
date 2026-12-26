@@ -75,6 +75,14 @@ fn guidance(names: &[&str], catalog: bool) -> String {
             "For a known ID use actions_read directly before edits or outcome claims. Check actions_list by account, task and destination before preparing new work. Keep review, approval, dispatch, uncertainty, provider acceptance and verified readback distinct. Never repeat an executing or uncertain action.",
         ),
         (
+            &[
+                "wait_for_current_task_action",
+                "actions_read",
+                "actions_prepare",
+            ][..],
+            "When the task explicitly requires verified execution by this writer, prepare the pending draft and use wait_for_current_task_action as the stop condition. Do not schedule a timer for this readback. A draft-only request ends with a reviewable outcome. Re-read the action on wake. Verification cannot establish a reply.",
+        ),
+        (
             &["actions_prepare", "actions_list", "actions_read"][..],
             "Prepare requested messages as one editable review draft with actions_prepare after checking evidence and existing actions. Use the exact destination. Replies require observed conversation and parent IDs. A Re: prefix is not threading. Report the draft ID and review needs. Preparation never sends.",
         ),

@@ -30,7 +30,24 @@ impl TaskDetails {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ReadbackRoute {
+    pub scope: crate::Scope,
+    pub account: AccountId,
+    pub connection_revision: crate::Revision,
+}
+impl ReadbackRoute {
+    pub fn matches(&self, binding: &SessionBinding) -> bool {
+        binding.context().scope() == &self.scope
+            && !self.scope.principal().as_str().starts_with("space:")
+            && binding.context().read_account() == &self.account
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ActionWait {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_revision: Option<crate::Revision>,
     pub action: crate::ActionId,
     pub action_revision: u64,
     pub payload_digest: String,

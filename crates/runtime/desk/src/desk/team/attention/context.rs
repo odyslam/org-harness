@@ -88,11 +88,25 @@ impl Team {
         .await?
         .list()
         .await?;
+        state.deferred.retain(|id, blocked| {
+            sweep.is_open(id)
+                && tasks.iter().any(|task| {
+                    task.binding().context().task() == &blocked.task
+                        && task.revision() == blocked.revision
+                        && !task.state().terminal()
+                })
+        });
         for record in &records {
             let fingerprint = digest(record)?;
             fingerprints.insert(&record.id, fingerprint.clone());
             if !sweep.is_open(&record.id) || state.reviewed.get(&record.id) == Some(&fingerprint) {
                 continue;
+            }
+            if let Some(blocked) = state.deferred.get(&record.id) {
+                if blocked.fingerprint == fingerprint {
+                    continue;
+                }
+                state.deferred.remove(&record.id);
             }
             let [url, updated] = record.provenance.as_slice() else {
                 return Err(Error::InvalidRecord.into());
@@ -204,6 +218,14 @@ impl Team {
                             .eq_ignore_ascii_case(details.title.trim())
                 });
                 if let Some(existing) = duplicate {
+                    state.deferred.insert(
+                        source_id,
+                        Deferred {
+                            fingerprint: candidate.fingerprint.clone(),
+                            task: existing.binding().context().task().clone(),
+                            revision: existing.revision(),
+                        },
+                    );
                     state.complete(
                         grant,
                         pass.now,
@@ -228,10 +250,10 @@ impl Team {
                     )
                     .await?;
                     state.complete(grant, pass.now, "proposed", Some(&candidate.task))?;
+                    state
+                        .reviewed
+                        .insert(source_id, candidate.fingerprint.clone());
                 }
-                state
-                    .reviewed
-                    .insert(source_id, candidate.fingerprint.clone());
                 Ok(())
             }
         }

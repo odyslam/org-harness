@@ -2,6 +2,7 @@ import * as Provider from './Provider.ts'
 
 const issue = { id: 'I_plan', number: 9, state: 'OPEN', url: 'https://github.com/example/product/issues/9', title: 'Release timing', updatedAt: '2026-01-01T12:00:00Z' }
 const update = '2026-01-02T12:00:00Z'
+let methodReads = 0
 let calls = 0
 let attempts = 0
 
@@ -38,7 +39,10 @@ export async function request(input: Request) {
   }
   if (variables.first === 5 || variables.number === 23) {
     const entry = { ...issue, id: 'I_method', number: 23, url: 'https://github.com/example/product/issues/23', title: 'Process update' }
-    const data = variables.number === 23 ? { issue: { ...entry, body: 'SOURCE_WORKING_DETAIL Check the release record instead of the planning board.' } }
+    const body = ++methodReads === 1 && variables.number === 23
+      ? 'Changed while the review was open.'
+      : 'SOURCE_WORKING_DETAIL Check the release record instead of the planning board.'
+    const data = variables.number === 23 ? { issue: { ...entry, body } }
       : { issues: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [entry] } }
     return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', ...data } } })
   }

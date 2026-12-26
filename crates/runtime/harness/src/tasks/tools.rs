@@ -1,11 +1,12 @@
 use crate::{Error, RequestId, SessionBinding};
 use nanocode_tool_host::{FunctionHandler, FunctionTool, ToolContext, embedded::HostFuture};
-use org_harness_core::tasks::{ScopedTasks, TaskChange};
+use org_harness_core::tasks::{ReadbackRoute, ScopedTasks, TaskChange};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{num::NonZeroUsize, sync::Arc};
 
 pub struct TaskTools {
+    readback: Option<ReadbackRoute>,
     binding: SessionBinding,
     tasks: ScopedTasks,
     max_bytes: NonZeroUsize,
@@ -18,11 +19,17 @@ impl TaskTools {
     ) -> Result<Self, Error> {
         binding.authorize(tasks.scope())?;
         Ok(Self {
+            readback: None,
             binding,
             tasks,
             max_bytes,
         })
     }
+    pub fn with_readback(mut self, route: Option<ReadbackRoute>) -> Self {
+        self.readback = route.filter(|route| route.matches(&self.binding));
+        self
+    }
+
     pub fn into_tools(self) -> Vec<FunctionTool> {
         let this = Arc::new(self);
         let definitions = [
@@ -67,7 +74,7 @@ impl TaskTools {
                 json!({"revision":{"type":"integer","minimum":1},"action":{"type":"string"},"action_revision":{"type":"integer","minimum":1}}),
             ),
         ];
-        definitions.into_iter().map(|(name, description, properties)| {
+        definitions.into_iter().filter(|(name, ..)| *name != "wait_for_current_task_action" || this.readback.is_some()).map(|(name, description, properties)| {
             let required: Vec<_> = properties.as_object().into_iter().flat_map(|map| map.keys()).filter(|key| key.as_str() != "request_id" || name == "delete_current_task_input_request").cloned().collect();
             FunctionTool::new(name, description, json!({"type":"object","properties":properties,"required":required,"additionalProperties":false}), this.clone())
         }).collect()
@@ -119,6 +126,7 @@ impl TaskTools {
                         args.revision,
                         args.action,
                         args.action_revision,
+                        self.readback.as_ref().ok_or(Error::AccessDenied)?,
                         self.max_bytes,
                     )
                     .await?;

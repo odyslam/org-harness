@@ -31,6 +31,9 @@ pub enum Command {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
     Read,
+    Acknowledge {
+        revision: u64,
+    },
     Discard {
         revision: u64,
     },
@@ -62,6 +65,7 @@ struct NoteRead {
     revision: NoteRevision,
     session: SessionId,
     membership: u64,
+    epoch: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -94,6 +98,8 @@ enum ReviewState {
     },
     Saved {
         receipt: MemoryReceipt,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proof: Option<Box<Proof>>,
     },
 }
 
@@ -104,14 +110,25 @@ struct Pending {
     edited: Option<ReviewedCopy>,
 }
 
+impl Proof {
+    fn authorized(&self, access: &Access<'_>) -> bool {
+        self.membership == access.membership
+            && self.epoch == access.epoch
+            && access.record.pin().is_ok_and(|pin| pin == self.pin)
+            && self
+                .observation
+                .query(access.source, &access.record)
+                .is_ok()
+    }
+}
+
 impl Pending {
     async fn check(&self, access: &Access<'_>, memory: &ScopedMemory) -> Result<MemoryRecord> {
         let proof = &self.proof;
         let note = &proof.note;
         let draft = &self.draft;
-        if access.epoch != proof.epoch
-            || access.membership != proof.membership
-            || proof.pin != access.record.pin()?
+        if note.epoch != Some(proof.epoch)
+            || !proof.authorized(access)
             || note.session != proof.session
             || note.membership != proof.membership
             || draft.visibility.space(&access.record.scope) != note.space
@@ -163,7 +180,12 @@ impl Team {
         match command {
             Command::Control {
                 control: Control::Discard { revision: expected },
-            } if expected == revision => {
+            } if expected == revision && matches!(slot.phase, ReviewState::Proposed { .. }) => {
+                slot.phase = ReviewState::Idle;
+            }
+            Command::Control {
+                control: Control::Acknowledge { revision: expected },
+            } if expected == revision && matches!(slot.phase, ReviewState::Saved { .. }) => {
                 slot.phase = ReviewState::Idle;
             }
             Command::Control {
@@ -181,10 +203,24 @@ impl Team {
                         return Ok(json!({"status":"blocked","revision":revision}));
                     }
                 }
+                if let ReviewState::Saved { receipt, proof } = &mut slot.phase {
+                    if member.check(&receipt.space, false).is_err() {
+                        return Ok(json!({"status":"saved","revision":revision,"restricted":true}));
+                    }
+                    if let Some(saved) = proof.as_ref() {
+                        let authorized = self
+                            .learning_access(scope, &host, directory.revision)
+                            .await
+                            .is_ok_and(|access| saved.authorized(&access));
+                        if !authorized {
+                            *proof = None;
+                        }
+                    }
+                }
                 return Ok(serde_json::to_value(slot)?);
             }
             Command::Propose { proof, draft } => {
-                if matches!(slot.phase, ReviewState::Proposed { .. }) {
+                if !matches!(slot.phase, ReviewState::Idle) {
                     return Err(Error::RevisionConflict.into());
                 }
                 let access = self
@@ -276,7 +312,13 @@ impl Team {
                     let publication::Publication::Saved { receipt, .. } = publication else {
                         return Err(Error::RevisionConflict.into());
                     };
-                    slot.phase = ReviewState::Saved { receipt };
+                    let ReviewState::Proposed { pending } = slot.phase else {
+                        return Err(Error::InvalidRecord.into());
+                    };
+                    slot.phase = ReviewState::Saved {
+                        receipt,
+                        proof: Some(Box::new(pending.proof)),
+                    };
                 }
             }
         }

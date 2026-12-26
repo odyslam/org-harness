@@ -36,6 +36,7 @@ const text = (name: string, value: string) => `(name = ${JSON.stringify(name)}, 
 const codex = decision || process.argv.includes('--codex')
 const vault = codex ? 'PlanVault' : 'MockPlans'
 const bindings = [
+  ...(decision ? [text('TASK_WRITER_READBACK', JSON.stringify({ scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'local-imports', connection_revision: 'fixture' }))] : []),
   text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 6, requests: 18 })),
   text('PLAN_SECRET', 'synthetic-fixture-not-a-credential'), text('ACCESS_ISSUER', issuer), text('ACCESS_AUDIENCE', audience),
   text('OWNER_EMAIL', 'owner@example.test'), text('ORGANIZATION', 'org'), text('OWNER_PROJECT', 'executive'), text('READ_ACCOUNT', 'business'),

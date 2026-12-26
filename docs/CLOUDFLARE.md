@@ -144,10 +144,11 @@ the scripted transport. No inspection route ships in the example Worker.
 | Legal | Contributor to the release space | Can update the checklist. Cannot read engineering's private artifact or the customer draft. |
 | Accounts | Viewer of that space | Reads the checklist, cannot change it. Uses a reviewed excerpt and current organization memory in a private conversation. The customer message stays pending. |
 
-Five process stops test recovery on the same local disk. Three separate
+Six process stops test recovery on the same local disk. Three separate
 initial work from revision, a saved edit from approval and the legal update
-from the customer draft. Two more cover a [source correction](#source-corrections)
-awaiting approval and a **separate** test task awaiting [writer readback](#verified-writer-results).
+from the customer draft. Two cover a [source correction](#source-corrections)
+before approval and recovery of the saved receipt afterward. The last restarts
+a **separate** test task awaiting [writer readback](#verified-writer-results).
 Neither release draft executes. Checks include a changed issue, denied
 refresh, repeated approval, stale edits and membership withdrawal. See the
 [full sequence and limits](IDEAS.md#first-acceptance-case).
@@ -1020,8 +1021,11 @@ scheduled check can read listing metadata.
 
 Only a trusted writer integration should call [`Host.actionReadback`](../apps/cloudflare/host/Host.ts)
 for the automatic owner. Authenticate the provider and check the live account
-in the adapter. Supply the accepted action ID and revision, provider ID, exact
-observed message and observation time. Rust checks current member access and
+in the adapter. Install [`TASK_WRITER_READBACK`](TASKS.md#verified-action-waits)
+only for a working integration. Send `action`, accepted `revision`,
+`connection_revision` from the observing connection, and `readback` with
+`provider_id`, the exact observed `message` and `observed_at_ms`. Never copy
+the connection identity from the model or infer it from the pending draft. Rust checks current member access and
 verifies the accepted receipt against the observation. The directory schedules
 a pass around the durable write and after settlement. A receipt confirms
 persistence, never turn completion. Inspect the [task and its outcome](TASKS.md#verified-action-waits).
@@ -1046,7 +1050,11 @@ One pending suggestion per member and project can be inspected at a time.
 The private record contains the proposed interpretation, uncertainty,
 conflict, note identity, issue reference and content digest. The source
 adapter supplies the reference separately from model arguments. Check
-the paraphrase for sensitive details and errors. Tool history remains private.
+the paraphrase for sensitive details and errors. Private model text may
+quote a source. The host keeps the private draft until approval or discard.
+Reading a proposal checks local authority and note state only. A failed
+refresh leaves the proposal pending. On HTTP 409, read the current review
+and check the source before trying again. Discard a superseded proposal.
 
 1. Compare `pending.draft` with the original evidence and the current note.
    Use `{"op":"discard","revision":1}` to drop the suggestion or clear a
@@ -1062,7 +1070,13 @@ the paraphrase for sensitive details and errors. Tool history remains private.
 3. Inspect `pending.edited`. To approve that exact copy submit
    `{"op":"source_correction","control":{"op":"approve","revision":2}}`.
    Read the returned receipt and the note by ID. After interruption read
-   the review again before taking further action.
+   the review again before taking further action. A saved receipt and
+   private proof survive until you acknowledge the current revision with
+   `{"op":"acknowledge","revision":3}`. A competing proposal cannot replace
+   them. Local membership, learning or catalog drift hides the proof.
+   Remote credential revocation is detected only on a fresh source request.
+   Acknowledgment clears
+   the review slot and leaves the approved note intact.
 
 Edit and approval each re-fetch the issue. A changed detail, denied read,
 stale membership, learning pause, catalog change or concurrent note edit
@@ -1177,8 +1191,13 @@ recorded task. The earlier task stays closed.
 `requests` counts reserved model calls, including uncertain dispatch.
 `last.occurrence` identifies the check and its last stage. A quiet decision
 acknowledges the offered changes. A proposal acknowledges only its selected
-issue. An exact active task title match points to existing work. Otherwise inspect
+issue. An active task with the same title defers a proposed item as
+`possible_duplicate`. The issue stays quiet while that exact task revision
+and issue fingerprint remain current. A later sweep reconsiders it after a
+change or closure, even if the other issue still has the same title. Inspect
 the recorded task via `tasks/read` before choosing to start it.
+This distinction applies to new checks. Older reviewed fingerprints do
+not distinguish title collisions from quiet decisions.
 `execution.task` shows the live task and attempt state for the last handoff.
 `execution.actions` lists separate action states. A finished turn, a
 reviewable task, an accepted action and verified readback are different

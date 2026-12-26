@@ -57,7 +57,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
         .load()
         .await?
         .revision;
-    let proof = json!({"note":{"session":"work","membership":membership,"id":"method","space":memory::MemorySpace::personal(&scope),"revision":1},
+    let proof = json!({"note":{"session":"work","epoch":0,"membership":membership,"id":"method","space":memory::MemorySpace::personal(&scope),"revision":1},
         "membership":membership,"session":"work","epoch":0,"pin":record.pin()?,"observation":receipt["observation"]});
     let draft = json!({"visibility":"personal","note_id":"method","note_revision":1,"issue_id":"I","updated_at":"v1","conflict":"Moved","replacement":"Use record","uncertainty":"Verify before use"});
     let mut propose = json!({"op":"propose","proof":proof,"draft":draft});
@@ -113,6 +113,8 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     run(json!({"op":"control","control":{"op":"discard","revision":1}})).await?;
     assert!(run(propose.clone()).await.is_err());
     propose["proof"]["epoch"] = json!(desk.load().await?.learning_epoch);
+    assert!(run(propose.clone()).await.is_err());
+    propose["proof"]["note"]["epoch"] = propose["proof"]["epoch"].clone();
     let staged = run(propose.clone()).await?;
     let edit = json!({"op":"edit","revision":staged["revision"],"copy":{"target":{"id":"method","revision":1},"kind":"reference","title":"Lookup","summary":"Location","document":"Check the record","uncertainty":"Review","evidence":"Member checked","audience":"personal"}});
     let verify = |control: &Value, status: u16, body: &str| json!({"op":"verified","control":control,"status":status,"body":body});
@@ -143,8 +145,42 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     );
     assert!(run(verify(&approve, 200, &body)).await.is_err());
     assert!(run(propose.clone()).await.is_err());
+    let original_proof = propose["proof"].clone();
     propose["proof"]["note"]["revision"] = json!(2);
     propose["draft"]["note_revision"] = json!(2);
+    assert!(run(propose.clone()).await.is_err());
+    let recovered = run(get.clone()).await?;
+    assert_eq!(recovered["receipt"]["revision"], 2);
+    assert_eq!(recovered["proof"], original_proof);
+    assert_eq!(recovered["proof"]["note"]["revision"], 1);
+    for enabled in [false, true] {
+        let mut state = desk.load().await?;
+        state.apply(
+            desk::Command::Settings {
+                learning_enabled: enabled,
+                attention_enabled: true,
+            },
+            20,
+        )?;
+        desk.save(&state).await?;
+        let filtered = run(get.clone()).await?;
+        assert_eq!(filtered["receipt"], recovered["receipt"]);
+        assert!(filtered.get("proof").is_none());
+    }
+    propose["proof"]["epoch"] = json!(desk.load().await?.learning_epoch);
+    propose["proof"]["note"]["epoch"] = propose["proof"]["epoch"].clone();
+    for control in [
+        json!({"op":"discard","revision":recovered["revision"]}),
+        json!({"op":"acknowledge","revision":saved["revision"]}),
+    ] {
+        assert!(
+            run(json!({"op":"control","control":control}))
+                .await
+                .is_err()
+        );
+    }
+    run(json!({"op":"control","control":{"op":"acknowledge","revision":recovered["revision"]}}))
+        .await?;
     run(propose).await?;
     let mut other = Team::open_hosted(sql, policy, "other".into()).await?;
     let mut updated = note;

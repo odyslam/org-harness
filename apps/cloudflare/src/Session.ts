@@ -24,7 +24,7 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
   let previous: unknown, note: unknown, issue: unknown
   const execute = async (command: unknown, signal?: AbortSignal): Promise<unknown> => {
     signal?.throwIfAborted()
-    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
+    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.readback ? { readback: options.readback } : {}), ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
     signal?.throwIfAborted()
     return value
   }
@@ -89,7 +89,7 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
             if (authorization.authorized !== true) throw new Error('history authorization was not confirmed')
           } else {
             result = reply
-            if (reply.note_read) note = reply.note_read
+            if (name === 'memory_read') note = reply.note_read
           }
           if (!result.success) throw new Error(typeof result.output === 'string' ? result.output : JSON.stringify(result.output))
           return result.output
@@ -106,6 +106,7 @@ export declare namespace connect {
     model?: string
     hand?: Pick<Hand.create.ReturnType, 'bind' | 'remote'>
     sourceEvent?: unknown
+    readback?: unknown
     github?: {
       source: unknown
       propose?(principal: string, command: unknown): Promise<unknown>

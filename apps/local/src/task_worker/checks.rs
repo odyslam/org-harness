@@ -12,6 +12,7 @@ use std::num::NonZeroU32;
 
 fn config(policy: &Policy) -> Config {
     Config {
+        readback: None,
         model: operator::Config {
             model: nanocode::ClaudeModel::Haiku55.into(),
             requests: NonZeroU64::new(4).unwrap(),
@@ -229,6 +230,7 @@ fn verified_action_resumes_the_same_local_worker_task_once() -> Result<()> {
     runtime()?.block_on(Box::pin(async {
         let (root,policy,sql,mut worker)=fixture().await?;
         create(&policy,sql.clone(),"check-receipt").await?;
+        worker.config.readback=Some(ReadbackRoute{scope:policy.scope.clone(),account:org_harness::AccountId::new("local-imports")?,connection_revision:Revision::new("fixture")?});
         let calls=Arc::new(AtomicU64::new(0));
         let scripted=||client(calls.clone(),Arc::new(AtomicBool::new(true)));
         assert!(worker.step(scripted).await?);

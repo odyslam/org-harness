@@ -271,35 +271,73 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     let newer = f.run(15104, finish(work, proposal("I_plan"))).await?;
     assert_eq!(newer["last"]["outcome"], "proposed");
     assert_ne!(newer["last"]["task"], done["last"]["task"]);
+    let separate = issue("I_separate", 29);
     let read = f.start(16000, 1).await?;
+    let collision = f
+        .run(16001, page(&read, vec![separate.clone()], 1, None))
+        .await?;
+    let work = &collision["work"];
+    f.run(16002, charge(work, 100)).await?;
+    let deferred = f.run(16003, finish(work, proposal("I_separate"))).await?;
+    assert_eq!(deferred["last"]["outcome"], "possible_duplicate");
+    assert_eq!(deferred["last"]["task"], newer["last"]["task"]);
+    f.team = Team::open_hosted(sql.clone(), policy.clone(), "still-active".into()).await?;
+    f.team.automatic_tasks(Some(f.owner.clone()));
+    let read = f.run(18003, json!({"op":"poll"})).await?;
+    let held = f
+        .run(18004, page(&read["work"], vec![separate.clone()], 1, None))
+        .await?;
+    assert!(held["work"].is_null());
+    assert_eq!(held["requests"], deferred["requests"]);
+    call(
+        &mut f.team,
+        &f.owner,
+        json!({"op":"tasks","command":{"command":"change","id":newer["last"]["task"],
+        "revision":1,"change":{"command":"cancel","reason":"Other issue closed"}}}),
+    )
+    .await?;
+    let read = f.start(19000, 1).await?;
+    let released = f.run(19001, page(&read, vec![separate], 1, None)).await?;
+    let work = &released["work"];
+    assert_eq!(work["kind"], "infer");
+    f.run(19002, charge(work, 100)).await?;
+    let separate = f.run(19003, finish(work, proposal("I_separate"))).await?;
+    assert_eq!(separate["last"]["outcome"], "proposed");
+    assert_ne!(separate["last"]["task"], newer["last"]["task"]);
+    f.run(
+        19004,
+        json!({"op":"control","control":{"op":"pause","revision":separate["revision"]}}),
+    )
+    .await?;
+    let read = f.start(20000, 1).await?;
     f.host["source"]["task_reads"] = json!(true);
     assert!(
-        f.run(16001, page(&read, vec![a.clone()], 1, None))
+        f.run(20001, page(&read, vec![a.clone()], 1, None))
             .await
             .is_err()
     );
     f.host["source"]["task_reads"] = json!(false);
     let pending = f
-        .run(16002, page(&read, vec![issue("I_last", 16)], 1, None))
+        .run(20002, page(&read, vec![issue("I_last", 16)], 1, None))
         .await?;
     let pending = &pending["work"];
-    f.run(16003, charge(pending, 100)).await?;
+    f.run(20003, charge(pending, 100)).await?;
 
     call(&mut f.team, &f.owner, json!({"op":"tasks","command":{"command":"delegate","id":"verify","role":"executive",
         "details":{"title":"Check current dates","rationale":"Verify","description":"Read current records"}}})).await?;
     assert!(
-        f.run(16004, json!({"op":"check","attempt":pending["attempt"]}))
+        f.run(20004, json!({"op":"check","attempt":pending["attempt"]}))
             .await
             .is_err()
     );
     assert!(
-        f.run(16004, finish(pending, proposal("I_last")))
+        f.run(20004, finish(pending, proposal("I_last")))
             .await
             .is_err()
     );
-    f.run(16005, json!({"op":"fail","attempt":pending["attempt"]}))
+    f.run(20005, json!({"op":"fail","attempt":pending["attempt"]}))
         .await?;
-    let read = f.start(17000, 1).await?;
+    let read = f.start(21000, 1).await?;
     let now = org_harness_desk::desk::now()?;
     let timeout = std::num::NonZeroU32::new(60000).unwrap();
     let pass = f.team.task_pass(&f.owner, now, timeout).await?;
@@ -335,7 +373,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
         .await?;
     let snapshot = call(&mut f.team, &f.owner, json!({"op":"snapshot"})).await?;
     assert_eq!(snapshot["task_attempts"][0]["state"]["status"], "failed");
-    assert!(f.run(17001, page(&read, vec![a], 1, None)).await.is_err());
-    assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 3);
+    assert!(f.run(21001, page(&read, vec![a], 1, None)).await.is_err());
+    assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 4);
     Ok(())
 }

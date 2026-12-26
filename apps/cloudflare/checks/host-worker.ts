@@ -173,6 +173,7 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       }
     }
     if (body.includes('Continue the host-bound task')) {
+      if (body.includes('wait_for_current_task_action')) throw new Error('Disconnected writer wait exposed')
       if (history) throw new Error('Task received history access')
       if (body.includes('Inspect authorized context')) throw new Error('Private foreground transcript in task')
       if (body.includes('github_issues_list')) {

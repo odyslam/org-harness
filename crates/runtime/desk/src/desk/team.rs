@@ -202,6 +202,7 @@ impl Team {
         principal: &PrincipalId,
         id: &ActionId,
         expected: u64,
+        observed_connection: &Revision,
         readback: actions::Readback,
     ) -> Result<Value> {
         use actions::{ActionState, ActionStore};
@@ -210,20 +211,38 @@ impl Team {
         let actions = ActionStore::open(self.sql.clone())
             .await?
             .scoped(access.scope().clone());
-        let current = actions.read(id).await?;
-        let (revision, duplicate) = match current.state {
-            ActionState::Verified { readback: old, .. }
-                if old == readback && expected.checked_add(1) == Some(current.revision) =>
-            {
-                (current.revision, true)
+        let mut current = actions.read(id).await?;
+        if let ActionState::Accepted { dispatch, .. } = &current.state
+            && dispatch.review.actor == *principal
+            && &dispatch.review.connection_revision == observed_connection
+        {
+            match actions.verify(id, expected, readback.clone()).await {
+                Ok(action) => {
+                    return Ok(
+                        json!({"action":id,"verified_revision":action.revision,"duplicate":false}),
+                    );
+                }
+                Err(Error::RevisionConflict) => current = actions.read(id).await?,
+                Err(error) => return Err(error.into()),
             }
-            ActionState::Accepted { dispatch, .. } if dispatch.review.actor == *principal => {
-                let action = actions.verify(id, expected, readback).await?;
-                (action.revision, false)
-            }
-            _ => return Err(Error::RevisionConflict.into()),
+        }
+        let ActionState::Verified {
+            readback: old,
+            dispatch,
+            ..
+        } = current.state
+        else {
+            return Err(Error::RevisionConflict.into());
         };
-        Ok(json!({"action":id,"verified_revision":revision,"duplicate":duplicate}))
+        if old != readback
+            || dispatch.review.actor != *principal
+            || &dispatch.review.connection_revision != observed_connection
+            || expected.checked_add(1) != Some(current.revision)
+        {
+            return Err(Error::RevisionConflict.into());
+        }
+
+        Ok(json!({"action":id,"verified_revision":current.revision,"duplicate":true}))
     }
 
     pub async fn task_admit(&self, principal: &PrincipalId) -> Result<Value> {

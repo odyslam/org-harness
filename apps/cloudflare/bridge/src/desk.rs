@@ -38,6 +38,7 @@ pub enum Request {
     ActionReadback {
         action: org_harness::ActionId,
         revision: u64,
+        connection_revision: org_harness::Revision,
         readback: Box<org_harness::actions::Readback>,
     },
     SourceCorrection {
@@ -142,10 +143,17 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
         Request::ActionReadback {
             action,
             revision,
+            connection_revision,
             readback,
         } => {
-            team.action_readback(&command.principal, &action, revision, *readback)
-                .await
+            team.action_readback(
+                &command.principal,
+                &action,
+                revision,
+                &connection_revision,
+                *readback,
+            )
+            .await
         }
         Request::TaskAdmit {} => team.task_admit(&command.principal).await,
         Request::TaskActive {} => team

@@ -12,6 +12,7 @@ export type Env = {
   /** Secret that seals the stored plan sign-in. */
   PLAN_SECRET: string
   TASK_QUOTA?: string
+  TASK_WRITER_READBACK?: string
   SPACE_WRITERS?: string
   GITHUB_ISSUES?: string
   GITHUB_ISSUES_TOKEN?: string
@@ -67,13 +68,14 @@ export function directory(env: Env) {
 export async function actionReadback(env: Env, result: {
   action: string
   revision: number
+  connection_revision: string
   readback: { provider_id: string; message: unknown; observed_at_ms: number }
 }) {
   const scheduler = directory(env)
   await scheduler.wake()
   try {
     return await organization(env).desk({ policy: deskPolicy(env), principal: taskMember, automatic: taskMember,
-      request: { kind: 'action_readback', action: result.action, revision: result.revision, readback: result.readback } })
+      request: { kind: 'action_readback', action: result.action, revision: result.revision, connection_revision: result.connection_revision, readback: result.readback } })
   } finally { await scheduler.wake() }
 }
 

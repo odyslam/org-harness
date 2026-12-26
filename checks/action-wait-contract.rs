@@ -5,6 +5,9 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     for case in [
         "verified",
         "edited",
+        "rebound",
+        "reconnected",
+        "unsettled",
         "dismissed",
         "cancelled",
         "failed",
@@ -47,7 +50,11 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
     let tasks = ScopedTasks::open(sql.clone(), scope.clone(), limit).await?;
     let attempts = TaskAttempts::open(sql.clone(), scope.clone(), limit).await?;
     let running = tasks.change(&binding, 1, TaskChange::Start {}, 1).await?;
-    let reserved = attempts.reserve(&tasks, &running, 1).await?.unwrap();
+    let reserved = if case == "unsettled" {
+        None
+    } else {
+        attempts.reserve(&tasks, &running, 1).await?
+    };
     let actions = ActionStore::open(sql.clone()).await?.scoped(scope.clone());
     let message = MessageDraft {
         account: binding.context().read_account().clone(),
@@ -57,6 +64,29 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         body: "Release".into(),
     };
     let action = ActionId::new("release")?;
+    let route = ReadbackRoute {
+        scope: scope.clone(),
+        account: message.account.clone(),
+        connection_revision: Revision::new("current")?,
+    };
+    let mut other = route.clone();
+    other.account = AccountId::new("other")?;
+    for (installed, visible) in [
+        (None, false),
+        (Some(other), false),
+        (Some(route.clone()), true),
+    ] {
+        use nanocode_tool_host::Tool;
+        let tools = TaskTools::new(binding.clone(), tasks.clone(), limit)?
+            .with_readback(installed)
+            .into_tools();
+        assert_eq!(
+            tools
+                .iter()
+                .any(|t| t.definition().name() == "wait_for_current_task_action"),
+            visible
+        );
+    }
     for (key, session, task, account) in [
         (
             "wrong-session",
@@ -90,7 +120,7 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
             .await?;
         assert!(
             tasks
-                .wait_for_action(&binding, 2, draft.id, 1, limit)
+                .wait_for_action(&binding, 2, draft.id, 1, &route, limit)
                 .await
                 .is_err()
         );
@@ -105,12 +135,12 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         .await?;
     assert!(
         tasks
-            .wait_for_action(&binding, 2, action.clone(), 2, limit)
+            .wait_for_action(&binding, 2, action.clone(), 2, &route, limit)
             .await
             .is_err()
     );
     let waiting = tasks
-        .wait_for_action(&binding, 2, action.clone(), 1, limit)
+        .wait_for_action(&binding, 2, action.clone(), 1, &route, limit)
         .await?;
     let log = prepare_task_inbox(sql.clone(), &tasks, &binding, limit).await?;
     assert!(log.pending().await?.is_empty());
@@ -128,13 +158,51 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
             .await
             .is_err()
     );
-    if case != "verified" {
+    if case != "verified"
+        && let Some(reserved) = &reserved
+    {
         let result = if case == "failed" {
             Err("unconfirmed".into())
         } else {
             Ok(())
         };
-        attempts.finish(&binding, &reserved, result, 2).await?;
+        attempts.finish(&binding, reserved, result, 2).await?;
+    }
+    if case == "rebound" {
+        actions
+            .revise(
+                &action,
+                1,
+                MessageDraft {
+                    account: AccountId::new("replacement")?,
+                    ..message
+                },
+            )
+            .await?;
+        let created = call(&mut team,&member,json!({"op":"tasks","command":{"command":"create","id":"zzz","role":"executive","details":{"title":"Separate task","description":"Check date","rationale":"Independent"}}})).await?;
+        let other: SessionBinding = serde_json::from_value(created["binding"].clone())?;
+        tasks.change(&other, 1, TaskChange::Start {}, 2).await?;
+        tasks
+            .change(
+                &other,
+                2,
+                TaskChange::Schedule {
+                    id: RequestId::new("future")?,
+                    run_at_ms: 4,
+                    instruction: "Check status".into(),
+                },
+                3,
+            )
+            .await?;
+        advance_due_tasks(&tasks, 4).await?;
+        assert_eq!(tasks.read(id).await?, waiting);
+        assert!(matches!(
+            tasks.read(other.context().task()).await?.state(),
+            TaskState::Running {
+                cause: ResumeCause::FollowupDue { .. }
+            }
+        ));
+        return Ok(());
     }
     if case == "dismissed" {
         actions
@@ -160,7 +228,11 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
     let authority = AccountAuthority {
         scope: scope.clone(),
         account: message.account.clone(),
-        connection_revision: Revision::new("current")?,
+        connection_revision: Revision::new(if case == "reconnected" {
+            "other"
+        } else {
+            "current"
+        })?,
         expires_at_ms: 100,
         send_enabled: true,
     };
@@ -207,15 +279,28 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
     let mut wrong = result.clone();
     wrong.message.body.push('!');
     let rev = accepted.revision;
+    let rebound = Revision::new("post-acceptance-reconnect")?;
     assert!(
-        team.action_readback(&member, &action, rev, wrong)
+        team.action_readback(&member, &action, rev, &rebound, result.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(actions.read(&action).await?, accepted);
+    assert!(
+        team.action_readback(&member, &action, rev, &authority.connection_revision, wrong)
             .await
             .is_err()
     );
     assert!(
-        team.action_readback(&owner, &action, rev, result.clone())
-            .await
-            .is_err()
+        team.action_readback(
+            &owner,
+            &action,
+            rev,
+            &authority.connection_revision,
+            result.clone()
+        )
+        .await
+        .is_err()
     );
     if case == "revoked" {
         team.handle(
@@ -228,9 +313,15 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         )
         .await?;
         assert!(
-            team.action_readback(&member, &action, rev, result)
-                .await
-                .is_err()
+            team.action_readback(
+                &member,
+                &action,
+                rev,
+                &authority.connection_revision,
+                result
+            )
+            .await
+            .is_err()
         );
         assert!(
             call(
@@ -245,12 +336,25 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         return Ok(());
     }
     assert_eq!(
-        team.action_readback(&member, &action, rev, result.clone())
-            .await?["duplicate"],
+        team.action_readback(
+            &member,
+            &action,
+            rev,
+            &authority.connection_revision,
+            result.clone()
+        )
+        .await?["duplicate"],
         false
     );
     assert_eq!(
-        team.action_readback(&member, &action, rev, result).await?["duplicate"],
+        team.action_readback(
+            &member,
+            &action,
+            rev,
+            &authority.connection_revision,
+            result
+        )
+        .await?["duplicate"],
         true
     );
     if case == "cancelled" {
@@ -275,7 +379,9 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         return Ok(());
     }
     assert_eq!(tasks.read(id).await?, waiting);
-    attempts.finish(&binding, &reserved, Ok(()), 12).await?;
+    attempts
+        .finish(&binding, &reserved.unwrap(), Ok(()), 12)
+        .await?;
     advance_due_tasks(&tasks, 13).await?;
     assert!(tasks.resume_verified_action(&waiting).await.is_err());
     let event = tasks.event_at(&binding, 4).await?;

@@ -292,6 +292,7 @@ pub(crate) enum Execution {
         binding: Box<SessionBinding>,
     },
     AutomaticTask {
+        readback: Option<Box<org_harness::tasks::ReadbackRoute>>,
         binding: Box<SessionBinding>,
         authorization: Arc<dyn org_harness::TurnAuthorization>,
         timeout: Duration,
@@ -489,8 +490,13 @@ pub(crate) fn execute_open(
                 return Err("task has no queued continuation; start it, answer its question, or tick a due follow-up first".into());
             }
             prompt_context = prompt_context.task(tasks.clone(), policy.request_bytes)?;
+            let readback = match &input {
+                Execution::AutomaticTask { readback, .. } => readback.as_deref().cloned(),
+                _ => None,
+            };
             tools.extend(
                 org_harness::tasks::TaskTools::new(binding.clone(), tasks, policy.request_bytes)?
+                    .with_readback(readback)
                     .into_tools(),
             );
             Some(log)

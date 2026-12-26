@@ -96,6 +96,7 @@ pub enum Command {
         #[serde(default)]
         history: bool,
         github: Option<Box<github::Source>>,
+        readback: Option<Box<org_harness::tasks::ReadbackRoute>>,
         source_event: Option<Box<org_harness::tasks::TaskEvent>>,
     },
 }
@@ -359,6 +360,7 @@ pub async fn execute(
             command,
             history,
             github,
+            readback,
             source_event,
         } => {
             let current = directory.load().await?;
@@ -381,6 +383,7 @@ pub async fn execute(
                             brain.tasks().clone(),
                             limits.result_bytes,
                         )?
+                        .with_readback(readback.map(|route| *route))
                         .into_tools(),
                     );
                     true
@@ -762,7 +765,10 @@ pub async fn execute(
                         let record: Value = serde_json::from_str(
                             reply["output"].as_str().ok_or(Error::InvalidRecord)?,
                         )?;
-                        reply["note_read"] = json!({"space":record["space"],"id":record["id"],"revision":record["revision"],"session":session,"membership":current.revision});
+                        let state = brain.desk().load().await?;
+                        if state.learning_enabled {
+                            reply["note_read"] = json!({"space":record["space"],"id":record["id"],"revision":record["revision"],"session":session,"membership":current.revision,"epoch":state.learning_epoch});
+                        }
                     }
                     Ok(reply)
                 }

@@ -177,7 +177,8 @@ export class SessionObject extends DurableObject<Env> {
           })
         const work: Promise<unknown>[] = []
         const chat = await Chat.create({ ...this.#options(setup), dispatch: taskDispatch, event: task.event,
-          connection: GitHub.connection(this.env, this.ctx.storage),
+          connection: { ...GitHub.connection(this.env, this.ctx.storage),
+            readback: this.env.TASK_WRITER_READBACK ? JSON.parse(this.env.TASK_WRITER_READBACK) : undefined },
           finished: (_request, report) => { outcome.report = report as { status?: string } | null },
           waitUntil: pending => { work.push(pending); this.ctx.waitUntil(pending) } })
         active.chat = chat

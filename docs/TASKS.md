@@ -213,19 +213,34 @@ When a task needs a draft, leave the draft pending and record a reviewable
 outcome. When a task explicitly depends on provider execution and its host
 has a connected writer, use `wait_for_current_task_action` with the running
 task’s `revision`, pending `action` ID and `action_revision`. The tool binds
-the current member, session, task, account and canonical payload digest.
+the current member, session, task, account, writer connection revision and canonical payload digest.
 Only the existing writer can review, dispatch or reconcile. No sender ships
 with the desk. Ask for help if the required capability is missing.
 
+The automatic local worker and the hosted task session accept a trusted
+`TASK_WRITER_READBACK` setting. Leave it unset unless the host actually
+has a writer that returns verified results. A sample declaration follows.
+
+```json
+{"scope":{"organization":"org","principal":"owner","project":"executive"},"account":"local-imports","connection_revision":"connection-v1"}
+```
+
+Use the bound task account and the connection revision from the writer,
+rotating it on reconnection. The declaration installs an optional wait tool
+and guidance for that private scope and account. It supplies no credential,
+approval or dispatch capability. Manual `task-run` has no wait tool.
+Rust integrations pass a `ReadbackRoute` to `TaskTools::with_readback` or
+`ScopedTasks::wait_for_action` and must reserve and settle the originating turn.
+
 1. A trusted adapter calls `Team::action_readback` with the current principal,
-   action ID, **accepted** revision and observed provider ID, message and time.
+   action ID, **accepted** revision, observing connection revision, provider ID, message and time.
    The [Worker callback](CLOUDFLARE.md#verified-writer-results) is private.
    The [writer](../crates/core/harness/src/actions/writer.rs) validates the
    receipt and readback. An identical retry returns `duplicate: true`.
 2. On a desk tick or Worker alarm, [Rust](../crates/core/harness/src/tasks/action.rs)
    checks the canonical verified action and its human review against the wait.
-   A reserved turn must settle first. A failed attempt stays visible for
-   explicit recovery. Pending copy, endorsement, edits, dismissal, dispatch,
+   Only a finished attempt with an unchanged catalog pin can resume.
+   Missing, failed or reserved attempts need settlement or explicit recovery. Pending copy, endorsement, edits, dismissal, dispatch,
    uncertainty and provider acceptance alone cannot resume the task.
 3. A match commits `action_verified` and a new task revision together. The
    original inbox uses the same request on redelivery. Check the attempt
@@ -239,6 +254,11 @@ recalls a dispatched effect. Reconcile uncertainty before any new write.
 The historical [action relay](../crates/runtime/harness/src/continuation.rs)
 is independent. Forwarding every intermediate revision would wake unrelated work.
 Upgrade all readers before using `waiting_for_action` or `action_verified`.
+A legacy wait without a connection revision stays idle. Inspect it before
+issuing `followup` or `cancel`. A verified event already queued keeps its
+original request ID. Callers of the initial Rust API must now pass the
+route when arming a wait and the observing connection revision at readback.
+Use the task store to construct a wait instead of creating a struct literal.
 
 ## Durability
 

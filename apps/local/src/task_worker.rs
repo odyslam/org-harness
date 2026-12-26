@@ -28,6 +28,7 @@ use std::{
 mod checks;
 
 pub(crate) struct Config {
+    readback: Option<ReadbackRoute>,
     model: operator::Config,
     member: PrincipalId,
     turns: NonZeroU64,
@@ -37,6 +38,9 @@ impl Config {
     pub(crate) fn from_env() -> Result<Self> {
         crate::backend::authorize("TASK_WORKER_AUTHORIZE", true)?;
         let config = Self {
+            readback: std::env::var_os("TASK_WRITER_READBACK")
+                .map(|value| serde_json::from_slice(value.as_encoded_bytes()))
+                .transpose()?,
             model: operator::Config::from_env()?,
             member: PrincipalId::new(std::env::var("TASK_WORKER_MEMBER")?)?,
             turns: std::env::var("TASK_WORKER_MAX_TURNS_PER_PROCESS")?.parse()?,
@@ -218,6 +222,7 @@ impl Worker {
             self.policy.clone(),
             self.config.member.clone(),
             operator::Execution::AutomaticTask {
+                readback: self.config.readback.clone().map(Box::new),
                 binding: Box::new(task.binding().clone()),
                 authorization: permit,
                 timeout: Duration::from_millis(model.timeout_ms.get()),
