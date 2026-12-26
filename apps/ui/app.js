@@ -662,12 +662,71 @@ function render(jump = false) {
   send.title = stops ? 'Stop' : 'Send'; send.setAttribute('aria-label', send.title);
   send.disabled = stops ? false : blocked || !typed;
   if (offer) $('#message').placeholder = addressed() ? 'Type your own answer, with @Agent' : 'Type your own answer';
+  renderMentions();
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
 
 const message = $('#message');
 const grow = () => { message.style.height = 'auto'; message.style.height = `${message.scrollHeight}px`; };
 message.addEventListener('input', () => { grow(); render(); });
+// Typing @ offers whom the message can mention: the agent, and in a space's main chat its other members.
+// Members come from the snapshot, which lists only spaces this member belongs to, so no one else is offered.
+const mentions = $('#mentions');
+let mentionKey = '', mentionActive = 0, mentionClosed = null;
+function mentionQuery() {
+  const at = message.selectionStart, m = at === message.selectionEnd && message.value.slice(0, at).match(/(?:^|\s)@([\w-]*)$/);
+  return m ? {start: at - m[1].length - 1, end: at, text: m[1].toLowerCase()} : null;
+}
+function mentionOptions() {
+  const chat = chatOf(current), space = currentSpace();
+  if (pending || (space && (space.role === 'viewer' || space.state !== 'open'))) return [];
+  const people = isSpaceChat(chat) ? space.members.map(m => m.principal).filter(p => p !== member && p.toLowerCase() !== 'agent') : [];
+  return [{id: 'agent', label: 'Agent'}, ...people.map(p => ({id: p, label: nameOf(p)}))];
+}
+function markMention(k) {
+  mentionActive = k;
+  [...mentions.children].forEach((item, i) => { item.classList.toggle('on', i === k); item.setAttribute('aria-selected', String(i === k)); });
+  const item = mentions.children[k];
+  if (item) { message.setAttribute('aria-activedescendant', item.id); item.scrollIntoView({block: 'nearest'}); }
+}
+function insertMention(id) {
+  const q = mentionQuery(); if (!q) return;
+  message.setSelectionRange(q.start, q.end);
+  // insertText keeps the edit undoable and fires input, which redraws and closes the list.
+  if (!document.execCommand('insertText', false, `@${id} `)) { message.setRangeText(`@${id} `, q.start, q.end, 'end'); grow(); render(); }
+}
+function renderMentions() {
+  const q = document.activeElement === message && mentionQuery(), where = q && `${current}:${q.start}`;
+  if (where !== mentionClosed) mentionClosed = null;
+  const options = q && !mentionClosed ? mentionOptions().filter(o => o.id.toLowerCase().startsWith(q.text) || o.label.toLowerCase().startsWith(q.text)) : [];
+  mentions.hidden = !options.length; message.setAttribute('aria-expanded', String(!!options.length));
+  const key = options.map(o => o.id).join('\n');
+  if (key === mentionKey) return;
+  mentionKey = key; mentions.replaceChildren(); message.removeAttribute('aria-activedescendant');
+  if (!options.length) return;
+  mentions.append(...options.map((o, k) => {
+    const item = node('div', 'mention'), face = avatar(o.id); item.id = `mention-${k}`; item.setAttribute('role', 'option');
+    if (o.id === 'agent') face.style.background = 'var(--text)';
+    item.append(face, node('span', 'name', o.label));
+    // Keep focus and the caret in the box on mouse and touch.
+    item.addEventListener('pointerdown', e => e.preventDefault());
+    item.addEventListener('pointermove', () => { if (mentionActive !== k) markMention(k); });
+    item.addEventListener('click', () => insertMention(o.id));
+    return item;
+  }));
+  markMention(0);
+}
+for (const type of ['click', 'keyup', 'focus', 'blur']) message.addEventListener(type, renderMentions);
+// Registered before the box's own keys, so Enter picks instead of sending and Escape closes only the list.
+message.addEventListener('keydown', e => {
+  if (mentions.hidden || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  const n = mentions.children.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') markMention((mentionActive + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+  else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) mentions.children[mentionActive].click();
+  else if (e.key === 'Escape') { mentionClosed = `${current}:${mentionQuery().start}`; renderMentions(); }
+  else return;
+  e.preventDefault(); e.stopImmediatePropagation();
+});
 message.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (message.value.trim()) $('#composer').requestSubmit(); } });
 // Choices take keys only when focus is on the card, or from an empty box with arrow keys, so typing never picks one.
 const choiceButtons = () => [...$('#choices').querySelectorAll('.choice')];
