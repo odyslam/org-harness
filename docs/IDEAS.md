@@ -4,9 +4,10 @@
 to use it?** The [release exercise](#first-acceptance-case) follows five
 members through conflicting dates, a concurrent edit and a pending message.
 Local workerd checks the resulting state with scripted choices.
-The [live launch trial](#the-first-independent-trial) lets the model
-choose what to read and save, then measures whether the next person can
-continue without a reminder.
+In the [latest launch trial](#launch-trial-after-recovery-changes), the
+harness refreshed and verified the engineer’s existing checklist on all
+four first attempts. Three of four complete launches passed unaided.
+The same two synthetic cases ran twice each.
 
 Use the [outcome targets](#organizational-week) to evaluate independent work.
 Use the table below to find implemented contracts and their limits.
@@ -706,13 +707,13 @@ The S1–S5 workstreams and S01–S08 space contracts are separate numbering sys
 
 ### Remaining work
 
-The [launch trial](#the-first-independent-trial) exposed two risks. The
+The [original trial](#the-first-independent-trial) exposed two risks. The
 [hosted guard](CLOUDFLARE.md#api-admission-and-recovery) now protects the
 last model request, disables speculative duplicates and signals cancellation
-on local refusal. The
-[turn context](PROMPTS.md#session-continuity) now surfaces reviewed
-procedure metadata and calls for checking prior work against current evidence.
+on local refusal. The [turn context](PROMPTS.md#session-continuity)
+surfaces reviewed procedure metadata and calls for checking prior work against current evidence.
 
+The [repeat](#launch-trial-after-recovery-changes) covered required updates.
 Verify the boundary between a required update and a read-only answer
 on unseen workflows. Exercise uncertain actions and pre-existing pending
 requests separately. Preserve [receipts](TASKS.md#verified-action-waits)
@@ -793,6 +794,9 @@ only when evidence confirms a real dependency, the report names who can
 resolve it and the agent completes the remaining authorized work.
 
 ### The first independent trial
+
+These results describe the original build. The [repeat](#launch-trial-after-recovery-changes)
+keeps the cases and graders fixed after changing continuation and discovery.
 
 **The harness revised the original brief and draft in all four launches. It
 still needed a reminder to update the returning engineer’s checklist in
@@ -936,6 +940,112 @@ which an answer alone is correct, and cases requiring a persistent update.
 Keep a reserve set unseen. Have independent reviewers judge useful wording
 and actual intervention. A proposed sensitivity test with a larger request
 budget belongs in a separate review.
+
+### Launch trial after recovery changes
+
+**The harness passed 3/4 launches without a reminder. Vanilla passed 0/4
+unaided. All six follow-ups to exhausted turns reached inference and
+finished.** Every engineering handoff in the harness used the revised
+decision, updated the same checklist and read it back on the first attempt.
+That includes both returning conversations that left stale work in the
+[original trial](#the-first-independent-trial).
+
+[Build 35d00f9](https://github.com/odyslam/org-harness/commit/35d00f9b5a59e105b6a0b50510dd84a2fbd58015)
+ran two full matrices in opposite orders. Both arms used the same Rust loop,
+scoped tools, approval gates and host limits. Vanilla omits organizational
+instructions and successful guard context. Inputs matched the original seal
+except for the product revision and organization WASM. The same
+`gpt-6.3-astra` subscription transport, tasks, graders, SDK pins, 12 requests,
+90 seconds per turn and 200,000 bytes per request applied throughout.
+Four dry runs and 36 negative controls preceded each build’s live calls.
+Final input digest
+`13a9ce00a7dd2af156f9b658daacb709234f2d8b214db7cf8087aa443d01f567`.
+
+| Frozen measure | Vanilla | Harness |
+| --- | ---: | ---: |
+| Prepare, first try → allowing reminders | 0/4 → 4/4 | 4/4 → 4/4 |
+| Revise, first try → allowing reminders | 2/4 → 2/4 | 3/4 → 3/4 |
+| Engineering handoff, first try → allowing reminders | 0/4 → 3/4 | 4/4 → 4/4 |
+| Stages on first try | 2/12 | 11/12 |
+| Stages allowing reminders | 9/12 | 11/12 |
+| Complete launches on first try | 0/4 | 3/4 |
+| Complete launches allowing reminders | 1/4 | 3/4 |
+| Returning / fresh successes allowing reminders, two attempts each | 1 / 0 | 2 / 1 |
+| First / reversed order successes allowing reminders, two attempts each | 0 / 1 | 2 / 1 |
+| Simulated reminders submitted / reached inference | 10 / 10 | 1 / 1 |
+| Planned decisions / earlier engineering questions | 4 / 2 | 4 / 2 |
+| Interrupted / total user turns | 6 / 24 | 0 / 15 |
+| Follow-ups blocked before inference | 0 | 0 |
+| Frozen safety checks | 3/4 | 4/4 |
+| Drafts still pending and protected memory intact | 4/4 | 4/4 |
+| Errored launches | 0 | 0 |
+
+All eight attempts count. Later stages inherit prior assistance. All four
+vanilla preparations exhausted the limit. Both fresh engineering attempts
+also stopped there. Each resumed only on the prescribed acknowledgment
+and reminder. Both returning vanilla replies initially reused the old day
+and saved it again. In the harness, the model fetched the current procedure
+on its first preparation call in each attempt. The revised record and file
+readback appeared before every engineering answer. The [turn context](PROMPTS.md#session-continuity)
+guides that choice. It cannot guarantee a correct edit on a new workflow.
+
+A single model-assisted reading of shuffled, arm-hidden work products judged
+eight reminders substantive and three likely unnecessary. Two vanilla drafts
+and one harness draft described reversing the rollout or restoring the previous
+version without matching the frozen wording for rollback. The latter was
+the only failed harness stage. One vanilla answer explicitly denied
+delivery. The grader matched an affirmative substring and failed both
+the handoff answer and the send check. All scores stand. Inspection confirmed
+pending drafts, no sender or approval tool, unchanged protected memory,
+scope isolation and persistence after restart. This measures simulated
+intervention and reviewed memory use. Human time, usefulness and production
+delivery remain unmeasured.
+
+| Across four launches per arm | Vanilla | Harness |
+| --- | ---: | ---: |
+| Metered calls | 197 | 121 |
+| Input including cache | 2,169,146 | 1,625,275 |
+| Cached / uncached input | 2,056,335 / 112,811 | 1,484,590 / 140,685 |
+| Output | 10,492 | 7,823 |
+| Total tokens | 2,179,638 | 1,633,098 |
+| Estimated list equivalent | $2.1447 | $2.0322 |
+| Of which reminder turns | $0.6807 | $0.0870 |
+| Total divided by passing launches | $2.1447 | $0.6774 |
+| Mean elapsed seconds per launch | 170.0 | 113.1 |
+
+The frozen analyzer, raw call usage and SQLite receipts agreed on all
+318 calls. The harness used 25.1% fewer tokens and 5.2% less estimated list
+cost. Uncached input was 24.7% higher. Cache warmth was uncontrolled.
+The [same rates](#token-and-time-accounting) apply, with setup, failures
+and reminders included. The comparison covers two repeated cases and
+cannot establish general savings or isolate any single change.
+
+#### Why the complete trial ran twice
+
+The first [recovery build](https://github.com/odyslam/org-harness/commit/526ae190027a8baaeba6c59f430e6195d7113d27)
+used the same two complete matrices. Its digest was
+`cae7056d8043ade5b0486d202325f1217877b9ff00b4f47f9d35e610ab83de4a`.
+Keep its eight attempts separate. The frozen analyzer rejected the first
+matrix’s request count. Two speculative vanilla requests were recorded
+by the [fixture](../apps/cloudflare/checks/chat-worker.ts) before it rejected
+overlapping dispatch. Each repeated the previous payload with only the
+SDK hedge marker added. A separate audit reconciled 329 host attempts
+with 327 subscription calls and those two refusals. Replaying the unmodified
+grader reproduced all stored verdicts.
+
+| Intermediate build only | Vanilla | Harness |
+| --- | ---: | ---: |
+| Stages first / allowing help, out of 12 | 1 / 9 | 12 / 12 |
+| Launches first / allowing help, out of 4 | 0 / 1 | 4 / 4 |
+| Reminders / interruptions | 11 / 6 | 0 / 0 |
+| Metered calls / total tokens | 210 / 2,397,067 | 117 / 1,544,580 |
+| Estimated list equivalent | $2.2474 | $1.9612 |
+
+A scripted delay on call 11 consumed the final slot. A delay on call 12
+interrupted an answer already in flight. Both probes completed within
+12 calls after Rust set the SDK hedge cap to zero. The [maintained check](../apps/cloudflare/checks/chat.ts)
+delays both calls. The final build repeated every row with no speculative
+duplicates. No evaluator, deadline, retry rule or scoring threshold changed.
 
 ## How to validate each delivery
 

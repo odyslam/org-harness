@@ -324,6 +324,14 @@ is one extra user turn triggered by a missed stage check. Record submitted
 reminders and those that actually reached inference separately. A failed
 continuation may consume zero tokens while leaving all of the work unresolved.
 
+For [budgeted chat](CLOUDFLARE.md#api-admission-and-recovery) the Rust host
+sets the SDK hedge cap to zero in both arms. Verify that every recorded
+host request has one subscription receipt and reconcile the totals with
+SQLite. The fixture records the request before refusing concurrent dispatch.
+Keep discrepancies visible, including speculative attempts that never
+reached the provider. The [matched rerun](IDEAS.md#launch-trial-after-recovery-changes)
+records the failed accounting check and the clean repeat separately.
+
 1. **Freeze the world before the run.** Define the initial records and grants,
    scheduled changes, human decisions, known gaps, budgets and expected
    outcomes. Fix a reserve set of unseen cases. Give the model the job.

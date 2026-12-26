@@ -19,7 +19,7 @@ and scripted model responses.
 - [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
   [Source corrections](docs/CLOUDFLARE.md#source-corrections) turn a checked
   discovery into a private proposal for a member to review.
-  The [live launch trial](docs/IDEAS.md#the-first-independent-trial) measures
+  The [live launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes) measures
   saved work, reminders and token use across a late decision change.
   [Session continuity](docs/PROMPTS.md#session-continuity) connects existing files
   to current procedures. The [hosted request limit](docs/CLOUDFLARE.md#api-admission-and-recovery)
