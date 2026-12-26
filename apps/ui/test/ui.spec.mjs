@@ -172,6 +172,33 @@ test('the owner sees teammates; sign-in status per person', async ({ page, open 
   await shot(page, 'teammates')
 })
 
+test('a member renames themselves and everyone sees the new name', async ({ page, open }) => {
+  await open('/?space=launch-7f3a21', 'maya')
+  await page.click('#me')
+  const dialog = page.locator('#dialog')
+  await expect(dialog.locator('h2')).toHaveText('Settings')
+  await expect(dialog.getByLabel('Email')).toHaveValue('maya@example.test')
+  await dialog.getByLabel('Name').fill('  Ada   Chen ')
+  await shot(page, 'settings')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await expect(page.locator('#me')).toHaveAttribute('title', 'Ada Chen')
+  await page.click('#me')
+  await expect(dialog.getByLabel('Name')).toHaveValue('Ada Chen')
+  // The owner sees the name on her messages, in mentions of her, in the mention list and among teammates.
+  await page.goto('about:blank')
+  await open('/?space=launch-7f3a21')
+  await expect(thread(page).locator('.msg-name', { hasText: 'Ada Chen' })).toHaveCount(2)
+  await expect(thread(page)).toContainText('Morning @Ada Chen, can you own the press list?')
+  await page.locator('#message').pressSequentially('@ad')
+  await expect(page.locator('#mentions .mention .name')).toHaveText(['Ada Chen'])
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#message')).toHaveValue('@maya ')
+  await page.click('#view-team')
+  await expect(page.locator('#dialog .person .name').first()).toHaveText('Ada Chen')
+})
+
 test('a newcomer sees empty states', async ({ page, open }) => {
   await open('/', 'newcomer')
   await page.click('#view-all')

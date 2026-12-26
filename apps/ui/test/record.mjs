@@ -36,6 +36,10 @@ try {
   await api(owner, { op: 'team_set', revision: team.revision, principal: 'lee', membership: { status: 'active', project: 'executive', project_access: 'read', organization_access: 'read' } })
   team = await api(owner, { op: 'team' })
   as.maya = (await api(owner, { op: 'team_invite', revision: team.revision, principal: 'maya' }, { record: false })).token
+  // Display names: the owner keeps one; maya sets one and clears it.
+  await api(owner, { op: 'profile_set', name: 'Olivia Park' })
+  await api(as.maya, { op: 'profile_set', name: 'Maya' })
+  await api(as.maya, { op: 'profile_set', name: ' ' })
 
   // A document whose import suggests a memory, then saved memories in two audiences.
   const snap = await api(owner, { op: 'snapshot' })

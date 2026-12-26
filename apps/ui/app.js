@@ -39,6 +39,7 @@ let host = {enabled: false};
 let pending = null;       // the submission in flight or unconfirmed; retries reuse its IDs
 let view = 'inbox', held = null; // held: why the open chat was in the inbox, so reading it does not make it vanish
 let member = '', query = '', spacesEnabled = false, owner = false;
+let names = {}, email = ''; // display names of active members by principal; the hosted Worker adds the member's sign-in email
 let plan = null;          // the owner's last `settings` reply: the model plan the desk host configured and its sign-in state
 let sending = false, ready = false, reviewed = null, problem = null, authGeneration = 0;
 
@@ -68,7 +69,7 @@ let pins = stored('chat-pins', []), seen = stored('chat-seen', null);
 
 function lock() {
   authGeneration++; token = null; sessionStorage.removeItem('desk-token');
-  chats = []; spaces = []; current = null; missing = null; listing = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; held = null; reviewed = null; host = {enabled: false}; member = ''; query = '';
+  chats = []; spaces = []; names = {}; email = ''; current = null; missing = null; listing = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; held = null; reviewed = null; host = {enabled: false}; member = ''; query = '';
   owner = false; plan = null; planLink = null; planProblem = null; planBusy = false; planConfirm = null; planCode = ''; clearTimeout(planTimer);
   $('#message').value = ''; $('#search').value = ''; problem = 'Access expired. Open a fresh private desk URL.';
   render();
@@ -132,6 +133,7 @@ async function loadChats(quiet = false) {
   try {
     const [snapshot, page] = await Promise.all([api({op: 'snapshot'}), api({op: 'sessions'})]);
     host = snapshot.foreground || {enabled: false}; member = snapshot.member?.principal || ''; owner = snapshot.member?.owner === true;
+    names = snapshot.people || {}; email = snapshot.member?.email || '';
     // Only the owner may read or change the model plan; other members never send `settings`.
     if (owner && !plan) await loadPlan();
     // One unreadable chat must not hide the others.
@@ -354,14 +356,21 @@ function copyButton(text) {
 }
 const working = text => { const line = node('div', 'status'); line.append(node('span', 'spin'), node('span', undefined, text)); return line; };
 
-const nameOf = principal => principal ? principal[0].toUpperCase() + principal.slice(1) : '';
+const nameOf = principal => names[principal] || (principal ? principal[0].toUpperCase() + principal.slice(1) : '');
 const hueOf = id => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
 const gradient = id => { const hue = hueOf(id); return `linear-gradient(160deg, hsl(${hue} 65% 62%), hsl(${(hue + 50) % 360} 60% 45%))`; };
 function avatar(principal) { const a = node('span', 'avatar', nameOf(principal)[0]); a.title = nameOf(principal); a.style.background = gradient(principal); return a; }
+// Mentions name principals; a member who chose a name shows by that name.
+const named = text => text.replace(/@([a-z][\w-]*)/gi, (mention, principal) => Object.hasOwn(names, principal) ? `@${names[principal]}` : mention);
 // A person's message, with mentions in bold.
 function messageText(text) {
   const b = node('div', 'msg-text');
-  for (const part of text.split(/(@[a-z][\w-]*)/i)) b.append(/^@[a-z]/i.test(part) ? node('strong', undefined, part) : document.createTextNode(part));
+  for (const part of text.split(/(@[a-z][\w-]*)/i)) {
+    if (!/^@[a-z]/i.test(part)) { b.append(document.createTextNode(part)); continue; }
+    const strong = node('strong', undefined, named(part));
+    if (strong.textContent !== part) strong.title = part;
+    b.append(strong);
+  }
   return b;
 }
 
@@ -375,7 +384,7 @@ function latest(chat) {
   if (isRunning(chat)) return 'Agent is working…';
   if (status === 'interrupted') return last.state.reason === 'cancelled' ? 'Stopped' : 'Reply failed';
   if (answer) return plain(answer);
-  return last.sender && last.sender !== member ? `${nameOf(last.sender)}: ${plain(last.prompt)}` : chat.turns.length > 1 || isSpaceChat(chat) ? `You: ${plain(last.prompt)}` : '';
+  return last.sender && last.sender !== member ? `${nameOf(last.sender)}: ${named(plain(last.prompt))}` : chat.turns.length > 1 || isSpaceChat(chat) ? `You: ${named(plain(last.prompt))}` : '';
 }
 function row(chat, where) {
   const unread = isUnread(chat), space = !chat.parent && spaceOf(chat.space), threads = threadsOf(chat), failed = chat.turns.at(-1)?.state.status === 'interrupted';
@@ -455,7 +464,7 @@ function renderSidebar() {
   for (const name of ['inbox', 'all']) { const tab = $(`#view-${name}`); tab.className = `rail-tab${view === name ? ' on' : ''}`; tab.setAttribute('aria-pressed', String(view === name)); }
   const count = chats.filter(c => ['needs', 'new'].includes(inboxGroup(c))).length;
   $('#unread').hidden = !count; $('#unread').textContent = count || '';
-  $('#me').textContent = member.slice(0, 1).toUpperCase(); $('#me').title = member;
+  $('#me').textContent = nameOf(member).slice(0, 1).toUpperCase(); $('#me').title = nameOf(member); $('#me').disabled = !member;
   $('#view-team').hidden = !owner;
 }
 function openDialog(title, ...content) {
@@ -496,6 +505,23 @@ async function showTeam() {
   }
   if (!result.teammates.length) people.append(node('p', 'hint', 'No teammates yet'));
   openDialog('Teammates', people);
+}
+// Personal settings: the signed-in member's own profile. Owner-only host settings stay in their own dialogs.
+function showSettings() {
+  const form = node('form', 'dialog-form'), label = node('label', undefined, 'Name'), input = node('input'), error = node('div', 'status error'), save = node('button', 'primary', 'Save');
+  input.value = names[member] || ''; input.placeholder = nameOf(member); input.maxLength = 64; input.autocomplete = 'name';
+  error.setAttribute('role', 'alert'); save.type = 'submit'; label.append(input); form.append(label);
+  if (email) { const line = node('label', undefined, 'Email'), shown = node('input'); shown.value = email; shown.readOnly = true; line.append(shown); form.append(line); }
+  const actions = node('div', 'settings-actions');
+  // Cloudflare Access signs the browser in at the edge, and signs it out at its logout path.
+  if (token === 'edge') { const out = node('a', 'plain', 'Sign out'); out.href = '/cdn-cgi/access/logout'; actions.append(out); }
+  actions.append(save); form.append(error, actions);
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); save.disabled = true; error.textContent = '';
+    try { await api({op: 'profile_set', name: input.value}); await loadChats(); $('#dialog').close(); }
+    catch (failure) { error.textContent = failure.message; save.disabled = false; }
+  });
+  openDialog('Settings', form); input.focus();
 }
 function newSpace() {
   openDialog('New space', node('p', 'hint', 'A shared chat for colleagues, like a channel. Members see its whole history. Mention @agent to ask the agent; it answers for everyone. Your private chats stay private.'),
@@ -886,6 +912,7 @@ setInterval(async () => {
 
 for (const e of document.querySelectorAll('[data-icon]')) setIcon(e, e.dataset.icon);
 $('#view-team').addEventListener('click', showTeam);
+$('#me').addEventListener('click', showSettings);
 // The activity view (activity.js) is separate; it reads through this API and opens chats here.
 window.chatApp = {api, markdown, titleOf, chats: () => chats, signedIn: () => !!token, open: openChat,
   where: () => ({session: current, space: chatOf(current)?.space || null})};
