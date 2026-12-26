@@ -116,9 +116,6 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 #send:disabled { background: #A9ABAB; }
 
 /* Spaces */
-#members { display: flex; align-items: center; border: 0; background: none; padding: 0; }
-#members .avatar { width: 27px; height: 27px; border: 2px solid var(--bg); margin-left: -7px; font-size: 11px; }
-.more { margin-left: 4px; color: var(--muted); font-size: 12px; }
 .theirs { display: flex; gap: 11px; max-width: 82%; } .theirs-body { min-width: 0; }
 .sender { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
 .bubble { width: fit-content; max-width: 100%; background: var(--bubble); border-radius: 12px; padding: 11px 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -143,10 +140,10 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .plan .dialog-form { flex-direction: row; margin-bottom: 12px; } .plan .dialog-form input { flex: 1; min-width: 0; }
 .plan-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .secondary { border: 1px solid var(--border); border-radius: 9px; background: var(--bg); padding: 7px 14px; font-weight: 550; } .secondary:hover:not(:disabled) { background: var(--side); } .secondary:disabled { opacity: 0.4; }
-.people { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+.people { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; } .dialog-head + .people { margin: 18px 0 4px; }
 .person { display: flex; align-items: center; gap: 10px; } .person .name { flex: 1; }
 .person .who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .person .who .hint { font-size: 13px; overflow-wrap: anywhere; }
-.person .seen { flex: none; text-align: right; font-size: 13px; }
+.person .seen { flex: none; text-align: right; font-size: 13px; white-space: nowrap; }
 
 @media (max-width: 760px) { .sidebar { width: 230px; } .thread { padding: 20px 16px; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
