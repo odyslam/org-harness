@@ -146,6 +146,7 @@ async function verify() {
     await verifyDecision({
       api, owner, member, dir,
       editor: token('editor@example.test'), legal: token('legal@example.test'), accounts: token('accounts@example.test'),
+      reply: async data => (await fetch(base + '/__fixture/reply', { method: 'POST', body: JSON.stringify(data) })).json(),
       readback: async data => (await fetch(base + '/__fixture/readback', { method: 'POST', body: JSON.stringify(data) })).json(),
       inspect: async forbidden => (await fetch(base + '/__fixture/decision', { method: 'POST', body: JSON.stringify(forbidden) })).json(),
       async restart() {

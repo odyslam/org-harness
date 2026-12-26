@@ -245,6 +245,30 @@ impl Team {
         Ok(json!({"action":id,"verified_revision":current.revision,"duplicate":true}))
     }
 
+    pub async fn observe_reply(
+        &self,
+        principal: &PrincipalId,
+        route: &tasks::ReadbackRoute,
+        observation: &tasks::ReplyObservation,
+    ) -> Result<Value> {
+        let directory = self.directory.load().await?;
+        let scope = directory.access(principal)?.scope().clone();
+        if scope != route.scope {
+            return Err(Error::AccessDenied.into());
+        }
+        let tasks =
+            tasks::ScopedTasks::open(self.sql.clone(), scope.clone(), self.policy.workspace_bytes)
+                .await?;
+        let (event, duplicate) = tasks
+            .observe_reply(route, observation, super::now()?)
+            .await?;
+        if self.directory.load().await?.access(principal)?.scope() != &scope {
+            return Err(Error::AccessDenied.into());
+        }
+        let (request, _) = tasks::task_event_turn(&scope, &event)?;
+        Ok(json!({"request":request, "revision":event.revision, "duplicate":duplicate}))
+    }
+
     pub async fn task_admit(&self, principal: &PrincipalId) -> Result<Value> {
         let org = self.directory.load().await?;
         let scope = org.access(principal)?.scope().clone();

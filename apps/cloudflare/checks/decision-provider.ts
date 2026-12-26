@@ -56,6 +56,10 @@ export function step(body: string, input: Item[], history: boolean) {
       if (results.length === 2 && JSON.parse(last).state.status === 'verified') return call('current_task_outcome', { revision, summary: 'Release copy verified. No reply confirmed.' })
       if (results.length === 3 && last.includes('reviewable')) return answer('Ready to review.')
     }
+    if (body.includes('reply_received') && body.includes('Its contents are unknown.') && !body.includes('PRIVATE_REPLY_ID')) {
+      if (results.length === 1) return call('current_task_outcome', { revision, summary: 'Reply matched. Contents unknown.' })
+      if (results.length === 2 && last.includes('reviewable')) return answer('Ready to review.')
+    }
     throw new Error('Unexpected action turn ' + revision + '/' + results.length)
   }
   if (!history) throw new Error('Expected foreground turn')

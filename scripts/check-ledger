@@ -35,7 +35,7 @@ other = {"G": "Backend portability", "S": "Shared spaces", "W": "Optional CRM"}
 ids = []
 partials = set()
 checked = set()
-open_foundation = set()
+ownership = {}
 for code, *cells in tables:
     if not re.fullmatch(r"[A-Z]\d\d", code):
         continue
@@ -48,22 +48,19 @@ for code, *cells in tables:
     require(len(cells) == 4 and all(cells), f"incomplete row {code}")
     _, _, state, gate = cells
     require(state in states, f"unknown state for {code}")
+    if state in ("SDK", "Intentional"):
+        ownership[code] = state
     if state == "Partial":
         partials.add(code)
     if state == "Checked":
         checked.add(code)
-    if code[0] in other:
-        counts[other[code[0]]][state] += 1
-        continue
-    counts["Foundation"][state] += 1
-    if state == "Open":
-        open_foundation.add(code)
+    counts[other.get(code[0], "Foundation")][state] += 1
     if state == "Partial":
         decision = re.match(r"\*\*(Finish S\d+|Validate|Adapter-only)\.\*\*", gate)
         require(decision, f"{code} needs a decision")
         decisions[decision[1]].add(code)
-    if gate.startswith("**Planned Open.**"):
-        require(state == "Open", f"{code} is already {state}")
+    if state == "Open" or gate.startswith("**Planned Open.**"):
+        require(state == "Open" and gate.startswith("**Planned Open.**"), f"{code} needs a matching Open plan")
         decisions["Planned Open"].add(code)
 
 for key in families + "SGW":
@@ -79,27 +76,33 @@ for scope, count in counts.items():
 
 def referenced_ids(title):
     result = set()
-    for label, detail in rows(section(title)):
+    for label, detail in rows(section(title).split("\n### ")[0]):
         if not re.match(r"[A-Z]\d", label):
             continue
         require(detail, f"missing evidence or decision for {label}")
         if title == "Verification map":
             require(re.search(r"\]\(\.\./(?:scripts/check|checks/|apps/[^/]+/checks/|crates/[^/]+/tests/)", detail),
                     f"missing local check link for {label}")
+        else:
+            require(label in ownership and detail.startswith(f"**{ownership[label]}.** "),
+                    f"expected one SDK or Intentional decision matching {label}")
         for span in label.split(", "):
             start, separator, end = span.partition("–")
             if not separator:
                 end = start
             require(start in ids and end in ids and start[0] == end[0] and start <= end,
                     f"invalid ID range in {title}: {span}")
-            result.update(f"{start[0]}{n:02}" for n in range(int(start[1:]), int(end[1:]) + 1))
+            for n in range(int(start[1:]), int(end[1:]) + 1):
+                code = f"{start[0]}{n:02}"
+                require(code not in result, f"duplicate {code} in {title}")
+                result.add(code)
     return result
 
 
-unmapped = checked - referenced_ids("Verification map")
-require(not unmapped, f"checked IDs missing from verification map: {sorted(unmapped)}")
-unassigned = open_foundation - decisions.get("Planned Open", set()) - referenced_ids("Adjacent open items: scope decisions")
-require(not unassigned, f"open foundation IDs without a plan or scope decision: {sorted(unassigned)}")
+for title, expected in [("Verification map", checked), ("Scope decisions", set(ownership))]:
+    difference = referenced_ids(title) ^ expected
+    require(not difference, f"{title} disagrees with rows: {sorted(difference)}")
+
 
 queue = {}
 for label, size, members in rows(section("Current open foundation gates")):
@@ -124,8 +127,13 @@ for title, end, expected in [
     difference = set(listed) ^ expected
     require(not difference, f"{title} disagrees with rows: {sorted(difference)}")
 
-evidence = [row[0].split()[0] for row in rows(section("Research-to-implementation reconciliation"))
-            if re.match(r"E\d+ ", row[0])]
+evidence = []
+for label, sources, boundary in rows(section("Research-to-implementation reconciliation")):
+    if re.match(r"E\d+ ", label):
+        family = label.split()[0]
+        referenced = re.findall(r"\b[A-Z]\d\d\b", sources)
+        require(boundary and referenced and set(referenced) <= set(ids), f"invalid evidence mapping for {family}")
+        evidence.append(family)
 require(evidence == [f"E{i}" for i in range(1, 19)], "expected original evidence families E1 through E18")
 
 links = 0
@@ -143,5 +151,5 @@ for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", 
         links += 1
 
 print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, {len(checked)} Checked IDs mapped, "
-      f"{len(open_foundation)} Open foundation decisions, {len(partials)} Partial IDs, "
+      f"{len(ownership)} SDK or Intentional decisions, {len(partials)} Partial IDs, "
       f"{len(decisions['Planned Open'])} planned Open IDs, totals and {links} local links")

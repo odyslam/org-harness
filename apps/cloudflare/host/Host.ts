@@ -71,11 +71,30 @@ export async function actionReadback(env: Env, result: {
   connection_revision: string
   readback: { provider_id: string; message: unknown; observed_at_ms: number }
 }) {
+  return taskSignal(env, { kind: 'action_readback', action: result.action, revision: result.revision, connection_revision: result.connection_revision, readback: result.readback })
+}
+
+export async function replyObserved(env: Env, observation: {
+  task: string
+  session: string
+  revision: number
+  action: string
+  verified_revision: number
+  account: string
+  connection_revision: string
+  in_reply_to: string
+  provider_id: string
+  received_at_ms: number
+}) {
+  if (!env.TASK_WRITER_READBACK) throw new Error('Missing task writer route')
+  return taskSignal(env, { kind: 'reply_observed', route: JSON.parse(env.TASK_WRITER_READBACK), observation })
+}
+
+async function taskSignal(env: Env, request: unknown) {
   const scheduler = directory(env)
   await scheduler.wake()
   try {
-    return await organization(env).desk({ policy: deskPolicy(env), principal: taskMember, automatic: taskMember,
-      request: { kind: 'action_readback', action: result.action, revision: result.revision, connection_revision: result.connection_revision, readback: result.readback } })
+    return await organization(env).desk({ policy: deskPolicy(env), principal: taskMember, automatic: taskMember, request })
   } finally { await scheduler.wake() }
 }
 

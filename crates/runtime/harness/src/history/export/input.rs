@@ -67,7 +67,7 @@ fn classify(class: InputClass, id: ClientId, bytes: &[u8]) -> Option<MessageCont
     let metadata = input.metadata.get();
     if let Ok(event) = serde_json::from_str::<TaskEvent>(metadata) {
         return Some(MessageContent::omitted(match event.cause {
-            ResumeCause::FollowupDue { .. } => "timer_event",
+            ResumeCause::FollowupDue { .. } | ResumeCause::ReplyExpired { .. } => "timer_event",
             _ => "task_event",
         }));
     }

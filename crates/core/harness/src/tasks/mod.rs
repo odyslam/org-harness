@@ -4,6 +4,8 @@ mod store;
 use crate::{AccountId, Error, PrincipalId, RequestId, SessionBinding, SessionId, TaskId};
 use serde::{Deserialize, Serialize};
 pub use store::ScopedTasks;
+mod reply;
+pub use reply::{ReplyObservation, ReplyWait};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +58,14 @@ pub struct ActionWait {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResumeCause {
+    ReplyReceived {
+        wait: ReplyWait,
+        reply_digest: String,
+        received_at_ms: i64,
+    },
+    ReplyExpired {
+        wait: ReplyWait,
+    },
     ActionVerified {
         wait: ActionWait,
         verified_revision: u64,
@@ -85,6 +95,10 @@ pub enum ResumeCause {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskState {
+    WaitingForReply {
+        wait: ReplyWait,
+        summary: String,
+    },
     WaitingForAction {
         wait: ActionWait,
     },
@@ -128,6 +142,13 @@ impl TaskState {
             _ => {}
         }
     }
+    pub fn next_due_ms(&self) -> Option<i64> {
+        match self {
+            Self::WaitingForFollowup { run_at_ms, .. } => Some(*run_at_ms),
+            Self::WaitingForReply { wait, .. } => Some(wait.expires_at_ms),
+            _ => None,
+        }
+    }
     pub fn terminal(&self) -> bool {
         matches!(self, Self::Completed { .. } | Self::Cancelled { .. })
     }
@@ -156,6 +177,24 @@ impl TaskState {
             Self::Running {
                 cause: ResumeCause::UserFollowup { message },
             } => text(message),
+            Self::WaitingForReply { wait, summary } => {
+                wait.validate()?;
+                text(summary)
+            }
+            Self::Running {
+                cause:
+                    ResumeCause::ReplyReceived {
+                        wait,
+                        reply_digest,
+                        received_at_ms,
+                    },
+            } => {
+                wait.validate()?;
+                wait.check_reply(reply_digest, *received_at_ms)
+            }
+            Self::Running {
+                cause: ResumeCause::ReplyExpired { wait },
+            } => wait.validate(),
             Self::WaitingForInput { question, .. } => text(question),
             Self::WaitingForFollowup {
                 run_at_ms,
@@ -288,6 +327,7 @@ pub struct TaskEvent {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskChange {
+    CancelReply {},
     WaitForEvent {
         source: RequestId,
         event: RequestId,
@@ -358,6 +398,18 @@ fn transition(state: &TaskState, change: TaskChange, now_ms: i64) -> Result<Task
         ) => TaskState::Running {
             cause: ResumeCause::UserFollowup { message },
         },
+        (TaskState::WaitingForReply { summary, .. }, TaskChange::CancelReply {}) => {
+            TaskState::Reviewable {
+                summary: summary.clone(),
+            }
+        }
+        (TaskState::WaitingForReply { wait, .. }, TaskChange::Due {})
+            if now_ms >= wait.expires_at_ms =>
+        {
+            TaskState::Running {
+                cause: ResumeCause::ReplyExpired { wait: wait.clone() },
+            }
+        }
         (TaskState::Recorded {}, TaskChange::WaitForEvent { source, event }) => {
             TaskState::WaitingForEvent { source, event }
         }

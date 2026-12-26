@@ -4,6 +4,8 @@ use org_harness::{actions::*, tasks::*};
 pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     for case in [
         "verified",
+        "reply",
+        "expiry",
         "edited",
         "rebound",
         "reconnected",
@@ -158,9 +160,8 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
             .await
             .is_err()
     );
-    if case != "verified"
-        && let Some(reserved) = &reserved
-    {
+    let verified = matches!(case, "verified" | "reply" | "expiry");
+    if !verified && let Some(reserved) = &reserved {
         let result = if case == "failed" {
             Err("unconfirmed".into())
         } else {
@@ -371,7 +372,7 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
     }
     advance_due_tasks(&tasks, 11).await?;
     assert!(tasks.pending_events(&binding).await?.is_empty());
-    if case != "verified" {
+    if !verified {
         assert_eq!(
             tasks.read(id).await?.state().terminal(),
             case == "cancelled"
@@ -408,6 +409,18 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
         tasks.read(id).await?.state(),
         TaskState::Running { .. }
     ));
+    if case != "verified" {
+        return Box::pin(reply_watch(
+            &tasks,
+            &attempts,
+            &binding,
+            route,
+            action,
+            rev + 1,
+            case == "expiry",
+        ))
+        .await;
+    }
     tasks
         .change(
             &binding,
@@ -425,5 +438,153 @@ async fn scenario(sql: Arc<dyn Sql + Send + Sync>, case: &str) -> Result<()> {
             .await?
             .is_empty()
     );
+    Ok(())
+}
+
+async fn reply_watch(
+    tasks: &ScopedTasks,
+    attempts: &TaskAttempts,
+    binding: &SessionBinding,
+    route: ReadbackRoute,
+    action: ActionId,
+    verified_revision: u64,
+    expiry: bool,
+) -> Result<()> {
+    let id = binding.context().task();
+    let reserved = attempts
+        .reserve(tasks, &tasks.read(id).await?, 14)
+        .await?
+        .unwrap();
+    let done = tasks
+        .change(
+            binding,
+            4,
+            TaskChange::Outcome {
+                summary: "Verified".into(),
+            },
+            15,
+        )
+        .await?;
+    assert!(
+        tasks
+            .watch_reply(id, 5, action.clone(), verified_revision, 30, 15)
+            .await
+            .is_err()
+    );
+    attempts.finish(binding, &reserved, Ok(()), 16).await?;
+    for (revision, verified, until) in [
+        (4, verified_revision, 30),
+        (5, verified_revision + 1, 30),
+        (5, verified_revision, 17),
+        (5, verified_revision, 9_007_199_254_740_992),
+    ] {
+        assert!(
+            tasks
+                .watch_reply(id, revision, action.clone(), verified, until, 17)
+                .await
+                .is_err()
+        );
+    }
+    let first = tasks
+        .watch_reply(id, 5, action.clone(), verified_revision, 30, 17)
+        .await?;
+    assert_eq!(first.state().next_due_ms(), Some(30));
+    let cancelled = tasks
+        .change(binding, 6, TaskChange::CancelReply {}, 18)
+        .await?;
+    assert_eq!(cancelled.state(), done.state());
+    assert!(tasks.pending_events(binding).await?.is_empty());
+    let watch = tasks
+        .watch_reply(id, 7, action.clone(), verified_revision, 30, 19)
+        .await?;
+    let receipt = ReplyObservation {
+        task: id.clone(),
+        session: binding.session().clone(),
+        revision: watch.revision(),
+        action,
+        verified_revision,
+        account: route.account.clone(),
+        connection_revision: route.connection_revision.clone(),
+        in_reply_to: "remote".into(),
+        provider_id: "private-reply".into(),
+        received_at_ms: 20,
+    };
+    let mut other = route.clone();
+    other.connection_revision = Revision::new("replaced")?;
+    assert!(tasks.observe_reply(&other, &receipt, 21).await.is_err());
+    for wrong in [
+        ReplyObservation {
+            revision: 6,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            received_at_ms: 18,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            received_at_ms: 22,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            verified_revision: verified_revision + 1,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            action: ActionId::new("other")?,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            account: AccountId::new("other")?,
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            in_reply_to: "thread-neighbor".into(),
+            ..receipt.clone()
+        },
+        ReplyObservation {
+            provider_id: "remote".into(),
+            ..receipt.clone()
+        },
+    ] {
+        assert!(tasks.observe_reply(&route, &wrong, 21).await.is_err());
+    }
+    assert!(
+        tasks
+            .change(binding, 8, TaskChange::Due {}, 29)
+            .await
+            .is_err()
+    );
+    advance_due_tasks(tasks, 29).await?;
+    assert_eq!(tasks.read(id).await?, watch);
+    if expiry {
+        assert!(tasks.observe_reply(&route, &receipt, 30).await.is_err());
+    } else {
+        let (event, duplicate) = tasks.observe_reply(&route, &receipt, 29).await?;
+        assert!(!duplicate);
+        assert_eq!(event.revision, 9);
+    }
+    advance_due_tasks(tasks, 30).await?;
+    advance_due_tasks(tasks, 31).await?;
+    let event = tasks.event_at(binding, 9).await?;
+    let (_, prompt) = task_event_turn(tasks.scope(), &event)?;
+    assert!(!prompt.contains("private-reply") && !prompt.contains("remote"));
+    if expiry {
+        assert!(matches!(event.cause, ResumeCause::ReplyExpired { .. }));
+        assert!(prompt.contains("does not establish silence"));
+        assert!(tasks.observe_reply(&route, &receipt, 31).await.is_err());
+    } else {
+        assert!(matches!(event.cause, ResumeCause::ReplyReceived { .. }));
+        assert!(prompt.contains("Never infer agreement"));
+        assert_eq!(
+            tasks.observe_reply(&route, &receipt, 31).await?,
+            (event.clone(), true)
+        );
+        let other = ReplyObservation {
+            provider_id: "second".into(),
+            ..receipt
+        };
+        assert!(tasks.observe_reply(&route, &other, 31).await.is_err());
+    }
+    assert_eq!(tasks.pending_events(binding).await?, vec![event]);
     Ok(())
 }

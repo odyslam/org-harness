@@ -5,6 +5,8 @@ mod action;
 mod delegation;
 #[path = "lineage.rs"]
 mod lineage;
+#[path = "reply_store.rs"]
+mod reply_store;
 use crate::{Scope, TaskId};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use std::{

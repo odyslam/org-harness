@@ -327,15 +327,12 @@ fn task_runs(inputs: &Inputs) -> Workflow {
     let next = inputs
         .tasks
         .iter()
-        .filter_map(|task| match task.state() {
-            TaskState::WaitingForFollowup { run_at_ms, .. } => Some(*run_at_ms),
-            _ => None,
-        })
+        .filter_map(|task| task.state().next_due_ms())
         .min();
     let waiting = inputs
         .tasks
         .iter()
-        .filter(|task| matches!(task.state(), TaskState::WaitingForFollowup { .. }))
+        .filter(|task| task.state().next_due_ms().is_some())
         .count();
     let schedule = next.map_or_else(
         || "No follow-ups scheduled.".to_owned(),

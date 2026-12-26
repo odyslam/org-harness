@@ -138,7 +138,8 @@ an outbox event in the same SQL transaction. Recording alone creates no event.
 
 A task can have one current stop condition. The model can persist
 `waiting_for_input`, `waiting_for_followup`, [`waiting_for_action`](#verified-action-waits)
-or `reviewable`.
+or `reviewable`. The owner can add a [direct reply watch](#direct-reply-watches)
+after verified readback has produced a settled, reviewable outcome.
 
 Questions return immediately. Updating a question requires its current request ID
 and exact task revision. Answers preserve the exact question and supplied answer,
@@ -259,6 +260,46 @@ issuing `followup` or `cancel`. A verified event already queued keeps its
 original request ID. Callers of the initial Rust API must now pass the
 route when arming a wait and the observing connection revision at readback.
 Use the task store to construct a wait instead of creating a struct literal.
+
+## Direct reply watches
+
+Use this when a task needs to know whether a particular outgoing message
+received a direct reply. The task stays private. An installed adapter must
+authenticate and deliver the observation. The desk has no inbox poller.
+
+1. Wait for the [verified action](#verified-action-waits) turn to finish.
+   Read the task and the action. Use the current task revision, the same
+   action and its **verified** revision. Choose a future deadline in Unix
+   milliseconds. The task owner arms one watch using the Team API.
+
+   ```json
+   {"op":"tasks","command":{"command":"watch_reply","id":"release","revision":5,"action":"copy","verified_revision":5,"expires_at_ms":1893456000000}}
+   ```
+
+2. Read `waiting_for_reply` and give the adapter that watch revision and
+   session. The [private callback](CLOUDFLARE.md#direct-reply-observations)
+   matches the exact provider parent on the same account and connection.
+   The task stores ID digests and timing. The callback takes no message
+   body. The original verified action retains its own readback.
+3. To withdraw the watch, use its current revision. Cancellation restores
+   the prior summary without starting a turn. To stop the whole task use
+   `cancel`. Both invalidate outstanding deliveries for that watch.
+
+   ```json
+   {"op":"tasks","command":{"command":"change","id":"release","revision":6,"change":{"command":"cancel_reply"}}}
+   ```
+
+The first matching observation during the window commits `reply_received`.
+At or after the deadline the next sweep can commit `reply_expired`, even
+if the host was offline. A delayed first observation loses eligibility at
+the deadline. An identical retry of a committed observation recovers its
+receipt. An earlier cancelled watch cannot consume a rearmed one.
+
+Both events use the original task session, outbox and execution limits.
+The model must seek authorized evidence to interpret a reply. Expiry says
+only that the host recorded no match within the window. Neither event
+authorizes a send, acceptance or memory publication. Upgrade all readers
+before persisting the new task and event variants.
 
 ## Durability
 
@@ -408,7 +449,7 @@ authorize a new turn.
    the same revision check to select runnable work. The hosted pass commits the
    reservation, outbox acknowledgment and nanocode `WakeIndex` changes together
    in the organization's SQL transaction. Each organization owns a dedicated
-   index. An idle pass indexes waiting sessions by follow-up time. During a
+   index. An idle pass indexes waiting sessions by follow-up time or reply deadline. During a
    reservation the only indexed wake is the deadline for that request.
 2. Only a `start` reply permits a handoff. Rust builds the same stable request,
    event and prompt as the local inbox. The private session records the exact

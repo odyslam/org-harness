@@ -35,6 +35,10 @@ pub enum Request {
     /// Admits at most one runnable task for a host-run turn.
     TaskAdmit {},
     TaskActive {},
+    ReplyObserved {
+        route: Box<org_harness::tasks::ReadbackRoute>,
+        observation: Box<org_harness::tasks::ReplyObservation>,
+    },
     ActionReadback {
         action: org_harness::ActionId,
         revision: u64,
@@ -140,6 +144,10 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
             )
             .await
             .map_err(|_| Error::AccessDenied)?),
+        Request::ReplyObserved { route, observation } => {
+            team.observe_reply(&command.principal, &route, &observation)
+                .await
+        }
         Request::ActionReadback {
             action,
             revision,

@@ -11,8 +11,7 @@ pub async fn advance_due_tasks(tasks: &ScopedTasks, now: i64) -> Result<(), Erro
                 Ok(_) | Err(Error::RevisionConflict) => {}
                 Err(error) => return Err(error),
             }
-        } else if matches!(task.state(), TaskState::WaitingForFollowup { run_at_ms, .. } if *run_at_ms <= now)
-        {
+        } else if task.state().next_due_ms().is_some_and(|at| at <= now) {
             match tasks
                 .change(task.binding(), task.revision(), TaskChange::Due {}, now)
                 .await

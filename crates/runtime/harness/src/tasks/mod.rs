@@ -32,11 +32,19 @@ pub fn task_event_turn(
         "org-task-{}",
         nanocode_digest::blake3(data.as_bytes()).to_hex()
     ))?;
-    let instruction = if matches!(&event.cause, ResumeCause::ActionVerified { .. }) {
-        " Read actions_read for the exact action before reporting the result. Never recreate or resend it. Verified readback does not establish a reply or business outcome."
-    } else {
-        ""
+    let instruction = match &event.cause {
+        ResumeCause::ActionVerified { .. } => {
+            " Read actions_read for the exact action before reporting the result. Never recreate or resend it. Verified readback does not establish a reply or business outcome."
+        }
+        ResumeCause::ReplyReceived { .. } => {
+            " A verified adapter matched a direct reply to the watched message. Its contents are unknown. Never infer agreement, approval or permission to send. Request authorized evidence before interpreting it."
+        }
+        ResumeCause::ReplyExpired { .. } => {
+            " The reply window expired without a matched receipt. This does not establish silence. Check an authorized source or ask the owner. Do not resend."
+        }
+        _ => "",
     };
+
     Ok((
         request,
         format!(

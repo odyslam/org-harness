@@ -276,6 +276,9 @@ export default {
     jwks = env.FIXTURE_JWKS
     const url = new URL(request.url)
     const plans = env.PLANS.get(env.PLANS.idFromName(env.ORGANIZATION)) as unknown as MockPlans
+    if (decisionCheck && url.pathname === '/__fixture/reply' && request.method === 'POST') {
+      return Response.json(await Host.replyObserved(env, await request.json() as Parameters<typeof Host.replyObserved>[1]))
+    }
     if (decisionCheck && url.pathname === '/__fixture/readback' && request.method === 'POST') {
       const data = await request.json() as Parameters<typeof Host.actionReadback>[1] | null
       if (data) return Response.json(await Host.actionReadback(env, data))

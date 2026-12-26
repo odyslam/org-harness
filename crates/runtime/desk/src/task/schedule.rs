@@ -53,11 +53,10 @@ async fn reserve(
 }
 
 fn followups(tasks: &[Task]) -> impl Iterator<Item = (&str, i64)> {
-    tasks.iter().filter_map(|task| match task.state() {
-        TaskState::WaitingForFollowup { run_at_ms, .. } => {
-            Some((task.binding().session().as_str(), *run_at_ms))
-        }
-        _ => None,
+    tasks.iter().filter_map(|task| {
+        task.state()
+            .next_due_ms()
+            .map(|at| (task.binding().session().as_str(), at))
     })
 }
 

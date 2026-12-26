@@ -11,6 +11,7 @@ type Host = {
   accounts: string
   dir: string
   restart(): Promise<void>
+  reply(data: object): Promise<any>
   readback(data: object | null): Promise<any>
   inspect(forbidden: string[]): Promise<unknown>
 }
@@ -25,7 +26,7 @@ async function until(read: () => Promise<any>, done: (state: any) => boolean) {
   }
 }
 
-export async function verifyDecision({ api, owner, member, editor, legal, accounts, dir, restart, inspect, readback }: Host) {
+export async function verifyDecision({ api, owner, member, editor, legal, accounts, dir, restart, inspect, readback, reply }: Host) {
   const create = async (identity = owner) => {
     const role = 'executive'
     const { session, digest } = await api({ op: 'session_new', role }, identity)
@@ -284,10 +285,10 @@ export async function verifyDecision({ api, owner, member, editor, legal, accoun
   Assert.deepEqual(await api(pendingCustomer, accounts), external)
   console.log('PASS decision: denied refresh preserved work, revoked peer lost access, checklist retained for other members')
 
-  await verifyAction({ api, owner, restart, readback })
+  await verifyAction({ api, owner, member, editor, restart, readback, reply })
 }
 
-async function verifyAction({ api, owner, restart, readback }: Pick<Host, 'api' | 'owner' | 'restart' | 'readback'>) {
+async function verifyAction({ api, owner, member, editor, restart, readback, reply }: Pick<Host, 'api' | 'owner' | 'member' | 'editor' | 'restart' | 'readback' | 'reply'>) {
   const id = 'verify-copy'
   const task = (command: object) => api({ op: 'tasks', command: { id, ...command } })
   const settled = (status: string) => until(async () => {
@@ -320,4 +321,35 @@ async function verifyAction({ api, owner, restart, readback }: Pick<Host, 'api' 
   Assert.deepEqual(await task({ command: 'read' }), done)
   Assert.equal((await api({ op: 'snapshot' })).task_worker.quota.turns, 2)
   console.log('PASS readback: exact result, duplicate race, two settled turns on one task, outcome awaits human acceptance')
+
+  const arm = { command: 'watch_reply', action: copy.id, verified_revision: receipts[0].ok.verified_revision, expires_at_ms: Date.now() + 60_000 }
+  const request = { op: 'tasks', command: { ...arm, id, revision: done.revision } }
+  await api(request, member, 401)
+  await api(request, editor, 409)
+  const first = await task({ ...arm, revision: done.revision })
+  Assert.equal(first.state.status, 'waiting_for_reply')
+  const cancelled = await task({ command: 'change', change: { command: 'cancel_reply' }, revision: first.revision })
+  Assert.deepEqual(cancelled.state, done.state)
+  const watch = await task({ ...arm, revision: cancelled.revision })
+  await restart()
+  const receipt = { task: id, session: waiting.binding.session, action: copy.id, verified_revision: arm.verified_revision,
+    account: 'local-imports', connection_revision: 'fixture', revision: watch.revision, in_reply_to: 'accepted',
+    provider_id: 'PRIVATE_REPLY_ID', received_at_ms: Date.now() }
+  await api({ op: 'reply_observed', observation: receipt }, owner, 409)
+  for (const changed of [{ revision: first.revision }, { session: 'another' }, { account: 'other' },
+    { connection_revision: 'replacement' }, { in_reply_to: 'another' }, { provider_id: 'accepted' }, { received_at_ms: arm.expires_at_ms }]) {
+    Assert.ok((await reply({ ...receipt, ...changed })).error)
+  }
+  Assert.deepEqual(await task({ command: 'read' }), watch)
+  const delivered = await Promise.all([reply(receipt), reply(receipt)])
+  Assert.deepEqual(delivered.map(r => r.ok.duplicate).sort(), [false, true])
+  Assert.equal(delivered[0].ok.request, delivered[1].ok.request)
+  const followup = await settled('reviewable')
+  Assert.equal(followup.revision, watch.revision + 2)
+  Assert.equal(followup.state.summary, 'Reply matched. Contents unknown.')
+  await restart()
+  Assert.equal((await reply(receipt)).ok.duplicate, true)
+  Assert.deepEqual(await task({ command: 'read' }), followup)
+  Assert.equal((await api({ op: 'snapshot' })).task_worker.quota.turns, 3)
+  console.log('PASS reply: private exact receipt, cancelled and stale watches, restart, one continuation awaiting human acceptance')
 }

@@ -58,6 +58,47 @@ impl ScopedTasks {
         self.commit_transition(expected, next, false).await
     }
 
+    pub(super) async fn verified_action(
+        &self,
+        binding: &SessionBinding,
+        wait: &ActionWait,
+    ) -> Result<Option<Action>, Error> {
+        let action = self.bound_action(binding, &wait.action).await?;
+        let ActionState::Verified { dispatch, .. } = &action.state else {
+            return Ok(None);
+        };
+        let review = &dispatch.review;
+        if &action.message.account != binding.context().read_account()
+            || wait.connection_revision.as_ref() != Some(&review.connection_revision)
+            || review.actor != *self.scope.principal()
+            || review.reviewed_revision != wait.action_revision
+            || review.payload_digest != wait.payload_digest
+        {
+            return Ok(None);
+        }
+        Ok(Some(action))
+    }
+
+    pub(super) async fn finished_event(
+        &self,
+        binding: &SessionBinding,
+    ) -> Result<Option<TaskEvent>, Error> {
+        let event = self
+            .latest_event(binding)
+            .await?
+            .ok_or(Error::InvalidRecord)?;
+        let attempts =
+            TaskAttempts::open(self.sql.clone(), self.scope.clone(), self.max_bytes).await?;
+        let finished = matches!(
+            attempts.at(binding, event.revision).await?,
+            Some(TaskAttempt {
+                state: AttemptState::Finished { .. },
+                ..
+            })
+        );
+        Ok(finished.then_some(event))
+    }
+
     pub async fn resume_verified_action(&self, observed: &Task) -> Result<(), Error> {
         let binding = observed.binding();
         binding.authorize(&self.scope)?;
@@ -68,33 +109,13 @@ impl ScopedTasks {
         let TaskState::WaitingForAction { wait } = task.state() else {
             return Ok(());
         };
-        let action = self.bound_action(binding, &wait.action).await?;
-        let ActionState::Verified { dispatch, .. } = &action.state else {
+        let Some(action) = self.verified_action(binding, wait).await? else {
             return Ok(());
         };
-        if &action.message.account != binding.context().read_account()
-            || wait.connection_revision.as_ref() != Some(&dispatch.review.connection_revision)
-            || dispatch.review.actor != *self.scope.principal()
-            || dispatch.review.reviewed_revision != wait.action_revision
-            || dispatch.review.payload_digest != wait.payload_digest
-        {
+        if self.finished_event(binding).await?.is_none() {
             return Ok(());
         }
-        let event = self
-            .latest_event(binding)
-            .await?
-            .ok_or(Error::InvalidRecord)?;
-        let attempts =
-            TaskAttempts::open(self.sql.clone(), self.scope.clone(), self.max_bytes).await?;
-        if !matches!(
-            attempts.at(binding, event.revision).await?,
-            Some(TaskAttempt {
-                state: AttemptState::Finished { .. },
-                ..
-            })
-        ) {
-            return Ok(());
-        }
+
         let catalog = crate::catalog::CatalogStore::open(
             self.sql.clone(),
             self.scope.clone(),

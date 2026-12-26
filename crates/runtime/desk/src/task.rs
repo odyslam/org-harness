@@ -16,6 +16,13 @@ use std::{num::NonZeroUsize, sync::Arc};
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    WatchReply {
+        id: TaskId,
+        revision: u64,
+        action: ActionId,
+        verified_revision: u64,
+        expires_at_ms: i64,
+    },
     Notify {
         id: TaskId,
         revision: u64,
@@ -128,6 +135,17 @@ pub async fn apply(
                 tasks.create(binding, details).await?
             })?
         }
+        Command::WatchReply {
+            id,
+            revision,
+            action,
+            verified_revision,
+            expires_at_ms,
+        } => serde_json::to_value(
+            tasks
+                .watch_reply(&id, revision, action, verified_revision, expires_at_ms, now)
+                .await?,
+        )?,
         Command::Notify {
             id,
             revision,

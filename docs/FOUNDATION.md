@@ -50,7 +50,8 @@ The [release check](CLOUDFLARE.md#release-decision-check) exercises the
 first six steps together. A member confirms the changed date before
 the reviewer proposes a correction. Both messages stay pending.
 Two separate cases check a procedure correction from issue evidence alone
-and a task resuming after synthetic writer readback. An approved memory
+and a task resuming after synthetic writer readback and a separate
+[direct reply](TASKS.md#direct-reply-watches). An approved memory
 change updates future retrieval. It does not automatically rewrite every
 brief, propagate to every space or launch follow-up work.
 

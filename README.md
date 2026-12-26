@@ -11,7 +11,7 @@ review. Engineering needs both facts. Legal withholds sign-off. Accounts
 prepares a conditional customer update. The exercise checks what reached
 each person, which revisions survived restart and why both drafts remain
 pending. Separate cases cover a correction discovered from an issue and
-a task waiting for readback. All use a local Worker, synthetic identities
+a task waiting for readback and a direct reply. All use a local Worker, synthetic identities
 and scripted model responses.
 
 - [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
@@ -128,8 +128,11 @@ Recording work starts no model. An owner can [arm a recorded task](docs/TASKS.md
 to start on an exact signal. After start, durable answers and timed follow-ups
 resume the same task and session through nanocode’s inbox. For tasks that
 depend on execution, a trusted writer can supply [verified readback](docs/TASKS.md#verified-action-waits)
-for the exact draft. The waiting task resumes once. The example ships without
-a message sender. Copy endorsement never triggers this wake.
+for the exact draft. The waiting task resumes once. After it settles,
+the owner can [watch a direct reply](docs/TASKS.md#direct-reply-watches)
+until a deadline. A trusted adapter supplies receipt metadata. An expired
+watch cannot establish silence or authorize another send. The example
+ships without a message sender or inbox reader.
 
 A new session can [find existing drafts](docs/PROMPTS.md#draft-awareness)
 on the bound account by paging through metadata. Read the current draft by
@@ -699,7 +702,7 @@ scripts/check
 ```
 
 Run `scripts/check-ledger` alone to verify capability IDs, totals, verification
-references, scope decisions, implementation order and local links offline.
+references, one decision per SDK or excluded row, implementation order and local links offline.
 The full check also runs formatting, Clippy, contract and fault-injection tests, a
 portable-library WASM check, and all three native demonstrations. Dependencies
 must already be cached.
