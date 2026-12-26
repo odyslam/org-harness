@@ -327,6 +327,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     assert!(command(&sql, source(&json!("old-attempt"))).await.is_err());
     let oriented = command(&sql, source(&json!(attempt))).await?;
     assert_eq!(oriented["memory_index"][0]["entries"], json!([]));
+    assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_review_source","input":{"adjacent":"before"}})).await.is_err());
     let draft = json!({"seq":human["seq"],"entry":human["entry"],"excerpt":"HUMAN_PREFERS_EVIDENCE","title":"Preference","summary":"Prefer evidence","document":"Use evidence","uncertainty":"One historical statement"});
     assert!(command(&sql,json!({"op":"tool","process":"host-one","attempt":attempt,"session":session,"name":"org_learning_propose","input":draft})).await.is_err());
     command(

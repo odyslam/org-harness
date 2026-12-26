@@ -323,6 +323,8 @@ pub async fn read_inputs(
 pub(crate) enum Window {
     Exact(NonZeroU32),
     Review(NonZeroU32),
+    FirstTurn(NonZeroU32),
+    LastTurn(NonZeroU32),
 }
 
 pub(crate) async fn project(
@@ -341,23 +343,55 @@ pub(crate) async fn project(
         ));
     }
     let start = after.max(tip.head.first() - 1);
-    let (Window::Exact(gate_limit) | Window::Review(gate_limit)) = range;
+    let (Window::Exact(gate_limit)
+    | Window::Review(gate_limit)
+    | Window::FirstTurn(gate_limit)
+    | Window::LastTurn(gate_limit)) = range;
     let mut through = start
         .checked_add(u64::from(gate_limit.get()))
         .ok_or(Error::InvalidRecord)?
         .min(tip.head.last);
+    if matches!(range, Window::FirstTurn(_) | Window::LastTurn(_))
+        && (after != start || through - start != u64::from(gate_limit.get()))
+    {
+        return Err(Error::RevisionConflict);
+    }
     let mut scan = window(gates, &key, tip.head, start, through, byte_limit).await?;
-    let last_close = scan.gates.iter().rposition(|gate| {
+    let closes = |gate: &log::Decoded| {
         gate.entries
             .iter()
             .any(|entry| matches!(entry, Entry::Close(_)))
-    });
-    if let (Window::Review(_), Some(index)) = (range, last_close) {
-        through = scan.gates[index].header.seq;
-        scan.gates.truncate(index + 1);
+    };
+    let mut after = after;
+    match range {
+        Window::Review(_) | Window::FirstTurn(_) => {
+            let mut boundaries = scan.gates.iter().enumerate().filter(|(_, g)| closes(g));
+            let end = if matches!(range, Window::FirstTurn(_)) {
+                boundaries.next()
+            } else {
+                boundaries.next_back()
+            };
+            if let Some((index, gate)) = end {
+                through = gate.header.seq;
+                scan.gates.truncate(index + 1);
+            }
+        }
+        Window::LastTurn(_) => {
+            if let Some((index, gate)) = scan
+                .gates
+                .iter()
+                .enumerate()
+                .rev()
+                .skip(1)
+                .find(|(_, g)| closes(g))
+            {
+                after = gate.header.seq;
+                scan.gates.drain(..=index);
+            }
+        }
+        Window::Exact(_) => {}
     }
-    let ends_at_turn_boundary =
-        through == start || last_close.is_some_and(|i| i + 1 == scan.gates.len());
+    let ends_at_turn_boundary = through == start || scan.gates.last().is_some_and(closes);
 
     let mut page = Page {
         session,

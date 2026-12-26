@@ -220,10 +220,17 @@ pub async fn verify(
         entries[4]["content"],
         json!({"role":"steer","parent":"parent","request":"correction","text":"Actually, keep citations"})
     );
-    command(sql, enable(state)).await?;
+    let mut limited = enable(state);
+    limited["command"]["policy"]["adjacent_gates"] = json!(100);
+    command(sql, limited).await?;
     let run = command(sql, alarm.clone()).await?["dispatch"].clone();
     let attempt = &run["attempt"];
     let tool = |name: &str, args: Value| json!({"op":"tool","process":"host-two","attempt":attempt,"session":run["session"],"name":name,"input":args});
+    assert!(
+        command(sql, tool("org_review_source", json!({"adjacent":"before"})))
+            .await
+            .is_err()
+    );
     command(sql, tool("org_review_source", json!({}))).await?;
     command(
         sql,
@@ -241,11 +248,6 @@ pub async fn verify(
         let result = command(sql, tool("org_learning_propose", args)).await;
         assert_eq!(result.is_ok(), text.is_some());
     }
-    command(
-        sql,
-        tool("org_review_finish", json!({"result":"proposals"})),
-    )
-    .await?;
     input(
         &mut writer,
         Prompt,
@@ -255,6 +257,16 @@ pub async fn verify(
         json!("Keep links too"),
     )?;
     close(&mut writer).await?;
+    assert!(
+        command(sql, tool("org_review_source", json!({"adjacent":"after"})))
+            .await
+            .is_err()
+    );
+    command(
+        sql,
+        tool("org_review_finish", json!({"result":"proposals"})),
+    )
+    .await?;
     let finish = |attempt: &Value| json!({"op":"finish","process":"host-two","attempt":attempt,"report":{"request_id":attempt,"status":"completed"}});
     let finished = command(sql, finish(attempt)).await?;
     assert!(command(sql, finish(attempt)).await.is_err());
@@ -381,6 +393,7 @@ pub async fn verify(
     retry["command"]["acknowledge"] = blocked["state"]["phase"]["attempt"].clone();
     retry["command"]["policy"]["page_gates"] =
         json!(later["through"].as_u64().unwrap() - state["cursor"].as_u64().unwrap() + 1);
+    retry["command"]["policy"]["adjacent_gates"] = json!(100);
     command(sql, retry).await?;
     let dispatch = command(sql, alarm).await?["dispatch"].clone();
     let next = &dispatch["attempt"];
@@ -391,6 +404,27 @@ pub async fn verify(
         json!({"op":"source_done","process":"host-two","attempt":next,"index":[]}),
     )
     .await?;
+    let nearby = command(sql, tool("org_review_source", json!({"adjacent":"before"}))).await?;
+    let prior = &nearby["output"]["untrusted_context"];
+    assert_eq!(prior["entries"], page["entries"]);
+    assert_eq!(prior["through"], state["cursor"]);
+    assert!(!nearby.to_string().contains("PRIVATE_"));
+    assert!(
+        command(
+            sql,
+            tool(
+                "org_review_source",
+                json!({"adjacent":"before","session":"foreign"})
+            )
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        command(sql, tool("org_review_source", json!({"adjacent":"after"})))
+            .await
+            .is_err()
+    );
     let window = &source["untrusted_conversation"];
     assert_eq!(window["through"], later["through"]);
     assert_eq!(window["entries"], later["entries"]);
@@ -400,6 +434,7 @@ pub async fn verify(
         json!({"op":"memory_done","process":"host-two","attempt":next}),
     )
     .await?;
+    assert!(command(sql,tool("org_learning_propose",json!({"seq":entries[2]["seq"],"entry":entries[2]["entry"],"excerpt":"Prefer concise drafts","title":"Old","summary":"Old","document":"Old","uncertainty":"Confirm scope"}))).await.is_err());
     command(sql,tool("org_learning_propose",json!({"seq":window["entries"][0]["seq"],"entry":window["entries"][0]["entry"],"excerpt":"Keep links","title":"Links","summary":"Include links","document":"Keep links too","uncertainty":"Confirm scope"}))).await?;
     command(
         sql,

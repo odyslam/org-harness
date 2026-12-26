@@ -367,6 +367,34 @@ try {
  Assert.deepEqual(skipped.pending,[])
  Assert.deepEqual(skipped.last_review,decision)
  Assert.equal((await review({op:'read'},peer,'fixture-engineer')).last_review,null)
+ const adjacent='01a29970-b4fd-7569-bbcb-214eb1e7e5be'
+ await admin({op:'register',scope:owner,binding:binding(adjacent)})
+ await fixture(adjacent,'setup',{binding:binding(adjacent),provider})
+ const cuts:number[]=[0]
+ let prior:string|null=null
+ for(const request of ['EARLIER','SUBJECT','CHANGE','QUALIFIER','LATER']){
+   await fixture(adjacent,'script',{steps:[null]})
+   await api(send(request,'PRIVATE_NEAR_'+request,prior),adjacent)
+   await until(v=>v.conversation.turns.at(-1)?.state.status==='completed',adjacent)
+   cuts.push((await review({op:'export',after:0,gates:policy.page_gates},adjacent)).through)
+   prior=request
+ }
+ await reviewFixture(adjacent,'script',{steps:noSignal})
+ await review({op:'enable',revision:0,policy:{...policy,page_gates:cuts[2]}},adjacent)
+ const baseline=await reviewed(v=>v.cursor===cuts[2],adjacent)
+ const count=(await reviewFixture(adjacent,'requests')).length
+ await reviewFixture(adjacent,'script',{steps:[noSignal[0],{name:'org_review_source',input:{adjacent:'before'}},{name:'org_review_source',input:{adjacent:'after'}},noSignal[2],null]})
+ await review({op:'enable',revision:baseline.revision,policy:{...policy,page_gates:cuts[3]!-cuts[2]!,adjacent_gates:policy.page_gates}},adjacent)
+ const middle=await reviewed(v=>v.cursor===cuts[3],adjacent)
+ Assert.deepEqual(middle.pending,[])
+ const views=(await reviewFixture(adjacent,'requests')).slice(count).map((r:unknown)=>JSON.stringify(r))
+ Assert.match(views[1],/PRIVATE_NEAR_CHANGE/)
+ Assert.doesNotMatch(views[1],/PRIVATE_NEAR_SUBJECT|PRIVATE_NEAR_QUALIFIER/)
+ Assert.match(views[2],/PRIVATE_NEAR_SUBJECT/)
+ Assert.doesNotMatch(views[2],/PRIVATE_NEAR_QUALIFIER/)
+ Assert.match(views[3],/PRIVATE_NEAR_QUALIFIER/)
+ Assert.doesNotMatch(JSON.stringify(views),/PRIVATE_NEAR_EARLIER|PRIVATE_NEAR_LATER|PRIVATE_REVIEW_PREFERENCE|PEER_REVIEW_PRIVATE/)
+ console.log('PASS opt-in adjacent private turns '+provider+': only immediate neighbors, no cursor overrun')
  const p=await review({op:'read'},peer,'fixture-engineer')
  await reviewFixture(peer,'script',{steps:noSignal,revoke:{scope:owner,revision:1,principal:'engineer'}})
  await review({op:'enable',revision:p.revision,policy},peer,'fixture-engineer')
