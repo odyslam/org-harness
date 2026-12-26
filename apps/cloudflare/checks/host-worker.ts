@@ -71,7 +71,7 @@ export class MockPlans extends DurableObject<FixtureEnv> {
 let jwks = ''
 let keyReads = 0
 let blockedFetches = 0
-let relayed = 0, taskRequests = 0, reviewRequests = 0
+let relayed = 0, taskRequests = 0, reviewRequests = 0, externalRequests = 0
 globalThis.fetch = async (input: RequestInfo | URL) => {
   const url = input instanceof Request ? input.url : String(input)
   if (input instanceof Request && url === 'https://api.github.com/graphql') return GitHub.request(input)
@@ -131,6 +131,15 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (body.includes('Continue the host-bound task')) {
       if (history) throw new Error('Task received history access')
       if (body.includes('Inspect authorized context')) throw new Error('Private foreground transcript in task')
+      if (body.includes('external_event') && body.includes('release-1')) {
+        const next = [
+          { name: 'current_task_read', input: {} },
+          { name: 'current_task_outcome', input: { revision: 3, summary: 'Signal received. Evidence still needs verification.' } },
+          null,
+        ][externalRequests++]
+        if (next === undefined) throw new Error('External event replayed')
+        return Provider.response(next, 'codex')
+      }
       const calls = [
         { name: 'current_task_read', input: {} },
         { name: 'request_current_task_input_from_user', input: { revision: 2, message: 'Which release?' } },

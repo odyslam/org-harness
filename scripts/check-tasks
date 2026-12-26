@@ -120,6 +120,27 @@ try:
     assert task({'command':'list'},access=colleague)==[]
     task({'command':'read','id':'release'},409,colleague)
     task({'command':'list','principal':'owner'},400,colleague)
+    watch=task({'command':'create','id':'watch','role':'executive','details':{'title':'Check event','rationale':'Wait for release','description':'Review evidence only.'}})
+    match={'source':'tracker','event':'release-1'}
+    arm={'command':'change','id':'watch','revision':watch['revision'],'change':{'command':'wait_for_event',**match}}
+    waiting=task(arm)
+    assert task({'command':'admit','id':'watch'})==[]
+    notice={'command':'notify','id':'watch','revision':waiting['revision'],**match}
+    task(notice,409,colleague)
+    task(dict(notice,source='other'),409)
+    task(dict(notice,body='Injected'),400)
+    task(dict(arm,revision=waiting['revision'],change={'command':'answer','request':'release-1','answer':'Yes'}),409)
+    first=task(notice)
+    assert not first['duplicate'] and not first['outbox_acknowledged'] and first['worker']=='persisted'
+    stop();start()
+    admitted=task({'command':'admit','id':'watch'})
+    assert len(admitted)==1 and admitted[0]['status']=='queued'
+    replay=task(notice)
+    assert replay['duplicate'] and replay['outbox_acknowledged'] and replay['request']==first['request']
+    assert task({'command':'admit','id':'watch'})==admitted
+    task(dict(arm,revision=first['revision'],change={'command':'cancel','reason':'Owner stopped the task'}))
+    assert task(notice)['worker']=='superseded' and task({'command':'admit','id':'watch'})==[]
+    print('PASS task event: explicit wait, owner-only exact match, restart, single queued request and no replay after cancellation')
     stop()
     denied=subprocess.run([str(binary),'task-run',str(state),'owner','release'],capture_output=True,text=True,timeout=30,env=env)
     assert denied.returncode!=0 and 'set OPERATOR_AUTHORIZE' in denied.stderr

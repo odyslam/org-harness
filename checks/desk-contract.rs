@@ -84,6 +84,40 @@ async fn call(team: &mut Team, principal: &PrincipalId, operation: Value) -> Res
         .await
 }
 
+async fn external_event_contract(sql:Arc<dyn Sql+Send+Sync>)->Result<()>{
+    let mut policy=Policy::local()?;
+    policy.scope=Scope::new(OrganizationId::new("event-contract")?,PrincipalId::new("owner")?,ProjectId::new("private")?);
+    let owner=policy.scope.principal().clone();
+    let mut team=Team::open_hosted(sql.clone(),policy.clone(),"owner".into()).await?;
+    let create=json!({"op":"tasks","command":{"command":"create","id":"watch","role":"executive","details":{"title":"Check the release","rationale":"Need a reliable update","description":"Check the new evidence when notified. Draft only."}}});
+    let task=call(&mut team,&owner,create).await?;
+    let notification=json!({"op":"tasks","command":{"command":"notify","id":"watch","revision":2,"source":"tracker","event":"release-1"}});
+    assert!(call(&mut team,&owner,notification.clone()).await.is_err());
+    let wait=json!({"op":"tasks","command":{"command":"change","id":"watch","revision":task["revision"],"change":{"command":"wait_for_event","source":"tracker","event":"release-1"}}});
+    assert_eq!(call(&mut team,&owner,wait).await?["state"]["status"],"waiting_for_event");
+    let mut wrong=notification.clone();
+    wrong["command"]["source"]="elsewhere".into();
+    assert!(call(&mut team,&owner,wrong).await.is_err());
+    assert!(team.task_admit(&owner).await?["task"].is_null());
+    let persisted=call(&mut team,&owner,notification.clone()).await?;
+    assert_eq!(persisted["worker"],"persisted");
+    assert_eq!(persisted["duplicate"],false);
+    drop(team);
+    let mut team=Team::open_hosted(sql,policy,"restart".into()).await?;
+    let replay=call(&mut team,&owner,notification.clone()).await?;
+    assert_eq!(replay["request"],persisted["request"]);
+    assert_eq!(replay["duplicate"],true);
+    let admitted=team.task_admit(&owner).await?["task"].clone();
+    assert_eq!(admitted["event"]["cause"]["kind"],"external_event");
+    assert_eq!(admitted["request"],persisted["request"]);
+    assert_eq!(call(&mut team,&owner,notification.clone()).await?["worker"],"reserved");
+    assert!(team.task_admit(&owner).await?["task"].is_null());
+    team.task_finish(&owner,&serde_json::from_value(admitted["binding"].clone())?,&serde_json::from_value(admitted["attempt"].clone())?,Some("No confirmed response".into())).await?;
+    assert_eq!(call(&mut team,&owner,notification).await?["worker"],"failed");
+    assert!(team.task_admit(&owner).await?["task"].is_null());
+    Ok(())
+}
+
 async fn task_host_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let mut policy = Policy::local()?;
     policy.scope = Scope::new(
@@ -656,6 +690,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
+    Box::pin(external_event_contract(sql.clone())).await?;
     let hosted_tasks = task_host_contract(sql.clone()).await?;
     let mut policy = Policy::local()?;
     policy.scope = Scope::new(

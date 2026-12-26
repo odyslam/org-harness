@@ -419,6 +419,32 @@ try {
     const latest = { ...see, revision: newer.revision }
     const dismissed = await api({ ...latest, op: 'dismiss_action', reason: 'No longer needed' })
     await api({ ...latest, revision: dismissed.revision }, owner, 409)
+    const watch = await task({ command: 'create', id: 'watch', role: 'executive',
+      details: { title: 'Review signal', rationale: 'Check release evidence', description: 'Inspect the event. Draft only.' } })
+    const wait = await task({ command: 'change', id: 'watch', revision: watch.revision, change: { command: 'wait_for_event', source: 'tracker', event: 'release-1' } })
+    const notice = { command: 'notify', id: 'watch', revision: wait.revision, source: 'tracker', event: 'release-1' }
+    await api({ op: 'tasks', command: notice }, member, 409)
+    await api({ op: 'tasks', command: { ...notice, event: 'wrong' } }, owner, 409)
+    const delivered = await task(notice)
+    Assert.equal(delivered.worker, 'persisted')
+    Assert.equal(delivered.duplicate, false)
+    Assert.equal(delivered.outbox_acknowledged, false)
+    const until = Date.now() + 30000
+    for (;;) {
+      const check = await task(notice)
+      Assert.equal(check.duplicate, true)
+      Assert.equal(check.request, delivered.request)
+      if (check.worker === 'finished') {
+        Assert.equal(check.outbox_acknowledged, true)
+        break
+      }
+      if (Date.now() > until || !['persisted', 'reserved'].includes(check.worker)) throw new Error(JSON.stringify(check))
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    const outcome = await task({ command: 'read', id: 'watch' })
+    Assert.equal(outcome.state.status, 'reviewable')
+    Assert.equal(outcome.state.summary, 'Signal received. Evidence still needs verification.')
+    console.log('PASS host event: authenticated one-shot watch, peer and mismatched ID denied, one alarm turn, no automatic acceptance')
     console.log('PASS private copy review: edited destination and body, stale and peer rejection, restart, invalidation, dismissal and no send')
     const fresh = await api({ op: 'session_new', role: 'executive' })
     await api({ op: 'session_create', session: fresh.session, role: 'executive', digest: fresh.digest })

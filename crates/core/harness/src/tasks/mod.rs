@@ -31,6 +31,10 @@ impl TaskDetails {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResumeCause {
+    ExternalEvent {
+        source: RequestId,
+        event: RequestId,
+    },
     Start {},
     InputAnswered {
         request: RequestId,
@@ -52,6 +56,10 @@ pub enum ResumeCause {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskState {
+    WaitingForEvent {
+        source: RequestId,
+        event: RequestId,
+    },
     Recorded {},
     Running {
         cause: ResumeCause,
@@ -244,6 +252,15 @@ pub struct TaskEvent {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskChange {
+    WaitForEvent {
+        source: RequestId,
+        event: RequestId,
+    },
+    #[serde(skip)]
+    Notify {
+        source: RequestId,
+        event: RequestId,
+    },
     Edit {
         details: TaskDetails,
     },
@@ -301,6 +318,18 @@ fn transition(state: &TaskState, change: TaskChange, now_ms: i64) -> Result<Task
             TaskChange::Followup { message },
         ) => TaskState::Running {
             cause: ResumeCause::UserFollowup { message },
+        },
+        (TaskState::Recorded {}, TaskChange::WaitForEvent { source, event }) => {
+            TaskState::WaitingForEvent { source, event }
+        }
+        (
+            TaskState::WaitingForEvent {
+                source: expected_source,
+                event: expected_event,
+            },
+            TaskChange::Notify { source, event },
+        ) if &source == expected_source && &event == expected_event => TaskState::Running {
+            cause: ResumeCause::ExternalEvent { source, event },
         },
         (TaskState::Recorded {}, TaskChange::Start {}) => TaskState::Running {
             cause: ResumeCause::Start {},

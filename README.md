@@ -112,8 +112,8 @@ revision records its author. Answering a shared task does not start a worker.
 
 ## Attached tasks
 
-The task API records work, durable questions, one-shot external waits
-and reviewable outcomes. Recording alone starts no model. Answers resume the same
+The task API records work, durable questions, [one-shot event waits](docs/TASKS.md#one-shot-event-waits),
+timed follow-ups and reviewable outcomes. Recording alone starts no model. Answers resume the same
 task and session through nanocode's durable inbox.
 
 `scripts/desk-tasks` keeps the desk open while an explicitly authorized, bounded

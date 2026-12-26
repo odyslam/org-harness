@@ -7,7 +7,7 @@ M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 63 | 24 | 10 | 3 | 3 | 103 |
+| Foundation | 64 | 23 | 10 | 3 | 3 | 103 |
 | Shared spaces | 5 | 3 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -26,7 +26,7 @@ the [verification map](#verification-map) for the checks and the
 | Native guards inject current memory and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. One-time binary inputs and recovery during compaction remain open. |
 | The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
 | Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | Linked private sessions compare suggestions for the same note. A member resolves conflicts and approves a separate copy. Semantic matches across different note IDs remain unverified. |
-| The example Worker routes owner task delegation, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. External intake, aggregate quotas and production recovery remain open. |
+| The example Worker routes owner task delegation, one-shot event signals, answers, timed follow-ups and acceptance. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. Provider webhooks, aggregate quotas and production recovery remain open. |
 | Members can post attributed space messages, edit versioned documents and answer or accept existing tasks. The local desk can answer an explicit mention. | Hosted space agents, dispatch and deletion of native transcripts remain gated. Space draft review requires an explicit host grant. |
 | The example Worker can check a GitHub issue, refresh changed evidence and revise a private artifact by ID. | Scripted Codex and synthetic GitHub responses. Live account access, autonomous source choice and human assessment remain open. |
 
@@ -64,7 +64,7 @@ implementations stay with their adapters.
 | Decision | Count | IDs |
 | --- | ---: | --- |
 | Finish S3, continuity and learning | 1 | P12 |
-| Finish S4, durable execution | 4 | C01, C10, T10, T11 |
+| Finish S4, durable execution | 3 | C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
 | Validate with representative work | 8 | F01, F07, F08, M05, M08, A10, T02, B18 |
 | Adapter-only | 5 | F03, P15, A08, B03, B07 |
@@ -240,7 +240,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
-| C01 | Persist external events before wake; distinguish enqueue from consumption. | `continuation.rs`, task outbox/native inbox | Partial | **Finish S4.** Expose authenticated host event intake over the existing outbox/native inbox; persist before wake, deduplicate stable event IDs and record admission versus consumption. Host-supplied events are not human answers. Real webhook transports remain optional adapters. |
+| C01 | Persist external events before wake; distinguish enqueue from consumption. | [One-shot waits](TASKS.md#one-shot-event-waits) use a revision, source and event ID. [Native HTTP](../scripts/check-tasks) checks a single queued entry across restart. [Portable](../checks/desk-contract.rs) and [Worker](../apps/cloudflare/checks/host.ts) checks distinguish persistence, reservation, failure and settlement. | Checked | Authenticated owner signal only. Event IDs are historical data. Provider verification and webhook delivery belong to adapters. Acknowledgment alone proves no effect. |
 | C02 | One owner delivers native background-task notifications. | Nanocode native task/subagent runtime | SDK | App-level long background-work acceptance without duplicate reentry |
 | C03 | Never replay dispatched or uncertain effects because a lease expired. | Action reconciliation, task worker attempt records | Checked | Production faults at every remote boundary |
 | C04 | Reply waits match exact messages, can cancel, and distinguish timeout. | One-shot task timer only | Open | Provider-specific watch/match/cancel/expiry lifecycle |
@@ -496,7 +496,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. B12/B19 expose transport and catalog recovery before inference. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
-| E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | External events, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
+| E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | Provider-specific transports, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
 | E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. Compaction crash recovery, hosted transient files, cross-window changes and unsupported formats remain open. |
 | E13 enrichment to a draft | F01/A09/B06 | Optional domain workflow, not a foundation build commitment; no complete provider-backed implementation, and prepared draft is not sent mail |
@@ -688,7 +688,7 @@ if a gate requires external access and continue with the next eligible item.
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
 | 2 | **S3 transient inputs** (P12) | Verify disposable hosted file handling without transcript or learning writes. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S07) | Check contributors at dispatch, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
-| 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
+| 4 | **S4 execution** (C10, T10, T11) | Add aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |
 | 6 | **Helper validation** (B18) | Demonstrate a quality or cost problem before expanding helpers. |
 | Adapter | F03, P15, A08, B03, B07 | Check each enabled adapter against its own evidence and permission requirements. Keep connector details out of the foundation. |

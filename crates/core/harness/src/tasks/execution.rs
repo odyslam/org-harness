@@ -90,7 +90,11 @@ impl TaskAttempts {
         self.encode(&attempts)?;
         Ok(attempts)
     }
-    pub async fn reserved_at(&self, binding: &SessionBinding, revision: u64) -> Result<i64, Error> {
+    pub async fn at(
+        &self,
+        binding: &SessionBinding,
+        revision: u64,
+    ) -> Result<Option<TaskAttempt>, Error> {
         binding.authorize(&self.scope)?;
         let scope = serde_json::to_string(&self.scope)?;
         let task = binding.context().task();
@@ -99,14 +103,23 @@ impl TaskAttempts {
             sql: "SELECT record FROM org_task_attempts WHERE scope = $1 AND id = $2 AND revision = $3",
             params: vec![&scope, task.as_str(), &rev],
         }]).await?;
-        let attempt: TaskAttempt =
-            serde_json::from_str(first(&rows).ok_or(Error::RevisionConflict)?)?;
+        let Some(record) = first(&rows) else {
+            return Ok(None);
+        };
+        let attempt: TaskAttempt = serde_json::from_str(record)?;
         if &attempt.task != task
             || &attempt.session != binding.session()
             || attempt.revision != revision
         {
             return Err(Error::InvalidRecord);
         }
+        Ok(Some(attempt))
+    }
+    pub async fn reserved_at(&self, binding: &SessionBinding, revision: u64) -> Result<i64, Error> {
+        let attempt = self
+            .at(binding, revision)
+            .await?
+            .ok_or(Error::RevisionConflict)?;
         let AttemptState::Reserved { started_at_ms } = attempt.state else {
             return Err(Error::RevisionConflict);
         };

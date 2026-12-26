@@ -15,6 +15,12 @@ use std::{num::NonZeroUsize, sync::Arc};
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Notify {
+        id: TaskId,
+        revision: u64,
+        source: RequestId,
+        event: RequestId,
+    },
     Create {
         id: TaskId,
         role: RoleId,
@@ -120,6 +126,59 @@ pub async fn apply(
             } else {
                 tasks.create(binding, details).await?
             })?
+        }
+        Command::Notify {
+            id,
+            revision,
+            source,
+            event,
+        } => {
+            let task = tasks.read(&id).await?;
+            let binding = task.binding();
+            let next = revision.checked_add(1).ok_or(Error::RevisionConflict)?;
+            let repeated = if task.revision() == revision {
+                match tasks
+                    .change(
+                        binding,
+                        revision,
+                        TaskChange::Notify {
+                            source: source.clone(),
+                            event: event.clone(),
+                        },
+                        now,
+                    )
+                    .await
+                {
+                    Ok(_) => false,
+                    Err(Error::RevisionConflict) => true,
+                    Err(error) => return Err(error.into()),
+                }
+            } else {
+                true
+            };
+            let (recorded, acknowledged) = tasks.event_delivery(binding, next).await?;
+            if recorded.cause != (ResumeCause::ExternalEvent { source, event }) {
+                return Err(Error::RequestConflict.into());
+            }
+            let (request, _) = task_event_turn(access.scope(), &recorded)?;
+            let attempts =
+                TaskAttempts::open(sql, access.scope().clone(), policy.workspace_bytes).await?;
+            let latest = attempts.at(binding, next).await?;
+            let current = tasks.read(&id).await?;
+            current.authorize(binding)?;
+            let status = match latest {
+                Some(attempt) => match attempt.state {
+                    AttemptState::Reserved { .. } => "reserved",
+                    AttemptState::Finished { .. } => "finished",
+                    AttemptState::Failed { .. } => "failed",
+                },
+                _ if current.revision() != next => "superseded",
+                _ => "persisted",
+            };
+            if directory.load().await?.access(member)?.scope() != access.scope() {
+                return Err(Error::AccessDenied.into());
+            }
+            json!({"request":request,"revision":next,"duplicate":repeated,"outbox_acknowledged":acknowledged,"worker":status})
         }
         Command::List {} => serde_json::to_value(tasks.list().await?)?,
         Command::Read { id } => serde_json::to_value(tasks.read(&id).await?)?,

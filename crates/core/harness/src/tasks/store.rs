@@ -18,7 +18,7 @@ const READ: &str = "SELECT record FROM org_tasks WHERE scope = $1 AND id = $2";
 const LIST: &str = "SELECT record FROM org_tasks WHERE scope = $1 ORDER BY id";
 const PENDING: &str = "SELECT event FROM org_task_outbox WHERE scope = $1 AND id = $2 AND delivered = 'no' ORDER BY LENGTH(revision),revision";
 const EVENT_READ: &str =
-    "SELECT event FROM org_task_outbox WHERE scope = $1 AND id = $2 AND revision = $3";
+    "SELECT event,delivered FROM org_task_outbox WHERE scope = $1 AND id = $2 AND revision = $3";
 const ACK: &str = "UPDATE org_task_outbox SET delivered = 'yes' WHERE scope = $1 AND id = $2 AND revision = $3 AND event = $4 RETURNING event";
 
 #[derive(Clone)]
@@ -182,6 +182,7 @@ impl ScopedTasks {
         let resumes = matches!(
             change,
             TaskChange::Start {}
+                | TaskChange::Notify { .. }
                 | TaskChange::Followup { .. }
                 | TaskChange::DeleteInput { .. }
                 | TaskChange::CancelFollowup { .. }
@@ -316,6 +317,14 @@ impl ScopedTasks {
         binding: &SessionBinding,
         revision: u64,
     ) -> Result<TaskEvent, Error> {
+        Ok(self.event_delivery(binding, revision).await?.0)
+    }
+
+    pub async fn event_delivery(
+        &self,
+        binding: &SessionBinding,
+        revision: u64,
+    ) -> Result<(TaskEvent, bool), Error> {
         binding.authorize(&self.scope)?;
         let task = binding.context().task();
         let scope = serde_json::to_string(&self.scope)?;
@@ -331,14 +340,26 @@ impl ScopedTasks {
                 }],
             )
             .await?;
-        let stored: TaskEvent = serde_json::from_str(first(&rows).ok_or(Error::NotFound)?)?;
+        let row = rows
+            .first()
+            .and_then(|batch| batch.first())
+            .ok_or(Error::NotFound)?;
+        let [Some(record), Some(delivered)] = row.as_slice() else {
+            return Err(Error::InvalidRecord);
+        };
+        let stored: TaskEvent = serde_json::from_str(record)?;
         if &stored.session != binding.session()
             || &stored.task != task
             || stored.revision != revision
         {
             return Err(Error::InvalidRecord);
         }
-        Ok(stored)
+        let acknowledged = match delivered.as_str() {
+            "yes" => true,
+            "no" => false,
+            _ => return Err(Error::InvalidRecord),
+        };
+        Ok((stored, acknowledged))
     }
 
     pub async fn acknowledge_event(

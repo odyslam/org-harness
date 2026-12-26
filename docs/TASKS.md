@@ -124,7 +124,7 @@ then atomically create a continuation event. Stale or deleted questions reject a
 
 Follow-ups contain a due time and instructions covering both possible external
 outcomes. Updating or cancelling requires the pending ID and exact task revision.
-A due check-in resumes the existing task once. It proves no external event occurred.
+A due check-in resumes the existing task once. Elapsed time gives no evidence about an external event.
 
 Withdrawing a question or follow-up queues a reassessment. If the current model
 turn persists a newer stop condition, the older reassessment becomes superseded.
@@ -132,6 +132,46 @@ A human accepts `reviewable` as `completed`. Models have no acceptance or answer
 
 Cancellation prevents later dispatch of queued task events. It does not undo any
 external effect. The task tools and native hook reject terminal tasks.
+
+## One-shot event waits
+
+A task owner can set a condition on a recorded private task through the
+authenticated Team API. Use the current revision returned by `create`.
+The task stays idle until the exact signal arrives or the owner cancels it.
+An owner who arms a task authorizes its start on that signal, subject to the
+existing worker limits and execution authorization.
+
+```json
+{"op":"tasks","command":{"command":"change","id":"watch","revision":1,"change":{"command":"wait_for_event","source":"tracker","event":"release-1"}}}
+```
+
+Pass the waiting revision to `notify` with the same two opaque identifiers.
+This is an authenticated owner operation. A provider adapter must independently
+verify its input before delivering a signal on behalf of that owner. Never give
+a webhook caller the desk token. No public webhook receiver is installed.
+
+```json
+{"op":"tasks","command":{"command":"notify","id":"watch","revision":2,"source":"tracker","event":"release-1"}}
+```
+
+Rust persists the task transition and the event in one transaction.
+Redelivery of the same notification returns the stable request ID with
+`duplicate: true`. No additional turn is created. The signal contains no
+message body. It cannot answer a question, override an instruction or grant
+effect authority. The worker must verify current source evidence.
+
+- `outbox_acknowledged` records handling of the outbox entry, including an
+  obsolete event. It cannot prove that the agent ran.
+- `worker` reports `persisted` before a reservation, `reserved` while the
+  execution outcome is unresolved, and `finished` or `failed` on settlement.
+  `superseded` means the task moved on and its current attempt no longer
+  establishes the event outcome. Inspect canonical task state before acting.
+- Manual inbox admission can acknowledge the outbox without a worker attempt.
+  A finished worker turn can still require human input or review. Neither
+  worker settlement nor task acceptance verifies an external effect.
+
+Upgrade all readers before arming a wait. Older readers cannot decode
+`waiting_for_event` or `external_event`.
 
 ## Durability
 

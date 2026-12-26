@@ -358,6 +358,7 @@ fn overnight(case: &Case, inputs: &Inputs<'_>) -> Value {
             s,
             TaskState::Recorded {}
                 | TaskState::Running { .. }
+                | TaskState::WaitingForEvent { .. }
                 | TaskState::WaitingForFollowup { .. }
         )
     });
