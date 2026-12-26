@@ -197,7 +197,11 @@ impl Team {
     pub async fn task_admit(&self, principal: &PrincipalId) -> Result<Value> {
         let org = self.directory.load().await?;
         let scope = org.access(principal)?.scope().clone();
-        if self.automatic_tasks.as_ref() == Some(principal) {
+        if self.automatic_tasks.as_ref() == Some(principal)
+            || crate::task::quota::status(&*self.sql, &scope)
+                .await?
+                .is_some()
+        {
             return Err(Error::AccessDenied.into());
         }
         crate::task::admit(
@@ -239,6 +243,17 @@ impl Team {
         now: i64,
         stale_ms: std::num::NonZeroU32,
     ) -> Result<Value> {
+        self.task_pass_with_quota(principal, now, stale_ms, None)
+            .await
+    }
+
+    pub async fn task_pass_with_quota(
+        &self,
+        principal: &PrincipalId,
+        now: i64,
+        stale_ms: std::num::NonZeroU32,
+        quota: Option<&str>,
+    ) -> Result<Value> {
         let scope = self.scheduler_scope(principal).await?;
         let pass = crate::task::schedule(
             self.sql.clone(),
@@ -246,9 +261,56 @@ impl Team {
             self.policy.workspace_bytes,
             now,
             stale_ms,
+            quota,
         )
         .await?;
         Ok(serde_json::to_value(pass)?)
+    }
+
+    pub async fn task_dispatch(
+        &self,
+        principal: &PrincipalId,
+        request: &RequestId,
+        attempt: &tasks::TaskAttempt,
+        now: i64,
+        timeout_ms: std::num::NonZeroU32,
+        quota: Option<&str>,
+    ) -> Result<()> {
+        use crate::task::quota::{Charge, charge};
+        let scope = self.scheduler_scope(principal).await?;
+        let tasks =
+            tasks::ScopedTasks::open(self.sql.clone(), scope.clone(), self.policy.workspace_bytes)
+                .await?;
+        let task = tasks.read(&attempt.task).await?;
+        let binding = task.binding();
+        let event = tasks.event_at(binding, attempt.revision).await?;
+        if binding.session() != &attempt.session
+            || task.state().terminal()
+            || tasks.latest_event(binding).await?.as_ref() != Some(&event)
+            || &tasks::task_event_turn(&scope, &event)?.0 != request
+        {
+            return Err(Error::RevisionConflict.into());
+        }
+        let attempts =
+            tasks::TaskAttempts::open(self.sql.clone(), scope.clone(), self.policy.workspace_bytes)
+                .await?;
+        let started = attempts.reserved_at(binding, attempt.revision).await?;
+        if attempt.state
+            != (tasks::AttemptState::Reserved {
+                started_at_ms: started,
+            })
+            || now < started
+            || now - started >= i64::from(timeout_ms.get())
+        {
+            return Err(Error::RevisionConflict.into());
+        }
+        if charge(&*self.sql, &scope, quota, now, Charge::Request)
+            .await?
+            .is_some()
+        {
+            return Err("Hosted task request quota exhausted".into());
+        }
+        Ok(())
     }
 
     /// Records how an admitted task turn ended. `error` is the reason when the turn did not confirm cleanly.
@@ -261,14 +323,32 @@ impl Team {
     ) -> Result<Value> {
         let org = self.directory.load().await?;
         let scope = org.access(principal)?.scope().clone();
-        org_harness_runtime::tasks::TaskAttempts::open(
-            self.sql.clone(),
-            scope,
-            self.policy.workspace_bytes,
-        )
-        .await?
-        .finish(binding, attempt, error.map_or(Ok(()), Err), super::now()?)
-        .await?;
+        let attempts =
+            tasks::TaskAttempts::open(self.sql.clone(), scope.clone(), self.policy.workspace_bytes)
+                .await?;
+        let mut result = error.map_or(Ok(()), Err);
+        if result.is_ok() && matches!(self.admission, Admission::Hosted) {
+            let current = attempts
+                .at(binding, attempt.revision)
+                .await?
+                .ok_or(Error::RevisionConflict)?;
+            if !matches!(current.state, tasks::AttemptState::Finished { .. }) {
+                let tasks =
+                    tasks::ScopedTasks::open(self.sql.clone(), scope, self.policy.workspace_bytes)
+                        .await?;
+                let task = tasks.read(&attempt.task).await?;
+                task.authorize(binding)?;
+                if task.state().terminal()
+                    || tasks.latest_event(binding).await?.map(|e| e.revision)
+                        != Some(attempt.revision)
+                {
+                    result = Err("Task authority changed before settlement".into());
+                }
+            }
+        }
+        attempts
+            .finish(binding, attempt, result, super::now()?)
+            .await?;
         Ok(json!({"finished":true}))
     }
 
@@ -763,6 +843,11 @@ impl Team {
                         let active = crate::task::reservation(&attempts)
                             .map(|(attempt, _)| &attempt.session);
                         result["task_worker"] = json!({"enabled":true,"active":active.is_some(),"active_session":active,"scheduling_failed":false});
+                        if let Some(window) =
+                            crate::task::quota::status(&*self.sql, &self.policy.scope).await?
+                        {
+                            result["task_worker"]["quota"] = serde_json::to_value(window)?;
+                        }
                     }
                     result["task_attempts"] = serde_json::to_value(attempts)?;
                     let host = self.host.snapshot(principal);

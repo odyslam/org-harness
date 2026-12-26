@@ -73,6 +73,7 @@ export async function create(options: create.Options) {
             charge: bytes => command('dispatch', { bytes }) }),
         },
       })
+      if (input.event && report?.status === 'completed') await check()
     } catch {
       report = null
       job.abort.abort()

@@ -150,7 +150,10 @@ file. Only build a capability here when these foundations cannot express it.
   organization's SQL transaction. Rust owns task transitions and exact-event
   authority. Cloudflare delivers alarms. A retryable Board lease would allow a
   second dispatch after expiry, so the single-owner path uses the existing
-  reservation and settlement receipts.
+  reservation and settlement receipts. [Task quota](TASKS.md#hosted-task-quota)
+  counters use the SDK SQL transaction and the same wake index. Board pool
+  limits and estimated spend do not track actual task admissions across
+  private sessions.
 - **Private alarms** use the same SDK primitives in each session's own SQL.
   Rust projects task recovery and review deadlines into two fixed scopes and
   selects the earliest due one. The Worker applies the next alarm in the same

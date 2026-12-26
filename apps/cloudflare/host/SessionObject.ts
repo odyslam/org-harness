@@ -167,6 +167,11 @@ export class SessionObject extends DurableObject<Env> {
         const taskDispatch: Chat.create.Options['dispatch'] = (request, signal, timing, beforePhysicalDispatch) =>
           dispatch(request, AbortSignal.any([signal, abort.signal]), timing, async () => {
             await checkTaskDispatch()
+            const reply = await Host.organization(this.env).desk({
+              policy: Host.deskPolicy(this.env), principal: identity.scope.principal, automatic: Host.taskMember,
+              request: { kind: 'task_dispatch', request: task.request, attempt: task.attempt, timeout_ms: Host.chatPolicy.timeout_ms, quota: this.env.TASK_QUOTA },
+            })
+            if (!('ok' in reply) || (reply.ok as { charged?: boolean })?.charged !== true) throw new Error('Task dispatch refused')
             await beforePhysicalDispatch()
             await checkTaskDispatch()
           })

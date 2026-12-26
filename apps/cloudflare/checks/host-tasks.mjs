@@ -167,4 +167,42 @@ globalThis.createChat=async options=>({control:async(_,command)=>{if(command.op=
 const race=fixture();await setup(race);await race.session.startTask(run);const running=race.session.alarm();await started;await race.session.settleTask(run,'Startup response uncertain');release();await running;assert.equal(globalThis.physicalCount,0)
 console.log('pass withdrawal while send awaits cannot dispatch a physical request')
 
+for (const phase of ['denied', 'during-charge', 'during-check', 'admitted']) {
+  let charges = 0, settled = false
+  const sample = fixture(async ({request}) => {
+    if (request.kind === 'task_finish') {
+      settled = true
+      assert.equal(request.error === null, phase === 'admitted')
+      return {ok:{finished:true}}
+    }
+    assert.equal(request.kind, 'task_dispatch')
+    assert.deepEqual(request.attempt, run.attempt)
+    assert.equal(request.request, run.request)
+    charges++
+    if (phase === 'during-charge') await sample.session.settleTask(run, 'Withdrawn during admission')
+    return phase === 'denied' ? {denied:true} : {ok:{charged:true}}
+  })
+  globalThis.createChat = async options => ({
+    control: async (_, command) => {
+      if (command.op === 'read') return {conversation:{turns:[]}}
+      await options.dispatch({}, new AbortController().signal, undefined, async () => {
+        if (phase === 'during-check') await sample.session.settleTask(run, 'Withdrawn before dispatch')
+      })
+      options.finished(command.request, {status:'completed'})
+      return {}
+    },
+    dispose: async () => {},
+  })
+  await setup(sample)
+  await sample.session.startTask(run)
+  const sent = globalThis.physicalCount
+  await sample.session.alarm()
+  assert.equal(charges, 1)
+  assert.ok(settled)
+  assert.equal(globalThis.physicalCount - sent, Number(phase === 'admitted'))
+  await new SessionObject(sample.ctx, sample.env).alarm()
+  assert.equal(charges, 1)
+}
+console.log('pass denied charge and withdrawal at both dispatch awaits prevent egress and restart replay')
+
 console.log('PASS host task transport with mocked native adapter: settlement-only retry, exact handoff, sent restart, lost acknowledgment and withdrawn egress; not actual native task inference')

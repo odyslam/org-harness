@@ -101,12 +101,13 @@ pub(crate) async fn schedule(
     bytes: NonZeroUsize,
     now: i64,
     stale_ms: NonZeroU32,
+    quota: Option<&str>,
 ) -> Result<Pass> {
     let tasks = ScopedTasks::open(sql.clone(), scope.clone(), bytes).await?;
-    let attempts = TaskAttempts::open(sql.clone(), scope, bytes).await?;
+    let attempts = TaskAttempts::open(sql.clone(), scope.clone(), bytes).await?;
     let previous = attempts.list().await?;
     let migrated = WakeIndex::migrate(&*sql).await?;
-    let wakes = WakeIndex::new(sql, &migrated);
+    let wakes = WakeIndex::new(sql.clone(), &migrated);
     let wake_key = |id: &str| format!("org-task/{id}");
     let deadline = |start: i64| -> Result<u64> {
         Ok(start
@@ -133,7 +134,16 @@ pub(crate) async fn schedule(
     advance_due(&tasks, now).await?;
     let listed = tasks.list().await?;
     let mut scheduled = BTreeMap::new();
-    let admitted = if let Some(task) = next_runnable(&listed, &previous) {
+    let runnable = next_runnable(&listed, &previous);
+    let reset = if runnable.is_some() {
+        super::quota::charge(&*sql, &scope, quota, now, super::quota::Charge::Turn).await?
+    } else {
+        None
+    };
+    let admitted = if let Some(at) = reset {
+        scheduled.insert(wake_key("quota"), at);
+        None
+    } else if let Some(task) = runnable {
         let handoff = reserve(&tasks, &attempts, task, now)
             .await?
             .ok_or(Error::RevisionConflict)?;
@@ -175,6 +185,9 @@ pub(crate) async fn schedule(
     Ok(match admitted {
         Some(task) => Pass::Start {
             task,
+            next_due_ms: next.ok_or(Error::InvalidRecord)?,
+        },
+        None if reset.is_some() => Pass::Waiting {
             next_due_ms: next.ok_or(Error::InvalidRecord)?,
         },
         None => Pass::Idle { next_due_ms: next },

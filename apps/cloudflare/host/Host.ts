@@ -11,6 +11,7 @@ export type Env = {
   PLANS: DurableObjectNamespace
   /** Secret that seals the stored plan sign-in. */
   PLAN_SECRET: string
+  TASK_QUOTA?: string
   SPACE_WRITERS?: string
   GITHUB_ISSUES?: string
   GITHUB_ISSUES_TOKEN?: string

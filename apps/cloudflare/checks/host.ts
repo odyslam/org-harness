@@ -33,6 +33,7 @@ const text = (name: string, value: string) => `(name = ${JSON.stringify(name)}, 
 const codex = process.argv.includes('--codex')
 const vault = codex ? 'PlanVault' : 'MockPlans'
 const bindings = [
+  text('TASK_QUOTA', JSON.stringify({ window_ms: 3600000, turns: 4, requests: 12 })),
   text('PLAN_SECRET', 'synthetic-fixture-not-a-credential'), text('ACCESS_ISSUER', issuer), text('ACCESS_AUDIENCE', audience),
   text('OWNER_EMAIL', 'owner@example.test'), text('ORGANIZATION', 'org'), text('OWNER_PROJECT', 'executive'), text('READ_ACCOUNT', 'business'),
   text('CONTEXT_REVISION', 'host-check-v1'), text('OPERATING_POLICY', 'Memory never grants permission. Drafts require review.'),
@@ -444,6 +445,11 @@ try {
     const outcome = await task({ command: 'read', id: 'watch' })
     Assert.equal(outcome.state.status, 'reviewable')
     Assert.equal(outcome.state.summary, 'Signal received. Evidence still needs verification.')
+    const quota = (await api({ op: 'snapshot' })).task_worker.quota
+    Assert.equal(quota.turns, 4)
+    Assert.equal(quota.requests, 12)
+    Assert.equal((await api({ op: 'snapshot' }, member)).task_worker?.quota, undefined)
+    console.log('PASS host quota across private sessions and process restart')
     console.log('PASS host event: authenticated one-shot watch, peer and mismatched ID denied, one alarm turn, no automatic acceptance')
     console.log('PASS private copy review: edited destination and body, stale and peer rejection, restart, invalidation, dismissal and no send')
     const fresh = await api({ op: 'session_new', role: 'executive' })

@@ -308,7 +308,7 @@ open client. Recording a task does not start it. An explicit start, delegation,
 answer, matching one-shot notification or follow-up produces the event that can
 authorize a new turn.
 
-1. The directory arms a retry before calling `Team::task_pass`. Rust checks the
+1. The directory arms a retry before calling `Team::task_pass_with_quota`. Rust checks the
    configured owner and current membership. The local and hosted workers use
    the same revision check to select runnable work. The hosted pass commits the
    reservation, outbox acknowledgment and nanocode `WakeIndex` changes together
@@ -347,7 +347,31 @@ three simultaneous deadlines and reopens the hosted desk twice. A task cancelled
 before admission stays cancelled. Cancellation after reservation allows only
 settlement of that handoff. The surviving task runs once, and the wake index
 returns to idle. This covers one-shot schedules in native and WASM fixtures.
-Deployment recovery, aggregate quotas and recurring schedules remain open.
+Deployment recovery and recurring schedules remain open.
+
+### Hosted task quota
+
+Set the Worker's `TASK_QUOTA` binding to a JSON string such as
+`{"window_ms":3600000,"turns":4,"requests":12}`. Each field must be a positive
+32-bit unsigned integer. Pick limits for the workload. The first reservation
+starts a fixed window shared across the caller's private task sessions in this
+organization. The owner sees limits, charges and `reset_at_ms` in
+`snapshot.task_worker.quota`. An expired window stays visible until the next
+charge. Foreground chat and memory review keep their independent limits.
+
+A reservation consumes one turn. Each provider dispatch requires another check
+of the current event, original start time and reservation. A request charge
+survives a lost reply or withdrawal before transport. It measures admission,
+not billed usage. Exhaustion before admission leaves the task queued until the
+reset alarm. Exhaustion during a turn stops inference and settles the attempt
+without retrying it. Cancellation or a newer event before settlement prevents a
+late success from completing the old attempt. A request already sent cannot
+be recalled.
+
+An unset binding retains per-turn limits alone for a previously unmetered
+caller. After metering begins, removal fails closed. Change the limits at a
+window boundary. Invalid or changed policy blocks new charges while settlement
+and acknowledgment recovery continue.
 
 Each session's [shared alarm](CLOUDFLARE.md#private-scheduled-memory-review)
 keeps task retries due when review pauses and restores the review deadline after

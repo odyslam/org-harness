@@ -52,7 +52,7 @@ export class DirectoryObject extends DurableObject<Env> {
       await Host.session(this.env, legacy.task.binding.session).settleTask(legacy.task, legacy.error)
       return retry
     }
-    const pass = await this.#desk({ kind: 'task_pass', stale_ms: Host.taskStaleMs }) as TaskPass
+    const pass = await this.#desk({ kind: 'task_pass', stale_ms: Host.taskStaleMs, quota: this.env.TASK_QUOTA }) as TaskPass
     if (pass.state === 'idle' || pass.state === 'waiting') return pass.next_due_ms
     const task = pass.task, stub = Host.session(this.env, task.binding.session)
     if (pass.state === 'settle') {

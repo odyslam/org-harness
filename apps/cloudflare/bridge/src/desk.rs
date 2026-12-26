@@ -37,6 +37,13 @@ pub enum Request {
     TaskActive {},
     TaskPass {
         stale_ms: std::num::NonZeroU32,
+        quota: Option<String>,
+    },
+    TaskDispatch {
+        request: org_harness::RequestId,
+        attempt: Box<org_harness::tasks::TaskAttempt>,
+        timeout_ms: std::num::NonZeroU32,
+        quota: Option<String>,
     },
     /// Records how an admitted task turn ended.
     TaskFinish {
@@ -89,14 +96,31 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
             .task_active(&command.principal)
             .await
             .map(|session| json!(session)),
-        Request::TaskPass { stale_ms } => Ok(team
-            .task_pass(
+        Request::TaskPass { stale_ms, quota } => Ok(team
+            .task_pass_with_quota(
                 &command.principal,
                 org_harness_desk::desk::now().map_err(|_| Error::InvalidRecord)?,
                 stale_ms,
+                quota.as_deref(),
             )
             .await
             .map_err(|error| Error::InvalidInput(error.to_string()))?),
+        Request::TaskDispatch {
+            request,
+            attempt,
+            timeout_ms,
+            quota,
+        } => team
+            .task_dispatch(
+                &command.principal,
+                &request,
+                &attempt,
+                org_harness_desk::desk::now().map_err(|_| Error::InvalidRecord)?,
+                timeout_ms,
+                quota.as_deref(),
+            )
+            .await
+            .map(|()| json!({"charged":true})),
         Request::TaskFinish {
             binding,
             attempt,

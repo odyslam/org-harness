@@ -610,7 +610,9 @@ retain the same acknowledgment rule.
 The action-event demo relays every revision to expose recovery behavior. It does
 not wire provider reply watchers, production action-event wake coalescing or an
 external sender. The local worker and [hosted task executor](docs/TASKS.md#hosted-execution)
-support durable questions and one-shot timers. Each private hosted session uses
+support durable questions and one-shot timers. Set [`TASK_QUOTA`](docs/TASKS.md#hosted-task-quota)
+to bound automatic turns and provider requests across the owner's private task sessions.
+Each private hosted session uses
 one alarm for task recovery and [opt-in memory review](docs/CLOUDFLARE.md#private-scheduled-memory-review).
 Recurring external actions still require separate scheduling and approval.
 
