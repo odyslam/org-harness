@@ -111,12 +111,19 @@ as a read of a correction target. The optional finding gives one lead.
 | `possible_conflict` | A unique `Label: value` differs, or `Always` and `Never` precede the same instruction. `line` and `other_line` are one-based positions in the requested note and peer respectively. |
 | `unresolved` | No supported difference was isolated. Paraphrases, repeated labels and qualified exceptions need interpretation. |
 
-Read the context around both lines. Check whose rule it is, when it applies
-and what changed. Prefer a current, authorized source. An expired exception,
-a similarly named team or a repeated observation alone warrants no change.
-Preserve the reason and conditions for a durable rule. If the evidence
-cannot settle a material conflict, surface the uncertainty for a member.
-A comparison can never choose a winner, merge notes or authorize an action.
+The [reviewer](../crates/core/harness/src/memory/review.md) asks whether a
+future decision would change under the same conditions. SQL finds candidates.
+The model reads the relevant bodies and nearby human context to judge meaning.
+
+| Evidence | Reviewer response |
+| --- | --- |
+| Different words, same obligation | Leave the note alone. An extra example or one-time exception rarely changes a standing rule. |
+| Similar names | Check role, project and account against competing notes. Ask once if identity remains unclear. |
+| Lasting change for one subject | Propose the complete replacement against the exact revision. Preserve the reason, other conditions and exceptions. |
+| Unresolved contradiction or doubtful durability | Leave the affected guidance alone. Ask the member which rule applies. |
+
+These are model decisions. A comparison cannot merge notes, authorize an
+action or guarantee detection. See the [live exercise](IDEAS.md#semantic-memory-review).
 
 For a targeted correction, the issue, import and private conversation tools
 return `unchanged` when the replacement repeats the existing body. The

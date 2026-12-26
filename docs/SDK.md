@@ -340,12 +340,12 @@ request batch and check that the two session keys match. Report peer handoffs,
 missing turns and incomplete usage separately. Keep every attempt in the
 suite totals. Repeated fixtures can warm provider caches.
 
-The [workflow proposal](https://github.com/odyslam/org-harness/pull/22)
-adds a separate `workflows-v1` argument on its review branch. Follow the
-[pinned instructions](https://github.com/odyslam/org-harness/blob/8d86dc94058d8738ac98f4bfec778f5f8c233eab/checks/workflows-v1.md)
-there. It reuses the same host and model budgets. Its new tasks exercise
-two user turns with a process restart and canonical readback. Its results
-stay separate from the seven frozen tasks.
+The [workflow suite](../checks/workflows-v1.md) runs with
+`scripts/check-eval workflows-v1` offline. With separate authorization,
+pass `workflows-v1` to the live command above. It uses the same host and
+model budgets. Each of the four tasks spans two user turns with a process
+restart and canonical readback. Report these results separately from the
+seven frozen tasks.
 
 The command exits nonzero for failed and errored cases. Read the
 [comparison evidence](IDEAS.md#live-codex-comparison) before interpreting
@@ -360,7 +360,7 @@ literal scripted fragment. For a draft, inspect the canonical destination,
 review state and body separately. For a task, the model records work and
 the fixture drives attachment, start, durable question and answer. Keep these
 distinctions when reviewing failures. The independent
-[quality v1 proposal](https://github.com/odyslam/org-harness/pull/21)
+[quality diagnostic](../checks/live-quality-v1.md)
 reads the same observations offline. Its phrase checks are diagnostic only.
 
 ## Measuring organizational outcomes
@@ -368,8 +368,8 @@ reads the same observations offline. Its phrase checks are diagnostic only.
 The [release decision check](CLOUDFLARE.md#release-decision-check) is a
 repeatable integration test. For the [organizational week](IDEAS.md#organizational-week),
 use a separately reviewed Nanoeval suite. Keep the seven frozen tasks,
-their graders and prior results intact. The existing live command runs
-the original suite only.
+their graders and prior results intact. The live command defaults to
+the original suite. Report the opt-in workflows separately.
 
 The [first independent trial](IDEAS.md#the-first-independent-trial) used
 the existing [chat fixture](../apps/cloudflare/checks/chat-fixture.ts),

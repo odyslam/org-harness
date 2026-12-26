@@ -695,13 +695,27 @@ attempt. `retry` requires the current revision, exact incomplete attempt ID in
 `acknowledge`, and explicit policy. It starts a new attempt; it never resumes an
 uncertain provider call. The shared alarm never retries publication.
 
-The reviewer must read its source, check current authorized memory, ground each
-proposal in an exact human excerpt, and finish consistently with its proposal
-count. Once a model review starts, advancing the cursor also requires a native
+`org_review_source` returns the private window alongside `memory_index`,
+the same bounded SQL hints as a foreground turn. The session and current
+membership are checked before release. Each page has a cursor when more
+entries remain. Titles and summaries are untrusted clues. Only an explicit
+read supplies a body. An index failure leaves the source unread.
+
+A reviewer can finish with `no_durable_signal` after inspecting the window
+and index. A proposal also requires a successful memory search or read
+and an exact human excerpt. A correction needs the specific read described
+below. The finish result must match the number of proposals.
+
+Once a model review starts, advancing the cursor also requires a native
 completion receipt and a final authorization check. Rust rereads the exact
 range and its human receipts before committing the cursor and private
-proposals together. Newer appended turns wait for the next review. A
-missing, changed or compacted range leaves the attempt incomplete. A
+proposals together. The same commit replaces `last_review` with any brief
+`skipped` explanation and `question` from `org_review_finish`, or null if
+both are absent. Only the member can read this private review detail.
+A question does not start a task, send a message or authorize a write.
+
+Newer appended turns wait for the next review. A missing, changed or
+compacted range leaves the attempt incomplete. A
 verified window without eligible human input can advance without dispatch.
 A local history copy never advances hosted review.
 

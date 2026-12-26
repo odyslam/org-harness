@@ -110,6 +110,7 @@ uses the network. The checks use local fixtures.
 | Native, portable Rust and local API | `scripts/bootstrap` | `scripts/check` |
 | Worker, SDK bindings and four scripted providers | `scripts/bootstrap-cloudflare` | `scripts/check-cloudflare` |
 | Seven frozen scenarios on scripted Codex and Claude | `scripts/bootstrap-eval` after the Worker build | `scripts/check-eval` |
+| Four separate [two-turn workflows](checks/workflows-v1.md) on both providers | Same setup | `scripts/check-eval workflows-v1` |
 
 [Worker build details](docs/CLOUDFLARE.md#build-and-verify) explain the
 artifact checks. [Offline Nanoeval](docs/SDK.md#offline-nanoeval) checks
@@ -117,5 +118,7 @@ behavior under scripts. The [live comparison](docs/SDK.md#live-codex-comparison)
 and [live memory exercise](docs/BACKENDS.md#opt-in-live-model-memory-check)
 require separate permission and can spend quota. The [launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes)
 supplied a reviewed decision. The [routing trial](docs/IDEAS.md#routing-transfer-trial)
-left discovery to the model. Both use synthetic organizations. Real workloads
+left discovery to the model. The [memory review exercise](docs/IDEAS.md#semantic-memory-review)
+checks when the reviewer should [leave a note alone](docs/ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
+All three use synthetic organizations. Real workloads
 and production deployments need separate validation.
