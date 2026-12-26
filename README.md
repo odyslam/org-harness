@@ -16,7 +16,9 @@ and scripted model responses.
 
 - [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
   explains the Rust, nanocode and host boundaries.
-- [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
+- The [capability ledger](docs/IDEAS.md) maps checked contracts to evidence.
+  [Scope decisions](docs/IDEAS.md#scope-decisions) explain what nanocode owns
+  and which behaviors we excluded.
   [Source corrections](docs/CLOUDFLARE.md#source-corrections) turn a checked
   discovery into a private proposal for a member to review.
   The [live launch trial](docs/IDEAS.md#launch-trial-after-recovery-changes) measures
@@ -89,7 +91,8 @@ Readback verifies the intended field; uncertain writes never replay.
 This bounded workflow accepts imported snapshots and optional live visible-message
 metadata from an existing authenticated Tellatio reader. The desk can collect and
 inspect private receipts; no message bodies reach storage, model history or shared
-memory. Optional ephemeral summaries and confirmed available-chat-day plan handoff are described below; complete account coverage and live acceptance remain open.
+memory. The [complete-day handoff](docs/CRM.md#confirmed-complete-day-summaries-and-writer-handoff)
+covers confirmed available history. Full account coverage remains unverified.
 It is disabled until a host explicitly configures a reviewed connector route.
 See [CRM setup, private context import and recovery](docs/CRM.md).
 
@@ -203,7 +206,7 @@ for a personal note or procedure. The owner can separately
 task. Connecting alone starts none of these operations.
 
 For a custom host, see [session adapters](docs/CLOUDFLARE.md#hosted-conversation-api)
-and [remaining acceptance gates](docs/IDEAS.md#current-open-foundation-gates).
+and [acceptance beyond local checks](docs/IDEAS.md#acceptance-beyond-local-checks).
 
 ## Foreground conversation API
 
@@ -269,7 +272,8 @@ learning proposals. A proposal still requires human review before memory changes
 The operator can use a [sandboxed hand](docs/WORKBENCH.md) and explicitly
 installed adapters. It has no general message sender, browser or host shell.
 For supported issue accounts the Worker offers [private correction review](docs/CLOUDFLARE.md#source-corrections).
-Semantic matching across different note IDs remains open. The [local importer](#import-retained-operator-history-without-model-calls)
+The reviewer compares corrections to the same note ID.
+The [local importer](#import-retained-operator-history-without-model-calls)
 can copy verified foreground text for private review. A bounded live Codex
 check covered draft persistence, restart and a memory-driven revision.
 See the [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage)
@@ -706,8 +710,9 @@ The operator hand adds an offline virtual [workbench](docs/WORKBENCH.md), never 
 scripts/check
 ```
 
-Run `scripts/check-ledger` alone to verify capability IDs, totals, verification
-references, one decision per SDK or excluded row, implementation order and local links offline.
+Run `scripts/check-ledger` offline to verify IDs, counts, scope decisions,
+evidence mappings and local links. Each checked contract needs exactly one
+entry in the verification map.
 The full check also runs formatting, Clippy, contract and fault-injection tests, a
 portable-library WASM check, and all three native demonstrations. Dependencies
 must already be cached.
@@ -816,4 +821,10 @@ No browser forms or production login are bundled. See
 [cloud controls](docs/CLOUDFLARE.md#authenticated-desk-grant-controls) and
 [SDK pins](docs/SDK.md).
 
-The local desk can collect [ephemeral observed-text CRM summaries](docs/CRM.md#ephemeral-observed-text-summaries) through the enabled Rust backend. Raw messages stay outside durable conversation and memory stores; validated drafts still require exact human CRM review. Observed-only receipts cannot fill a routine plan. The separate [complete-day mode](docs/CRM.md#confirmed-complete-day-summaries-and-writer-handoff) requires two matching raw-history traversals and can fill only an exact pending summary in an existing approved-workflow plan; it never applies that plan. Live reader/provider/writer acceptance remains open.
+The local desk can collect [ephemeral observed-text CRM summaries](docs/CRM.md#ephemeral-observed-text-summaries)
+through the enabled Rust backend. Raw messages stay outside durable conversation
+and memory stores. Validated drafts still require exact human CRM review.
+Observed-only receipts cannot fill a routine plan. [Complete-day mode](docs/CRM.md#confirmed-complete-day-summaries-and-writer-handoff)
+requires two matching raw-history traversals. It can fill only an exact pending
+summary in an existing approved-workflow plan. It never applies the plan.
+The live reader, provider and writer each require separate verification.

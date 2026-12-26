@@ -160,7 +160,7 @@ canaries passed. This is historical evidence, not a fresh green or red SDK verdi
 The pinned SDK still needs its separate full release gate. Application fixtures do
 not close that gate, cloud deployment or production acceptance.
 
-See the [capability ledger](IDEAS.md#backend-portability) for remaining scope.
+See [backend coverage](IDEAS.md#backend-portability) and [SDK responsibilities](IDEAS.md#scope-decisions).
 
 ## Local setup and checks
 

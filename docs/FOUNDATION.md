@@ -74,10 +74,10 @@ to the host's private-object provisioner. The full portable control RPC retains
 action/task commands and human answers; the narrower workspace/chat APIs do not
 compose all those controls. A headless example Worker supplies Access admission,
 private routing and a shared session alarm for admitted tasks and opt-in review.
-Deployment, live provider qualification, aggregate paid-execution budgets and
-hosted space-agent execution remain open. See the [capability ledger](IDEAS.md#implementation-order) for the
-remaining composition and acceptance gates. These gaps do not imply a new inference
-loop, memory database or RBAC engine.
+The [owner quota](TASKS.md#hosted-task-quota) covers private task sessions.
+It cannot bound all paid execution. The Worker keeps space-agent execution
+disabled. Deployment and live provider qualification require
+[separate evidence](IDEAS.md#acceptance-beyond-local-checks).
 
 ## Adding a capability
 

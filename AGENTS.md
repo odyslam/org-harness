@@ -24,8 +24,10 @@ installed compatibility.
 - Keep research, fixtures with personal data and generated artifacts in ignored
   `output/`. Docs describe current behavior; update existing capability IDs and
   acceptance gates rather than add status or decision-log documents.
-  Map each Checked ID once to maintained checks. Give each SDK or Intentional
-  row one scope decision and each Open item an implementation plan. Run `scripts/check-ledger` after edits.
+  Keep each capability ID in one place. Map a Checked contract once to
+  maintained checks or record its SDK owner or excluded behavior under
+  [scope decisions](docs/IDEAS.md#scope-decisions). Keep live acceptance
+  requirements separate. Run `scripts/check-ledger` after edits.
   The [release exercise](docs/CLOUDFLARE.md#release-decision-check) verifies
   integration. Keep [outcome targets](docs/IDEAS.md#organizational-week)
   separate from measured scores.

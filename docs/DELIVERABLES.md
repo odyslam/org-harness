@@ -97,8 +97,8 @@ Deletion and revision pruning are not implemented.
 [Selected imports](PROMPTS.md#selected-documents) and saved text artifacts
 survive restart as references. The [workbench](WORKBENCH.md#private-artifact-revisions)
 can read an exact private input and save a verified output by revision.
-[Transient attachments](IDEAS.md#implementation-order) are separate from
-deliberately saved files.
+Use [disposable inspection](PROMPTS.md#disposable-attachment-inspection) locally
+for a one-time file question. The Worker accepts explicitly retained imports.
 
 ## Opaque binary delivery
 

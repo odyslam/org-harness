@@ -25,107 +25,76 @@ def section(title):
     return ledger.split(heading)[1].split("\n## ")[0]
 
 
-# Only the capability tables define IDs. Later sections refer back to them.
+# Each ID has one home. Checked contracts link to tests. Scope decisions
+# retain the original IDs so evidence can refer to both without renumbering.
 tables = list(rows(ledger.split("\n## Conversation boundaries\n")[0]))
+decisions = list(rows(section("Scope decisions")))
 families = "FPMHATCB"
-states = ["Checked", "Partial", "Open", "SDK", "Intentional"]
-counts = defaultdict(Counter)
-decisions = defaultdict(set)
 other = {"G": "Backend portability", "S": "Shared spaces", "W": "Optional CRM"}
-ids = []
-partials = set()
-checked = set()
-ownership = {}
+states = ["Checked", "SDK", "Excluded"]
+counts = defaultdict(Counter)
+ids = {}
 for code, *cells in tables:
     if not re.fullmatch(r"[A-Z]\d\d", code):
         continue
     require(code not in ids, f"duplicate {code}")
-    ids.append(code)
     if code.startswith("N"):
         require(len(cells) == 2 and all(cells), f"incomplete finding {code}")
+        ids[code] = "Finding"
+        continue
+    require(len(cells) == 4 and all(cells), f"incomplete row {code}")
+    require(cells[2] == "Checked", f"{code} needs a checked contract or a separate scope decision")
+    ids[code] = "Checked"
+
+require(decisions and decisions[0][:2] == ["ID", "Decision"], "missing scope decision columns")
+for code, *cells in decisions[1:]:
+    if code == "---":
+        continue
+    require(re.fullmatch(r"[A-Z]\d\d", code) and not code.startswith("N"), f"invalid decision ID {code}")
+    require(code not in ids, f"duplicate {code}")
+    require(len(cells) == 4 and all(cells), f"incomplete scope decision for {code}")
+    state = cells[0]
+    require(state in ("SDK", "Excluded"), f"expected SDK or Excluded decision for {code}")
+    ids[code] = state
+
+for code, state in ids.items():
+    if state == "Finding":
         continue
     require(code[0] in families or code[0] in other, f"unclassified ID {code}")
-    require(len(cells) == 4 and all(cells), f"incomplete row {code}")
-    _, _, state, gate = cells
-    require(state in states, f"unknown state for {code}")
-    if state in ("SDK", "Intentional"):
-        ownership[code] = state
-    if state == "Partial":
-        partials.add(code)
-    if state == "Checked":
-        checked.add(code)
     counts[other.get(code[0], "Foundation")][state] += 1
-    if state == "Partial":
-        decision = re.match(r"\*\*(Finish S\d+|Validate|Adapter-only)\.\*\*", gate)
-        require(decision, f"{code} needs a decision")
-        decisions[decision[1]].add(code)
-    if state == "Open" or gate.startswith("**Planned Open.**"):
-        require(state == "Open" and gate.startswith("**Planned Open.**"), f"{code} needs a matching Open plan")
-        decisions["Planned Open"].add(code)
-
 for key in families + "SGW":
-    series = [i for i in ids if i[0] == key]
-    require(series and series == [f"{key}{i:02}" for i in range(1, len(series) + 1)],
-            f"missing or out-of-order numbering in {key}")
+    series = [code for code in ids if code[0] == key]
+    require(series and sorted(series) == [f"{key}{i:02}" for i in range(1, len(series) + 1)],
+            f"missing numbering in {key}")
+    for state in states:
+        group = [code for code in series if ids[code] == state]
+        require(group == sorted(group), f"out-of-order numbering in {key} for {state}")
 require([f"N{i:02}" for i in range(1, 9)] == [i for i in ids if i.startswith("N")], "expected findings N01 through N08")
 counts["All capabilities"] = sum(counts.values(), Counter())
+require(tables and tables[0] == ["Scope", *states, "Total"], "unexpected summary columns")
 for scope, count in counts.items():
     expected = [scope, *(str(count[s]) for s in states), str(sum(count.values()))]
     require([row for row in tables if row[0] == scope] == [expected], f"expected {expected}")
 
-
-def referenced_ids(title):
-    result = set()
-    for label, detail in rows(section(title).split("\n### ")[0]):
-        if not re.match(r"[A-Z]\d", label):
-            continue
-        require(detail, f"missing evidence or decision for {label}")
-        if title == "Verification map":
-            require(re.search(r"\]\(\.\./(?:scripts/check|checks/|apps/[^/]+/checks/|crates/[^/]+/tests/)", detail),
-                    f"missing local check link for {label}")
-        else:
-            require(label in ownership and detail.startswith(f"**{ownership[label]}.** "),
-                    f"expected one SDK or Intentional decision matching {label}")
-        for span in label.split(", "):
-            start, separator, end = span.partition("–")
-            if not separator:
-                end = start
-            require(start in ids and end in ids and start[0] == end[0] and start <= end,
-                    f"invalid ID range in {title}: {span}")
-            for n in range(int(start[1:]), int(end[1:]) + 1):
-                code = f"{start[0]}{n:02}"
-                require(code not in result, f"duplicate {code} in {title}")
-                result.add(code)
-    return result
-
-
-for title, expected in [("Verification map", checked), ("Scope decisions", set(ownership))]:
-    difference = referenced_ids(title) ^ expected
-    require(not difference, f"{title} disagrees with rows: {sorted(difference)}")
-
-
-queue = {}
-for label, size, members in rows(section("Current open foundation gates")):
-    if label in ("Decision", "---"):
+mapped = set()
+for label, detail in rows(section("Verification map")):
+    if not re.match(r"[A-Z]\d", label):
         continue
-    key = label.split(",")[0].split(" with ")[0]
-    listed = members.split(", ")
-    require(key not in queue and len(listed) == len(set(listed)) == int(size), f"bad count or duplicate in {label}")
-    queue[key] = set(listed)
-require(queue == decisions, f"queue disagrees with rows, expected {dict(decisions)}")
-order = section("Implementation order")
-for title, end, expected in [
-    ("Remaining work", "Planned Open", partials),
-    ("Planned Open", "First acceptance case", decisions["Planned Open"]),
-]:
-    start = f"\n### {title}\n"
-    stop = f"\n### {end}\n"
-    require(order.count(start) == order.count(stop) == 1 and order.index(start) < order.index(stop),
-            f"expected {title} before {end}")
-    listed = re.findall(r"\b[A-Z]\d\d\b", order.split(start)[1].split(stop)[0])
-    require(len(listed) == len(set(listed)), f"duplicate IDs in {title}")
-    difference = set(listed) ^ expected
-    require(not difference, f"{title} disagrees with rows: {sorted(difference)}")
+    require(re.search(r"\]\(\.\./(?:scripts/check|checks/|apps/[^/]+/checks/|crates/[^/]+/tests/)", detail),
+            f"missing local check link for {label}")
+    for span in label.split(", "):
+        start, separator, end = span.partition("–")
+        if not separator:
+            end = start
+        require(start in ids and end in ids and start[0] == end[0] and start <= end,
+                f"invalid ID range in verification map: {span}")
+        for n in range(int(start[1:]), int(end[1:]) + 1):
+            code = f"{start[0]}{n:02}"
+            require(code not in mapped, f"duplicate {code} in verification map")
+            require(ids.get(code) == "Checked", f"verification map includes a non-checked ID: {code}")
+            mapped.add(code)
+missing = {code for code, state in ids.items() if state == "Checked"} - mapped
+require(not missing, f"missing verification for {sorted(missing)}")
 
 evidence = []
 for label, sources, boundary in rows(section("Research-to-implementation reconciliation")):
@@ -150,6 +119,6 @@ for file in [root / "README.md", root / "AGENTS.md", root / "crates/README.md", 
             require(anchor in slugs, f"{file.name} missing heading {target}")
         links += 1
 
-print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, {len(checked)} Checked IDs mapped, "
-      f"{len(ownership)} SDK or Intentional decisions, {len(partials)} Partial IDs, "
-      f"{len(decisions['Planned Open'])} planned Open IDs, totals and {links} local links")
+totals = counts["All capabilities"]
+print(f"PASS ledger: {len(ids)} IDs, {len(evidence)} evidence families, {len(mapped)} Checked IDs mapped, "
+      f"{totals['SDK']} SDK decisions, {totals['Excluded']} exclusions, totals and {links} local links")

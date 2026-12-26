@@ -515,8 +515,8 @@ and acknowledgment recovery continue.
 Each session's [shared alarm](CLOUDFLARE.md#private-scheduled-memory-review)
 keeps task retries due when review pauses and restores the review deadline after
 a task acknowledgment drains. Task prompts remain ineligible as human evidence.
-Space tasks still require space admission and space-owned grants. See
-[S4](IDEAS.md#implementation-order).
+[Space task decisions](#space-task-decisions) require space admission
+and space-owned grants.
 
 ### Atomic quick delegation
 

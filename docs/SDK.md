@@ -400,6 +400,6 @@ inherit those aggregation/chart claims. An arithmetic verifier does not establis
 statistical, business or production acceptance. No reviewed published score closes
 this harness's learning/usefulness gates.
 
-The [capability ledger](IDEAS.md#implementation-order) applies this reuse boundary
-to S1–S5. Verify the pinned package and exercise the existing contract
-before adding a Rust policy or host adapter.
+The [scope decisions](IDEAS.md#scope-decisions) identify the SDK owner for
+each delegated capability. Verify the pinned package and exercise the existing
+contract before adding a Rust policy or host adapter.
