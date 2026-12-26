@@ -927,9 +927,12 @@ Object class names are stable.
   in the settings maps other emails to a principal and a project; the Worker adds such
   a member once with a private project and read access to organization memory. A member that the owner revoked
   stays revoked. Every other email is refused.
-- **Headless controls:** authenticated JSON POST `/api` runs the existing Rust
-  handler through `Organization.desk()`. Page, asset and old model-form routes
-  return 404. The Access edge may use its own sign-in; no harness UI is bundled.
+- **Controls:** authenticated JSON POST `/api` runs the existing Rust handler
+  through `Organization.desk()`.
+- **Chat client:** the build bundles the `apps/ui` files (`host/ui.mjs`). After
+  Access sign-in, GET `/` and each file name return them with `no-store` and a
+  same-origin content policy. The page carries the edge-session marker, so it
+  holds no token. Other pages and old model-form routes return 404.
 - **Conversations:** a desk session runs in its own session object, with the binding
   that the desk registered.
 - **Tasks** — the directory routes a single owner alarm to Rust

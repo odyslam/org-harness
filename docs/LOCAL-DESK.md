@@ -188,7 +188,8 @@ member's imports. Do not use this route for one-time or binary inputs.
 
 ## Preview the chat UI
 
-`apps/ui` holds a static chat client for this API. The desk does not serve it.
+`apps/ui` holds a static chat client for this API. The
+[host Worker](CLOUDFLARE.md#host-worker) serves it in production. The desk does not.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 

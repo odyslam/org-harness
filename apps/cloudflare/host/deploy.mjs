@@ -7,6 +7,7 @@ import * as Fs from 'node:fs/promises'
 import * as Path from 'node:path'
 import * as Url from 'node:url'
 import * as PlanTransport from './PlanTransport.ts'
+import * as Ui from './ui.mjs'
 
 const root = Path.dirname(Url.fileURLToPath(import.meta.url))
 const harness = Path.resolve(root, '../../..')
@@ -43,7 +44,7 @@ async function bundle(dir, { profile = 'release' } = {}) {
     entryPoints: [Path.join(root, 'Worker.ts')],
     plugins: [{ name: 'harness-wasm', setup(build) {
       build.onResolve({ filter: /(organization|agent)\.wasm$/ }, args => ({ path: './' + Path.basename(args.path), external: true }))
-    } }],
+    } }, Ui.plugin],
     external: ['cloudflare:workers'],
     format: 'esm',
     outfile: Path.join(dir, 'worker.js'),
