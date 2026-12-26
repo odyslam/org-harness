@@ -92,6 +92,8 @@ pub enum Command {
         process: String,
         request: RequestId,
         bytes: u64,
+        #[serde(default)]
+        terminal: bool,
     },
     Events {
         process: String,
@@ -123,7 +125,61 @@ struct Execution {
     stopping: bool,
     native_started: bool,
     #[serde(default)]
+    recovering: bool,
+    #[serde(default)]
+    refusal: Option<Refusal>,
+    #[serde(default)]
     event: Option<Box<TaskEvent>>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Refusal {
+    Requests,
+    Bytes,
+}
+
+impl Refusal {
+    fn reason(self) -> StopReason {
+        match self {
+            Self::Requests => StopReason::BudgetExhausted,
+            Self::Bytes => StopReason::RequestTooLarge,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnBudget {
+    remaining: u32,
+    recovering: bool,
+}
+
+impl TurnBudget {
+    pub fn apply(
+        self,
+        event: &nanocode::loop_guard::GuardEvent,
+        mut decision: nanocode::loop_guard::GuardDecision,
+    ) -> nanocode::loop_guard::GuardDecision {
+        use nanocode::loop_guard::{GuardDecision, GuardEvent};
+        if let GuardDecision::Continue { context } = &mut decision {
+            match event {
+                GuardEvent::TurnStart => {
+                    context.push(format!("Model requests available this turn including this one: {}. Each tool round needs another request. Reserve the last for a final answer without tools. Prioritize required evidence and verification. If short, report confirmed progress, gaps and the next safe step.", self.remaining));
+                    if self.recovering {
+                        context.push("The previous turn was interrupted. Check current records and receipts before continuing. Never replay an uncertain write or treat acknowledgment as approval.".into());
+                    }
+                }
+                GuardEvent::BeforeTool { .. } if self.remaining == 0 => {
+                    return GuardDecision::Block {
+                        reason: "No request remains to review a tool result. Tool was not run."
+                            .into(),
+                    };
+                }
+                _ => {}
+            }
+        }
+        decision
+    }
 }
 
 pub async fn execute(
@@ -338,6 +394,8 @@ pub async fn execute(
                             request_bytes: policy.request_bytes.get(),
                             stopping: false,
                             native_started: false,
+                            recovering: recover.is_some(),
+                            refusal: None,
                             event: event.clone(),
                         });
                         save(&*sql, limits, &state).await?;
@@ -352,21 +410,43 @@ pub async fn execute(
             )
         }
         Command::Check { process, request } => {
-            active(&state, &log, &process, &request, true).await?;
-            Ok(json!({"authorized":true}))
+            let run = active(&state, &log, &process, &request, true).await?;
+            let remaining = run
+                .requests_limit
+                .checked_sub(run.requests)
+                .ok_or(Error::InvalidRecord)?;
+            Ok(
+                json!({"authorized":true,"budget":{"remaining":remaining,"recovering":run.recovering}}),
+            )
         }
         Command::Dispatch {
             process,
             request,
             bytes,
+            terminal,
         } => {
             active(&state, &log, &process, &request, true).await?;
             let run = state.execution.as_mut().ok_or(Error::InvalidRecord)?;
-            if run.requests >= run.requests_limit || bytes > u64::from(run.request_bytes) {
-                return Err(Error::InvalidInput(
-                    "provider request exceeds admitted host budget".into(),
-                ));
+            let refusal = run.refusal.or_else(|| {
+                if run.requests >= run.requests_limit {
+                    Some(Refusal::Requests)
+                } else if bytes > u64::from(run.request_bytes) {
+                    Some(Refusal::Bytes)
+                } else {
+                    None
+                }
+            });
+            if let Some(refusal) = refusal {
+                if !terminal {
+                    return Err(Error::InvalidInput(
+                        "provider request exceeds admitted host budget".into(),
+                    ));
+                }
+                run.refusal = Some(refusal);
+                save(&*sql, limits, &state).await?;
+                return Ok(json!({"authorized":false,"reason":refusal.reason()}));
             }
+
             run.requests += 1;
             save(&*sql, limits, &state).await?;
             Ok(json!({"authorized":true}))
@@ -423,6 +503,10 @@ pub async fn execute(
             let run = active(&state, &log, &process, &request, false).await?;
             let answer = if run.stopping {
                 Err(StopReason::Cancelled)
+            } else if let Some(refusal) = run.refusal {
+                Err(refusal.reason())
+            } else if run.recovering && !run.native_started && run.requests == 0 {
+                Err(StopReason::RecoveryRequired)
             } else if nanocode_platform::unix_millis() >= run.deadline_ms {
                 Err(StopReason::Failed)
             } else if let Some(report) = report.filter(|r| {

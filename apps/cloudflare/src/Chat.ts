@@ -31,19 +31,20 @@ export async function create(options: create.Options) {
   let active: Active | undefined
   const run = async (input: Dispatch, job: Active) => {
     const command = (op: string, fields = {}) => execute({ op, process, request: input.request, ...fields })
-    const check = async () => {
+    const budget = async () => {
       job.abort.signal.throwIfAborted()
       command('check')
       await authorize()
       job.abort.signal.throwIfAborted()
-      command('check')
+      return (command('check') as { budget: unknown }).budget
     }
+    const check = async () => { await budget() }
     let report: Contracts.TurnReport | null = null
     const timer = setTimeout(() => job.abort.abort(), input.deadline_ms - Date.now())
     try {
       await check()
       const connection = await Session.connect({ organization: options.organization, ...identity,
-        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, sourceEvent: input.event, signal: job.abort.signal })
+        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, budget, sourceEvent: input.event, signal: job.abort.signal })
       report = await Native.run({
         module: options.agentModule, sql,
         session: identity.session, request: input.request, metadata: input.event ?? {}, recover: input.recover,
@@ -59,10 +60,6 @@ export async function create(options: create.Options) {
         runtime: {
           ...connection.options,
           ...(options.cells ? { cells: options.cells } : {}),
-          loopGuard: async (invocation, signal) => {
-            await check()
-            return connection.options.loopGuard!(invocation, signal)
-          },
           tools: { call: async (name, value, signal, context) => {
             await check()
             const result = await connection.options.tools!.call(name, value, signal, context)
@@ -70,7 +67,13 @@ export async function create(options: create.Options) {
             return result
           } },
           dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
-            charge: bytes => command('dispatch', { bytes }) }),
+            charge(bytes) {
+              const result = command('dispatch', { bytes, terminal: true }) as { authorized: true } | { authorized: false; reason: string }
+              if (result.authorized === true) return
+              if (result.authorized !== false || !result.reason) throw new Error('Dispatch admission unconfirmed')
+              job.abort.abort()
+              job.abort.signal.throwIfAborted()
+            } }),
         },
       })
       if (input.event && report?.status === 'completed') await check()

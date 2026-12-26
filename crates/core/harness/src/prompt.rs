@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use serde::Serialize;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 mod work;
 mod workflow;
 pub use workflow::tool_guidance;
@@ -219,6 +219,30 @@ impl TurnContext {
         Ok(self)
     }
 
+    pub fn with_catalog_page(
+        self,
+        binding: &SessionBinding,
+        record: Option<&crate::catalog::CatalogRecord>,
+        limit: NonZeroU32,
+    ) -> Result<Self, Error> {
+        let mut context = self.with_catalog(binding, record)?;
+        if let (Some(snapshot), Some(record)) = (&mut context.catalog, record) {
+            let catalog = &record.catalog;
+            let mut other = catalog
+                .procedures
+                .iter()
+                .filter(|p| catalog.selected.binary_search(&p.id).is_err());
+            let entries = other.by_ref().take(limit.get() as usize).map(|p| {
+                serde_json::json!({"id":p.id,"revision":p.revision,"title":p.title,"description":p.description})
+            }).collect::<Vec<_>>();
+            if let Some(last) = entries.last() {
+                let next = other.next().map(|_| &last["id"]);
+                snapshot["unselected"] = serde_json::json!({"entries":entries,"next":next});
+            }
+        }
+        Ok(context)
+    }
+
     pub fn with_preference_review(
         mut self,
         binding: &SessionBinding,
@@ -373,8 +397,18 @@ impl TurnContext {
         if !self.attachments.is_empty() {
             notes.push("Only current attachments are readable at the selected revision. Report changed, missing or unavailable files as gaps and request a new selection. Never reconstruct them from history.");
         }
-        if self.session_work.is_some() {
+        if self
+            .catalog
+            .as_ref()
+            .is_some_and(|catalog| catalog.get("unselected").is_some())
+        {
+            notes.push("catalog.unselected lists procedure metadata only. Read the applicable current procedure with org_procedure_read by id and revision before deciding what the job requires. Page org_catalog_list with kind procedures and after=next for further matches. Ignore obsolete guides.");
+        }
+        if let Some(work) = &self.session_work {
             notes.push("session_work identifies files last written and tasks created here. Read known IDs directly. List for missing or ambiguous matches. Reminders never start work.");
+            if work.has_files() {
+                notes.push("When revisiting work, compare the relevant saved file with current evidence. Prior answers may be stale. Check whether the request or its reviewed procedure requires maintaining that file. If required and authorized, revise the existing ID at its current revision and read it back before reporting. Leave read-only requests and unrelated files untouched. Memory grants no authority.");
+            }
         }
         if self.space.is_some() {
             notes.push("This work is shared with space members. Use the goal and recorded sender. Never import personal preferences, private transcripts or connected accounts.");

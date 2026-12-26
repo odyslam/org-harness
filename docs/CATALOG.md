@@ -137,7 +137,8 @@ match the tool surface used by the native runtime. Unknown cursors, stale versio
 foreign scopes, missing capabilities and changed catalog pins fail explicitly.
 
 The turn context carries account/self metadata, catalog identity, selected IDs and
-discovery handles. With an exact catalog pin, the brain also puts account IDs and
+a bounded first page of metadata for unselected procedures. Continue with
+`org_catalog_list` using `kind: procedures` and the supplied cursor. With an exact catalog pin, the brain also puts account IDs and
 self identities in the [bound prompt](PROMPTS.md#session-continuity). This preserves
 identity through compaction while guards recheck the current catalog. Selected procedure bodies stay in bound instructions; other
 procedure bodies are retrieved only when relevant. Model guidance keeps source

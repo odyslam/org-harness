@@ -63,6 +63,12 @@ fn references<Id: TryFrom<String, Error = Error> + Ord>(
     }))
 }
 
+impl SessionWork {
+    pub(super) fn has_files(&self) -> bool {
+        self.artifacts.is_some()
+    }
+}
+
 impl TurnContext {
     pub async fn with_session_work(
         mut self,

@@ -385,6 +385,27 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     );
     let rendered = brain.load(&binding).await?.render(bytes)?;
     assert!(rendered.contains("self-1"));
+    assert!(!rendered.contains("PROCEDURE_BODY_V1"));
+    assert!(!rendered.contains("When revisiting work"));
+    let snapshot: Value = serde_json::from_str(rendered.lines().last().unwrap())?;
+    let page = &snapshot["catalog"]["unselected"];
+    assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(page["entries"][0]["id"], "second");
+    assert_eq!(page["entries"][0]["revision"], "procedure-1");
+    assert!(page["next"].is_null());
+    call(&tools, "artifacts_write", json!({"id":"prior","expected":null,"document":{
+        "title":"Prior result","summary":"For review","kind":"text","body":"PRIVATE_ARTIFACT_BODY",
+        "evidence":"Previous snapshot","uncertainty":"Needs verification"
+    }}), "reviewed","reviewed").await?;
+    let refreshed = brain.load(&binding).await?.render(bytes)?;
+    assert!(refreshed.contains("When revisiting work"));
+    assert!(refreshed.contains("Leave read-only requests"));
+    assert!(!refreshed.contains("PRIVATE_ARTIFACT_BODY"));
+    assert!(!refreshed.contains("PROCEDURE_BODY_V1"));
+    assert!(matches!(
+        brain.load(&binding).await?.render(NonZeroUsize::MIN),
+        Err(Error::BudgetExceeded { .. })
+    ));
     assert!(
         binding
             .context()
@@ -472,6 +493,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         platform: "email".into(),
         preferences: vec![MemoryId::new("voice")?],
     });
+    catalog.procedures.push(procedure("third")?);
     let second = store.replace(Some(1), catalog.clone()).await?;
     assert_eq!(second.revision, 2);
     assert!(store.prepare(base.clone(), bytes).await.is_err());
@@ -508,13 +530,24 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await
         .is_err()
     );
-    assert!(
-        replacement_brain
-            .load(&replacement)
-            .await?
-            .render(bytes)?
-            .contains("self-2")
-    );
+    let updated = replacement_brain.load(&replacement).await?.render(bytes)?;
+    assert!(updated.contains("self-2"));
+    let snapshot: Value = serde_json::from_str(updated.lines().last().unwrap())?;
+    let page = &snapshot["catalog"]["unselected"];
+    assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(page["next"], "second");
+    assert_eq!(page["entries"][0]["id"], page["next"]);
+    assert!(snapshot["session_work"].is_null());
+    let next = call(
+        &replacement_brain.tools(Arc::new(Factory(replacement.clone())))?,
+        "org_catalog_list",
+        json!({"kind":"procedures","after":page["next"]}),
+        "replacement",
+        "replacement",
+    )
+    .await?;
+    assert_eq!(next["entries"][0]["id"], "third");
+    assert!(next["next"].is_null());
     assert!(
         replacement
             .context()

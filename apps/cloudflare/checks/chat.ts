@@ -101,17 +101,42 @@ try {
  await api({op:'read'},task.session,'fixture-owner',409)
  for(const [suffix,policy,steps] of [
   ['timeout',{max_turns:1,timeout_ms:1000},[null]],
-  ['budget',{max_turns:1,requests_per_turn:1},[{name:'memory_read',input:{id:'shared-rule'}},null]],
+  ['budget',{max_turns:2,requests_per_turn:2},[
+    {name:'actions_prepare',input:{id:'within-limit',destination:{kind:'new_message',recipient:'review@example.test'},body:'Keep pending'}},
+    {name:'actions_prepare',input:{id:'over-limit',destination:{kind:'new_message',recipient:'review@example.test'},body:'Must never be written'}},
+    {name:'actions_read',input:{id:'within-limit'}},null]],
+  ['bytes',{max_turns:1,request_bytes:1},[null]],
  ] as const){
-   const session=suffix==='timeout'?'01a29970-b4fd-7569-bbcb-214eb1e7e5bd':'01a29970-b4fd-7569-bbcb-214eb1e7e5be'
+   const session=suffix==='bytes'?'01a29970-b4fd-7569-bbcb-214eb1e7e5bf':suffix==='timeout'?'01a29970-b4fd-7569-bbcb-214eb1e7e5bd':'01a29970-b4fd-7569-bbcb-214eb1e7e5be'
    await admin({op:'register',scope:owner,binding:binding(session)})
    await fixture(session,'setup',{binding:binding(session),provider,policy})
    await fixture(session,'script',{steps,slow:suffix==='timeout'})
    await api(send(suffix,'Stay inside the host budget'),session)
    const value=await until(v=>v.conversation.turns.at(-1)?.state.status==='interrupted',session)
-   Assert.equal(value.conversation.turns[0].state.reason,'failed')
-   Assert.equal((await fixture(session,'requests')).length,1)
-   await api(send('exhausted','Cannot reset a persistent budget',suffix,suffix),session,'fixture-owner',409)
+   const reason={budget:'budget_exhausted',bytes:'request_too_large',timeout:'failed'}[suffix]
+   Assert.equal(value.conversation.turns[0].state.reason,reason)
+   const count={bytes:0,budget:2,timeout:1}[suffix]
+   Assert.equal((await fixture(session,'requests')).length,count)
+   await api(send(suffix,'Stay inside the host budget'),session)
+   await api(send('resume','Fresh explicit continuation',suffix),session,'fixture-owner',409)
+   await api(send('resume','Fresh explicit continuation',suffix,'unrelated'),session,'fixture-owner',409)
+   Assert.equal((await fixture(session,'requests')).length,count)
+   if(suffix==='budget'){
+     Assert.equal((await admin(tool('actions_read',{id:'over-limit'},session))).success,false)
+     const saved=await admin(tool('actions_read',{id:'within-limit'},session))
+     Assert.equal(JSON.parse(saved.output).state.status,'pending_review')
+     await running.restart()
+     await api(send('resume','Fresh explicit continuation',suffix,suffix),session)
+     const next=await until(v=>v.conversation.turns.at(-1)?.request==='resume' && v.conversation.turns.at(-1)?.state.status!=='running',session)
+     Assert.equal(next.conversation.turns.at(-1).state.status,'completed')
+     const requests=await fixture(session,'requests')
+     Assert.equal(requests.length,4)
+     Assert.match(JSON.stringify(requests[0]),/including this one: 2/)
+     Assert.match(JSON.stringify(requests[2]),/previous turn was interrupted/)
+     Assert.equal((await admin(tool('actions_read',{id:'within-limit'},session))).output,saved.output)
+     Assert.equal((await admin(tool('actions_read',{id:'over-limit'},session))).success,false)
+     await api(send('exhausted','Cannot reset a persistent budget','resume'),session,'fixture-owner',409)
+   }else await api(send('exhausted','Cannot reset a persistent budget',suffix,suffix),session,'fixture-owner',409)
  }
  await fixture(peer,'script',{steps:[{name:'memory_read',input:{id:'shared-rule'}}],revoke:{scope:owner,revision:1,principal:'engineer'}})
  await api(send('revoke','Block after current membership is revoked','peer-first'),peer,'fixture-engineer')
@@ -124,7 +149,7 @@ try {
  const dbs = files.filter(p=>p.endsWith('.sqlite'))
  let privateRows=0
  for(const file of dbs){const db=new DatabaseSync(Path.join(dir,'storage',file),{readOnly:true});try { const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {name:string}[]; if(tables.some(t=>t.name==='org_cloud_host')) { Assert.ok(!tables.some(t=>t.name==='org_conversations'),'chat transcript entered shared organization'); for(const table of tables.filter(t=>t.name.startsWith('org_'))) Assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM '+table.name).all()),/PRIVATE_HOSTED_PROMPT|PEER_PRIVATE_PROMPT/); } if(tables.some(t=>t.name==='org_conversations')) privateRows+=(db.prepare('SELECT COUNT(*) AS n FROM org_conversations').get() as {n:number}).n; } finally{db.close()} }
- Assert.equal(privateRows,4)
+ Assert.equal(privateRows,5)
  const workspace = async (command:unknown, token='fixture-owner', status=200, extra:Record<string,string>={}) => {
    const response = await fetch(running.base+'/workspace/api',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token,...extra},body:JSON.stringify(command)})
    const value = await response.json() as any
@@ -136,6 +161,7 @@ try {
  await workspace({op:'read'},'fixture-engineer',409)
  for(const asset of ['', 'app.js', 'style.css']) Assert.equal((await fetch(running.base+'/workspace/'+asset)).status,405)
  const catalog = {execution:{provider,model:provider==='claude'?'claude-haiku-5-5':provider==='antigravity'?'gemini-4-neon':'gpt-6.2-astra'},accounts:[{id:'business',service:'fixture',label:'Reviewed fixture account',self_identity:'fixture-self',configuration:'fixture-v1',health:{status:'available'}}],capabilities:[],procedures:[{id:'report',revision:'v1',title:'Prepare a report',description:'Save a private artifact',required:[],instructions:'HOSTED_SELECTED_PROCEDURE. Save and read back the exact artifact. Do not send or publish.'}],selected:['report'],writing:null}
+ catalog.procedures.push({id:'revision',revision:'v2',title:'Reviewing prior results',description:'Check changed evidence',required:[],instructions:'UNSELECTED_BODY'})
  await admin({op:'catalog_replace',scope:owner,account:'business',expected:null,catalog})
  const pending=await workspace({op:'new_session',choice:'executive',previous:null})
  Assert.match(pending.session,/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[a-f0-9]{4}-[a-f0-9]{12}$/)
@@ -159,6 +185,17 @@ try {
  const report=await admin(tool('artifacts_read',{id:'workspace-report',revision:1},pending.session))
  Assert.match(JSON.stringify(report),/Bounded report/)
  Assert.match(JSON.stringify(await fixture(pending.session,'requests')),/HOSTED_SELECTED_PROCEDURE/)
+ const original=JSON.stringify((await fixture(pending.session,'requests'))[0])
+ Assert.match(original,/Reviewing prior results/)
+ Assert.doesNotMatch(original,/UNSELECTED_BODY|When revisiting work/)
+ await fixture(pending.session,'script',{steps:[null]})
+ await api(send('workspace-read','Read only. No changes.','workspace-first'),pending.session)
+ await until(v=>v.conversation.turns.at(-1)?.request==='workspace-read' && v.conversation.turns.at(-1)?.state.status==='completed',pending.session)
+ const follow=JSON.stringify((await fixture(pending.session,'requests')).at(-1))
+ Assert.match(follow,/When revisiting work/)
+ Assert.match(follow,/Leave read-only requests/)
+ Assert.doesNotMatch(follow,/UNSELECTED_BODY/)
+ Assert.equal((await admin(tool('artifacts_read',{id:'workspace-report'},pending.session))).output,report.output)
  const oldDigest=creation.digest
  const newReview=await workspace({op:'new_session',choice:'executive',previous:pending.session})
  await workspace({op:'create_session',session:newReview.session,choice:newReview.choice,previous:pending.session,digest:newReview.digest})
@@ -186,7 +223,7 @@ try {
  state=await workspace({op:'read'})
  Assert.equal(state.sessions.length,2)
  Assert.equal(state.spaces[0].space.state,'archived')
- Assert.equal((await api({op:'read'},pending.session)).conversation.turns.length,1)
+ Assert.deepEqual((await api({op:'read'},pending.session)).conversation.turns.map((turn:{request:string})=>turn.request),['workspace-first','workspace-read'])
  await workspace({op:'archive_space',revision:state.revision,id:'research',archived:false})
  state=await workspace({op:'read'})
  await workspace({op:'space_member',revision:state.revision,id:'research',principal:'engineer',role:null})

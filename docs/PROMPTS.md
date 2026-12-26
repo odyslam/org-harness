@@ -59,6 +59,23 @@ and duplicate checks before recording new work. An absent reference never
 proves absence. Another authorized session can revise a file, and tasks
 created outside a session may have no recorded origin.
 
+When an authorized catalog has additional procedures, the turn includes
+`catalog.unselected`. It lists IDs, revisions, titles and descriptions up to
+`page_items`. Read applicable bodies with `org_procedure_read` at that revision.
+Use the supplied `next` as `after` with `org_catalog_list` for more metadata.
+An index entry never selects a procedure or authorizes an action.
+
+For files in `session_work` the hook asks the model to check the current
+evidence and the maintenance obligations of the request and reviewed procedure.
+If an authorized revision is due, update and verify the same file. Leave
+unrelated files and read-only questions alone. This guides model judgment.
+It does not compare document meaning automatically or force a write.
+
+The [hosted guard](CLOUDFLARE.md#api-admission-and-recovery) supplies the
+available request count at turn start. On acknowledged continuation it also
+asks for reconciliation of current records and receipts. These instructions
+stay separate from user input and shared memory.
+
 A reviewed catalog also supplies a compact map of account IDs to self
 identities beside the selected procedures. This deliberately repeats the
 identity in the stable part of the prompt so it remains available during

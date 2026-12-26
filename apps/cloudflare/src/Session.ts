@@ -58,7 +58,7 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
       ...(remote ? { remote } : {}),
       instructions: [manifest.project_instructions, remote?.instructions].filter(Boolean).join('\n\n'),
       loopGuard: async (invocation, signal) =>
-        await execute({ op: 'guard', invocation }, signal) as Contracts.GuardDecision,
+        await execute({ op: 'guard', invocation, ...(options.budget ? { budget: await options.budget() } : {}) }, signal) as Contracts.GuardDecision,
       tools: {
         call: async (name, input, signal, context) => {
           const reply = await execute({ op: 'tool', root_session_id: session, context, name, input }, signal) as ToolReply
@@ -105,6 +105,7 @@ export declare namespace connect {
     provider?: string
     model?: string
     hand?: Pick<Hand.create.ReturnType, 'bind' | 'remote'>
+    budget?(): Promise<unknown>
     sourceEvent?: unknown
     readback?: unknown
     github?: {

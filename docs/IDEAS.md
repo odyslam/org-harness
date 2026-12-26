@@ -92,7 +92,7 @@ account, source-day or business-destination requirement.
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | F01 | Deliver a work product with a verifiable revision and outstanding dependencies. | [Operating instructions](../packs), versioned [roles](../crates/runtime/desk/src/roles.rs) and the native operator. [B04](#current-evidence) checks a scripted brief revision. | Checked | The [launch trial](#the-first-independent-trial) checks whether a model revises a saved brief and pending draft in place. Human assessment of usefulness remains open. |
-| F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; metadata discovery and exact-revision reads in native loops | Checked | The [matched case](#live-codex-comparison) supplies a selected procedure. The [launch trial](#the-first-independent-trial) leaves a current guide unselected alongside a retired alternative. Assess discovery across more departments. |
+| F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; [bounded discovery](PROMPTS.md#session-continuity) and exact-revision reads in native loops | Checked | The [matched case](#live-codex-comparison) supplies a selected procedure. The [launch trial](#the-first-independent-trial) leaves a current guide unselected alongside a retired alternative. Assess discovery across more departments. |
 | F03 | Prefer reviewed structured sources. Leave browser fallback to the host. | Host-reviewed account/capability catalog, exact installed tool contract validation and explicit health | Intentional | [Tool checks](../crates/org-harness/tests/workflow.rs) respect the installed surface. Exclude automatic browser fallback. The adapter owns account isolation and health. |
 | F04 | General computation, file joins and scripts complement business tools. | [Rust staging](../crates/integrations/workbench/src/artifacts.rs) resolves exact private files and validates a single named output, then saves by revision with readback. Nanocode supplies scratch, shell and remote calls. | Checked | [Local](../apps/local/src/backend/checks.rs) and [hosted](../apps/cloudflare/checks/hand.ts) checks exercise direct tools and Code Mode, including restart on the Worker. Pi supports local computation only. No persistent terminal or automatic redispatch. |
 | F05 | Inspect failures, repair arguments and continue useful work. | Nanocode returns unsupported calls. The [Rust issue adapter](../crates/runtime/harness/src/evidence/github.rs) gives argument and refresh guidance. [Scripted Worker recovery](../apps/cloudflare/checks/github.ts) continues with private readback after a denied read. | Checked | [Portable checks](../checks/github-contract.rs) reject malformed inputs. The installed adapter exercises stale IDs, changed issues, missing tools and denied access. Automatic retries and authority expansion are excluded. M05 covers independent judgment and P15 covers other adapters. |
@@ -234,7 +234,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | C02 | One owner delivers native background-task notifications. | Nanocode native task/subagent runtime | SDK | App-level long background-work acceptance without duplicate reentry |
 | C03 | Never replay dispatched or uncertain effects because a lease expired. | Action reconciliation, task worker attempt records | Checked | Production faults at every remote boundary |
 | C04 | Reply waits match exact messages, can cancel, and distinguish timeout. | One-shot task timer only | Open | Provider-specific watch/match/cancel/expiry lifecycle |
-| C05 | Human/browser waits are not inactivity failures. | [Private receipts and waits](CLOUDFLARE.md#private-receipts-and-waits) in Rust `ConversationLog`. Local HTTP and scripted workerd exercise human and browser waits, scoped paging, interruption, restart, stale reply and revocation. Attached tasks retain separate questions. | Checked | A handoff ends active execution and survives until an authorized next turn. Active turns retain host deadlines. No browser control, automatic approval or suspended live provider request. |
+| C05 | Human/browser waits are not inactivity failures. | [Private receipts and waits](CLOUDFLARE.md#private-receipts-and-waits) in Rust `ConversationLog`. Local HTTP and scripted workerd exercise human and browser waits, scoped paging, interruption, restart, stale reply and revocation. Attached tasks retain separate questions. | Checked | A handoff ends active execution and survives until an authorized next turn. [Hosted request limits](CLOUDFLARE.md#api-admission-and-recovery) block last-call tools and preserve saved drafts across explicit continuation. Active turns retain host deadlines. No browser control, automatic approval or suspended live provider request. |
 | C06 | Use a stable handoff, recent work metadata and account map for a fresh attention check. | [Rust attention](../crates/runtime/desk/src/desk/team/attention.rs) uses scoped tasks, attempt times, action states, planning suppressions, the account map and changed open issues. One fresh tool-free SDK turn runs when needed. | Checked | [Worker checks](../apps/cloudflare/checks/host.ts) cover proposal, silence and separate owner start. [The prompt](../crates/runtime/desk/src/desk/team/attention/context.rs) omits transcripts. Activity alone cannot trigger a proposal. Measure missed changes and items already handled elsewhere. |
 | C07 | Advance sweep anchors only with truthful coverage/effect receipts. | [Import coverage](LOCAL-DESK.md#import-coverage) tracks learning and attention independently. [Issue sweeps](../crates/runtime/harness/src/evidence/github/sweep.rs) check account, page chain, count and identities with `SourceReader`. | Checked | [Portable checks](../checks/attention-contract.rs) reject drift, repeated IDs, stale prefixes, page exhaustion and changed viewers. A prior checkpoint survives a failed sweep. Coverage is independent of model completion and external effects. |
 | C08 | Suppress unchanged backlog; changes may resurface it. | [Private planning](LOCAL-DESK.md#quiet-unchanged-work) filters exact task and draft revisions by project, reason and snooze expiry. Source items retain decisions across unrelated edits. | Checked | [Native/WASM checks](../checks/planning-contract.rs) cover restart, revised drafts, separate projects, restore and stale decisions. Worker HTTP checks cover one member’s recorded task. [Connected checks](../checks/attention-contract.rs) suppress active work, release unrelated title collisions when the blocking task closes and admit new evidence after closure. No automatic approval. |
@@ -706,16 +706,16 @@ The S1–S5 workstreams and S01–S08 space contracts are separate numbering sys
 
 ### Remaining work
 
-The [launch trial](#the-first-independent-trial) exposed two priorities.
+The [launch trial](#the-first-independent-trial) exposed two risks. The
+[hosted guard](CLOUDFLARE.md#api-admission-and-recovery) now protects the
+last model request and signals cancellation on local refusal. The
+[turn context](PROMPTS.md#session-continuity) now surfaces reviewed
+procedure metadata and calls for checking prior work against current evidence.
 
-1. Preserve a path to a finished answer within the model budget. Show the
-   operator when a pending native request requires review. Reconcile actual
-   work before a replacement session can proceed. Keep uncertain writes
-   and [their evidence](TASKS.md#verified-action-waits) separate from retries.
-2. Check whether the current procedure calls for an update to existing
-   work. In returning conversations, a correct answer can leave a stale
-   checklist. Verify the new revision when an update is authorized and
-   required. Keep read-only questions free of incidental edits.
+Verify the boundary between a required update and a read-only answer
+on unseen workflows. Exercise uncertain actions and pre-existing pending
+requests separately. Preserve [receipts](TASKS.md#verified-action-waits)
+and require reconciliation before considering a retry.
 
 Include a long history of terminal actions. The brain now loads a
 [bounded page](PROMPTS.md#draft-awareness) for the bound account. Check

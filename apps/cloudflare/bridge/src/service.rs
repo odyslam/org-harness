@@ -141,6 +141,7 @@ pub enum SessionCommand {
     },
     Guard {
         invocation: nanocode::loop_guard::GuardInvocation,
+        budget: Option<crate::chat::TurnBudget>,
     },
     Policy {
         available: PolicyHooks,
@@ -565,19 +566,22 @@ pub async fn execute(
                         PolicyDecision::Block(reason) => Err(Error::InvalidInput(reason)),
                     }
                 }
-                SessionCommand::Guard { invocation } => {
+                SessionCommand::Guard { invocation, budget } => {
                     use nanocode::loop_guard::LoopGuard;
                     if invocation.session_id != session.as_str() {
                         return Err(Error::AccessDenied);
                     }
                     binding.check_call(&invocation.root_session_id)?;
-                    Ok(serde_json::to_value(
-                        policy
-                            .check(&invocation)
-                            .await
-                            .map_err(|error| Error::InvalidInput(error.to_string()))?,
-                    )?)
+                    let decision = policy
+                        .check(&invocation)
+                        .await
+                        .map_err(|error| Error::InvalidInput(error.to_string()))?;
+                    Ok(serde_json::to_value(match budget {
+                        Some(budget) => budget.apply(&invocation.event, decision),
+                        None => decision,
+                    })?)
                 }
+
                 SessionCommand::Policy {
                     available,
                     mut invocation,

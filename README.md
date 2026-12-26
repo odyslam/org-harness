@@ -21,6 +21,9 @@ and scripted model responses.
   discovery into a private proposal for a member to review.
   The [live launch trial](docs/IDEAS.md#the-first-independent-trial) measures
   saved work, reminders and token use across a late decision change.
+  [Session continuity](docs/PROMPTS.md#session-continuity) connects existing files
+  to current procedures. The [hosted request limit](docs/CLOUDFLARE.md#api-admission-and-recovery)
+  reserves room to report results and requires acknowledgment after interruption.
   The [organizational week](docs/IDEAS.md#organizational-week) defines the larger test.
   [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).

@@ -30,6 +30,9 @@ pub enum StopReason {
     Cancelled,
     Failed,
     HostRestarted,
+    BudgetExhausted,
+    RequestTooLarge,
+    RecoveryRequired,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

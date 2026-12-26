@@ -803,13 +803,26 @@ schedule an alarm to replay it. Only a separately admitted, acknowledged new mes
 opens the native session again and may cancel the single acknowledged entry.
 Unrelated or multiple pending entries stop execution for review.
 
-A turn can exhaust `requests_per_turn` after saving work. In a local
-[launch trial diagnostic](IDEAS.md#request-limit-recovery), acknowledgment
-could not confirm cancellation of the earlier execution. The next user
-message then made no model call. Check the last persisted revision, native
-pending request and any action receipts before proceeding. Preserve the
-original session for reconciliation. Use a reviewed replacement when
-continuation is unavailable. Reconcile an uncertain external effect before considering a retry.
+The [Rust chat host](../apps/cloudflare/bridge/src/chat.rs) counts each
+model request before dispatch. The turn-start guard reports the available
+budget. Once the last request is in flight, a final answer is still valid.
+The pre-tool guard blocks another tool because there is no request left
+to inspect its result. Earlier writes and pending approvals survive.
+
+| Interrupted reason | What to do |
+| --- | --- |
+| `budget_exhausted` | The next model request exceeded `requests_per_turn`. Inspect existing work. Submit a fresh, scoped message with the interrupted ID in both `after` and `acknowledge` if more work is needed. |
+| `request_too_large` | The unsent request exceeded `request_bytes`. Review context size before continuing. A new message alone may exceed the same limit. |
+| `recovery_required` | A continuation stopped before the host observed native admission or a model request. Inspect native pending state and receipts. Preserve the session for review. |
+
+For local budget refusal the bridge records the cause, then signals
+cancellation while the pinned SDK still owns the active request. The refused
+request never goes to the provider. This avoids the [earlier pending-request
+failure](IDEAS.md#request-limit-recovery). It cannot clear a pre-existing
+unconfirmed cancellation. Never resubmit an uncertain effect. Reconcile
+the last saved revision and action receipts before a reviewed replacement.
+Acknowledgment authorizes no external action, approval or memory publication.
+The total session limit, deadlines and attached task permit still apply.
 
 `waitUntil` is host scheduling, not an exactly-once completion guarantee. The deadline
 uses cooperative native cancellation, not a CPU-preemption guarantee.

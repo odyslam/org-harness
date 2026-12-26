@@ -249,7 +249,7 @@ impl TurnContextSource for Brain {
             .await?;
             let record = self.catalog.check(binding).await?;
             let context = context
-                .with_catalog(binding, record.as_ref())?
+                .with_catalog_page(binding, record.as_ref(), self.limits.memory.page_items)?
                 .with_session_work(binding, self.sql.as_ref(), self.limits.memory.page_items)
                 .await?;
             self.authorize().await?;
