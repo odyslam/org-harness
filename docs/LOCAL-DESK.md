@@ -445,7 +445,10 @@ page works unchanged behind Cloudflare Access.
 | Show, edit or forget one | `memory_read`, `memory_write` with `expected`, `memory_forget` |
 | Write a memory | `memory_write` with a new ID; shared notes include `review` |
 
-Every save defaults to **Only me** (`personal`). Project and Organization appear
+The owner can also review [starter procedures](ORGANIZATION-MEMORY.md#starter-procedures)
+through the API. These publish to the organization only.
+
+The memory form defaults to **Only me** (`personal`). Project and Organization appear
 only when `member.membership` grants write access to them; a hosted member added
 from `MEMBERS` can share to their project and only read organization memory.
 Edit and Forget appear only on audiences the member can write. Preferences stay

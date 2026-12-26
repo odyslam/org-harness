@@ -28,11 +28,11 @@ their original IDs.
 
 | Scope | Checked | SDK | Excluded | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Foundation | 87 | 3 | 13 | 103 |
+| Foundation | 88 | 3 | 13 | 104 |
 | Shared spaces | 7 | 0 | 1 | 8 |
 | Backend portability | 6 | 2 | 0 | 8 |
 | Optional CRM | 13 | 0 | 0 | 13 |
-| All capabilities | 113 | 5 | 14 | 132 |
+| All capabilities | 114 | 5 | 14 | 133 |
 
 Use the [verification map](#verification-map) to find each check. The eight
 [research findings](#non-features-to-preserve) are separate from these counts.
@@ -140,6 +140,7 @@ account, source-day or business-destination requirement.
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
 | M16 | Retrieve authorized notes by relevance and check freshness at use. | [Scoped SQL terms](../crates/core/harness/src/memory/store/related.rs), current reads, observation ages and revision checks | Checked | [Native checks](../crates/org-harness/tests/memory.rs) include a guide behind 10,000 partial matches and earlier records without terms. [Worker parity](../apps/cloudflare/checks/pinned-memory.ts) compares physical postings and tool results for metadata and [opening-word lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes), pagination, edits, forgetting and access loss. The [handoff exercise](#memory-across-handoffs) uses 1,000 notes per case. |
 | M18 | Connector-specific learning can improve a reusable guide. | [Connection guides](CATALOG.md#reviewed-connection-guides) compare source references and previous instructions, then require an edited replacement and independent approval. | Checked | The pin changes on approval. A new Worker conversation receives the selected guide. One read adapter and one guide per account. No autonomous catalog changes. |
+| M19 | Offer upgrades to adopted organizational guidance while preserving human edits and deletions. | [Starter procedures](ORGANIZATION-MEMORY.md#starter-procedures) use owner review and scoped SQL fingerprints for the accepted procedure and evidence. | Checked | One bundled procedure. Owners request previews explicitly. No automatic publication or private defaults. |
 
 ## Backend portability
 
@@ -284,7 +285,7 @@ memory or grant recurring authority. See `docs/CRM.md` for setup and recovery.
 | N04 | A single-user design’s global memory and built-in tools were not comprehensive tenant/capability isolation. | Preserve stricter explicit scope and approval checks. |
 | N05 | Best-effort event flush, enqueue receipts and synthetic empty cloud results did not prove execution. | Fail visibly and reconcile; never manufacture successful observations. |
 | N06 | Current source wiring does not establish historical causality for every trace. | Keep implemented, observed, inferred and recommended evidence separate. |
-| N07 | Bundled example preferences and user-authored heartbeat rules are not everyone's defaults. | Transfer mechanisms and provenance, not private values. |
+| N07 | Bundled example preferences and user-authored heartbeat rules are not everyone's defaults. | M19 offers a reviewed team procedure. Personal settings and schedules remain opt-in. |
 | N08 | No matched model/harness comparison establishes identical effectiveness. | Count failures and partial results; do not substitute plumbing checks for task quality. |
 
 ## Conversation boundaries
@@ -326,6 +327,7 @@ workerd and `scripts/check-eval` for scripted model behavior.
 | G08 | [Hand policy](../apps/cloudflare/checks/hand-policy.ts), [authenticated attachment](../apps/cloudflare/checks/hand.ts) and [Team controls](../scripts/check-team). Pi rejects attachment at setup. |
 | Bounded CRM notes | `apps/local/src/crm/checks.rs`: source/context drift, schema/pagination/account checks, exact review, loopback HTTP, native inference, readback and no replay. `scripts/check-crm-parity`: native/WASM state and request contracts. |
 | M09, M18 | [Portable contract](../checks/learning-contract.rs) covers evidence, pause, expiry, concurrent corrections, independent approvals, guide revisions and account drift. [Worker check](../apps/cloudflare/checks/host.ts) exercises member isolation, restart and a fresh Codex turn. |
+| M19 | [Native and WASM](../checks/guidance-contract.rs) compare a simulated prior release with the shipped copy across edits, exact reversion, restart, stale approval, withdrawal and opt-in. [Worker](../apps/cloudflare/checks/host.ts) checks owner review and a second member’s readback. |
 | Hosted memory review and export | `scripts/check-review`: shared native/WASM privacy, input provenance, completion and budget contract; `apps/cloudflare/checks/review.ts`: all four native backends, real workerd alarms, atomic alarm rollback, no automatic replay after SIGKILL, private proposals, approval/readback reconciliation and mid-request revocation; `checks/review-contract.rs`: saved edits, exact correction targets, explicit audience and stale approvals; removed asset routes are refused. |
 | Headless host admission and credentials | `apps/cloudflare/checks/host.ts`: actual Access-authenticated Worker routes with synthetic identity/vault, no assets, owner-only JSON controls, owner-only teammate sign-in days and unsupported setup rejection; `host-tasks.mjs`: mocked transport settlement-only retries, sent restart, exact acknowledgments and no replay (not native task inference); `host-controls.ts`: redacted state, explicit SDK sign-in, cancellation, post-injection authorization and no hidden retry. These are not deployed Access or provider acceptance. |
 | Shared session alarm | `checks/desk-contract.rs` exercises early delivery, ties, recovery and independent deadlines on native and WASM. `host-tasks.mjs` checks exact millisecond deadlines across the WASM bridge and preserves an older acknowledgment through review controls, failed delivery and restart. `host.ts --codex` checks restoration of the exact private review deadline after a seeded acknowledgment drains in the same workerd object, member and task-source refusals, and rejection of approval before editing. |
@@ -446,7 +448,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Private handoffs end execution. Active turns keep total deadlines. Check that a long job survives compaction and reconciles conflicting evidence from any authorized SDK child runs. |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. B12/B19 expose transport and catalog recovery before inference. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
-| E9 distinct memory and learning | M01–M16, M18 and S03 cover scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups by exact target and compares same-title peers privately. M09 and M18 cover one-off sampling. M07 also accepts checked issue evidence for a private proposal. An observed change cannot grant authority. |
+| E9 distinct memory and learning | M01–M16, M18–M19 and S03 cover scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups by exact target and compares same-title peers privately. M09 and M18 cover one-off sampling. M07 also accepts checked issue evidence for a private proposal. An observed change cannot grant authority. |
 | E10 external event levels | C01/C03/C04/T05–T11 cover the task inbox, durable answers and attempt records | The host distinguishes a start signal, a [verified readback](TASKS.md#verified-action-waits), a [direct reply](TASKS.md#direct-reply-watches), an expired watch, a timer and a human answer. It queues only a matching result and records settlement separately. |
 | E11 recurring attention | C06–C11 cover local reminders, independent pauses, owner-approved issue sweeps and separate task continuation | Changes to open issue metadata can produce one private task proposal. No transcript digest, independent check of off-platform resolution or automatic response draft. Test whether the interruption helps before widening access. |
 | E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. P12 excludes hosted transient files. The checks omit compaction crashes, cross-window changes and unsupported formats. |

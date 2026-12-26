@@ -1,3 +1,5 @@
+#[path = "guidance-contract.rs"]
+mod guidance_contract;
 #[path = "space-learning-contract.rs"]
 mod space_learning_contract;
 #[path = "action-wait-contract.rs"]
@@ -962,6 +964,7 @@ async fn health_contract(team: &mut Team, owner: &PrincipalId, peer: &PrincipalI
 }
 
 pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
+    let guidance = Box::pin(guidance_contract::verify(sql.clone())).await?;
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
@@ -1282,7 +1285,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         serde_json::from_value::<Operation>(json!({"op":"snapshot","principal":"owner"})).is_err()
     );
     Ok(
-        json!({"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
+        json!({"guidance":guidance,"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
     )
 }
 #[path = "task-attempts-contract.rs"]

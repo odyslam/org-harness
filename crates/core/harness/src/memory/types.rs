@@ -161,6 +161,24 @@ pub struct SourceReference {
     pub observed_at_ms: Option<i64>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SharedReview {
+    pub evidence: String,
+    pub uncertainty: String,
+}
+
+impl SharedReview {
+    pub fn provenance(self, scope: &Scope, request: &RequestId) -> Provenance {
+        Provenance::MemberReview {
+            principal: scope.principal().clone(),
+            request: request.clone(),
+            evidence: self.evidence,
+            uncertainty: self.uncertainty,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Provenance {
