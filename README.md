@@ -105,7 +105,8 @@ Files retain exact revisions and remain separate from shared memory, message app
 Artifact content is data, never executable instructions.
 See [deliverables](docs/DELIVERABLES.md) for scope, budgets and recovery boundaries.
 
-The local and hosted Team APIs support [space documents](docs/DELIVERABLES.md#space-documents)
+The local and hosted Team APIs support [archive and reopen](docs/LOCAL-DESK.md#archive-and-reopen),
+[space documents](docs/DELIVERABLES.md#space-documents)
 and [space task decisions](docs/TASKS.md#space-task-decisions). Each contributed
 revision records its author. Answering a shared task does not start a worker.
 

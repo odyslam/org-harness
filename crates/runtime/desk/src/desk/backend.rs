@@ -233,6 +233,11 @@ pub enum Operation {
         principal: PrincipalId,
         role: Option<SpaceRole>,
     },
+    ArchiveSpace {
+        id: SpaceId,
+        revision: u64,
+        archived: bool,
+    },
     SpaceWriter {
         space: SpaceId,
         command: Box<SpaceWriter>,
@@ -502,6 +507,7 @@ impl Backend {
             | Operation::TeamInvite { .. }
             | Operation::SpaceCreate { .. }
             | Operation::SpaceMember { .. }
+            | Operation::ArchiveSpace { .. }
             | Operation::SpaceWriter { .. }
             | Operation::SpaceHistory { .. }
             | Operation::SpaceTaskChange { .. }

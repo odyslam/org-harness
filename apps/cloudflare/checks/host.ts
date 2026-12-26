@@ -200,6 +200,13 @@ try {
   await api({ op: 'space_stop', space, request: 'h3' }, member, 409)
   Assert.deepEqual((await api({ op: 'snapshot' })).spaces.map((s: { id: string }) => s.id), [space])
   await api({ op: 'space_messages', space }, token('stranger@example.test'), 403)
+  const archive = { op: 'archive_space', id: space, revision: (await api({ op: 'snapshot' }, member)).spaces[0].revision, archived: true }
+  const archived = await api(archive, member)
+  await api(archive, member, 409)
+  Assert.equal((await api(readOriginal, owner)).contributor, 'owner')
+  await api({ op: 'space_send', space, request: 'blocked', text: 'closed' }, owner, 409)
+  await api(spaceWriter({ ...draftCommand, id: 'blocked' }), member, 409)
+  await api({ ...archive, revision: archived.revision, archived: false }, member)
   const team = await api({ op: 'team' })
   await api({ op: 'team_set', revision: team.revision, principal: 'member', membership: { status: 'revoked' } })
   await api({ op: 'space_messages', space }, member, 401)

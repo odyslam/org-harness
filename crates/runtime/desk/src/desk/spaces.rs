@@ -29,6 +29,7 @@ pub fn list(org: &Organization, principal: &PrincipalId) -> Value {
                 "state": space.state,
                 "owner": space.owner,
                 "role": space.members.get(principal),
+                "revision":org.revision,
                 "can_manage": &space.owner == principal || &org.owner == principal,
                 "members": space.members.iter().map(|(principal, role)| json!({"principal":principal,"role":role})).collect::<Vec<_>>(),
             }))
@@ -218,10 +219,21 @@ pub async fn writer(
         actions::{ActionStore, MessageDraft},
         spaces::SpaceMember,
     };
+    let listing = matches!(command, SpaceWriter::List {});
     let actions = ActionStore::open(sql).await?;
     let org = directory.load().await?;
     let scope = Scope::space(org.organization.clone(), &space);
-    org.space_contributor(&scope, principal).map_err(refused)?;
+    let authorize = |org: &Organization| -> Result<()> {
+        if listing {
+            if org.space_member(&scope, principal).map_err(refused)? != SpaceRole::Contributor {
+                return Err(refused(Error::AccessDenied).into());
+            }
+        } else {
+            org.space_contributor(&scope, principal).map_err(refused)?;
+        }
+        Ok(())
+    };
+    authorize(&org)?;
     let account = &org.space_of(&scope).ok_or(Error::InvalidRecord)?.1.account;
     let actions = actions.scoped(scope.clone());
     let message = |destination, body| MessageDraft {
@@ -316,9 +328,7 @@ pub async fn writer(
         }
     };
     let current = directory.load().await?;
-    current
-        .space_contributor(&scope, principal)
-        .map_err(refused)?;
+    authorize(&current)?;
     if &current
         .space_of(&scope)
         .ok_or(Error::InvalidRecord)?
@@ -598,7 +608,7 @@ pub async fn send(
 
 /// A refusal inside a space is not lost sign-in: hosts answer `AccessDenied`
 /// as expired access. It also does not say whether the space exists.
-fn refused(error: Error) -> Error {
+pub(super) fn refused(error: Error) -> Error {
     match error {
         Error::AccessDenied | Error::NotFound => {
             Error::InvalidInput("no such space, or you cannot do that in it; ask its owner".into())

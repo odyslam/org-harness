@@ -119,9 +119,32 @@ To try it with two people, the owner adds a member with `team_set` and issues
 their link with `team_invite`, then each person opens the preview URL with their
 own `#token=`.
 
+### Archive and reopen
+
+The space owner or organization owner can archive an open space with the
+directory revision shown on its `snapshot.spaces` entry. Use the revision
+returned by the service and `archived: false` to reopen it. Refresh the
+snapshot on a stale revision.
+
+```json
+{"op":"archive_space","id":"planning","revision":4,"archived":true}
+```
+
+Members can still read messages, session IDs and documents. Contributors
+retain read access to the draft list. Membership changes, new messages,
+task decisions, edits and approvals are blocked while archived.
+
+The Team API has no delete command. When a host uses the lower-level Rust
+deletion and purge APIs, a new tombstone clears the name, goal and members.
+The purge transaction retires session IDs before removing their bindings.
+`SessionRegistry::retired_space_sessions` recovers the IDs for a deleted
+space even after a lost purge response. These IDs cannot be rebound. They
+identify native records requiring host cleanup and provide no proof of
+transcript deletion. Earlier purges cannot be reconstructed from this index.
+
 ### Space writers
 
-Only contributors in an open space can use `space_writer`. The Team handler
+Only contributors can use `space_writer`. Archived spaces allow list access only. The Team handler
 derives the account and reviewer. The caller cannot supply a connection,
 grant, impersonated principal or send command.
 

@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS org_harness_sessions (session_id TEXT PRIMARY KEY, binding TEXT NOT NULL)";
-const INSERT: &str = "INSERT INTO org_harness_sessions (session_id, binding) VALUES ($1, $2) ON CONFLICT (session_id) DO NOTHING";
+const RETIRED: &str = "CREATE TABLE IF NOT EXISTS org_retired_space_sessions (session_id TEXT PRIMARY KEY, scope TEXT NOT NULL)";
+const INSERT: &str = "INSERT INTO org_harness_sessions (session_id, binding) SELECT $1,$2 WHERE NOT EXISTS (SELECT 1 FROM org_retired_space_sessions WHERE session_id=$1) ON CONFLICT (session_id) DO NOTHING";
 const SELECT: &str = "SELECT binding FROM org_harness_sessions WHERE session_id = $1";
 const LIST: &str = "SELECT binding FROM org_harness_sessions ORDER BY session_id";
 const FORMAT: u32 = 1;
@@ -38,7 +39,7 @@ impl SessionRegistry {
             binding: binding.clone(),
         })?;
         let rows = self.sql.transaction("org_prepare", &[
-            SqlStatement { sql: "INSERT INTO org_session_starts (session_id, state) SELECT $1, 'prepared' WHERE NOT EXISTS (SELECT 1 FROM org_harness_sessions WHERE session_id = $1) ON CONFLICT(session_id) DO NOTHING", params: vec![binding.session().as_str()] },
+            SqlStatement { sql: "INSERT INTO org_session_starts (session_id, state) SELECT $1, 'prepared' WHERE NOT EXISTS (SELECT 1 FROM org_harness_sessions WHERE session_id = $1) AND NOT EXISTS (SELECT 1 FROM org_retired_space_sessions WHERE session_id = $1) ON CONFLICT(session_id) DO NOTHING", params: vec![binding.session().as_str()] },
             SqlStatement { sql: INSERT, params: vec![binding.session().as_str(), &encoded] },
             SqlStatement { sql: SELECT, params: vec![binding.session().as_str()] },
             recall::index(&scope, binding, &encoded),
@@ -105,6 +106,53 @@ impl SessionRegistry {
         Ok(())
     }
 
+    pub async fn retired_space_sessions(
+        &self,
+        org: &crate::organization::Organization,
+        scope: &Scope,
+        max_bytes: std::num::NonZeroUsize,
+    ) -> Result<Vec<SessionId>, Error> {
+        if org
+            .space_of(scope)
+            .is_none_or(|(_, space)| space.state != crate::organization::SpaceState::Deleted)
+        {
+            return Err(Error::AccessDenied);
+        }
+        let scope = serde_json::to_string(scope)?;
+        let query =
+            "SELECT session_id FROM org_retired_space_sessions WHERE scope=$1 ORDER BY session_id";
+        let rows = self
+            .sql
+            .run(
+                SqlAccess::Read,
+                "spaces.retired",
+                &[SqlStatement {
+                    sql: query,
+                    params: vec![&scope],
+                }],
+            )
+            .await?;
+        let sessions = rows
+            .first()
+            .ok_or(Error::InvalidRecord)?
+            .iter()
+            .map(|row| {
+                let [Some(id)] = row.as_slice() else {
+                    return Err(Error::InvalidRecord);
+                };
+                SessionId::new(id.clone())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let required = serde_json::to_vec(&sessions)?.len();
+        if required > max_bytes.get() {
+            return Err(Error::BudgetExceeded {
+                required,
+                allowed: max_bytes.get(),
+            });
+        }
+        Ok(sessions)
+    }
+
     pub async fn sessions(
         &self,
         scope: &Scope,
@@ -144,6 +192,7 @@ impl SessionRegistry {
     pub async fn open(sql: Arc<dyn Sql>) -> Result<Self, Error> {
         let schema = [
             SCHEMA,
+            RETIRED,
             "CREATE TABLE IF NOT EXISTS org_session_starts (session_id TEXT PRIMARY KEY, state TEXT NOT NULL)",
             recall::INDEX,
             recall::PROGRESS,

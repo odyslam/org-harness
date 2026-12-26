@@ -885,6 +885,28 @@ fn deleting_a_space_removes_its_work_and_keeps_members_private_work() -> Result 
         ));
         let removed = purge(sql.clone(), &deleted, &space(), bytes).await?;
         assert_eq!(removed, vec![bound.session().clone()]);
+        let tombstone = deleted.space_of(&space()).unwrap().1;
+        assert!(tombstone.name.is_empty() && tombstone.goal.is_empty());
+        let reopened = SessionRegistry::open(sql.clone()).await?;
+        assert_eq!(
+            reopened
+                .retired_space_sessions(&deleted, &space(), bytes)
+                .await?,
+            removed
+        );
+        assert!(
+            reopened
+                .retired_space_sessions(&organization, &space(), bytes)
+                .await
+                .is_err()
+        );
+        let reused = binding(
+            scope("alice", "founders"),
+            bound.session().as_str(),
+            "local-imports",
+        )?;
+        assert!(reopened.prepare(&reused).await.is_err());
+        assert!(reopened.register(&reused).await.is_err());
         let receipts = nanocode_durability_core::Sql::run(
             &*sql,
             nanocode_durability_core::SqlAccess::Read,
@@ -903,6 +925,12 @@ fn deleting_a_space_removes_its_work_and_keeps_members_private_work() -> Result 
                 .is_empty()
         );
 
+        assert_eq!(
+            reopened
+                .retired_space_sessions(&deleted, &space(), bytes)
+                .await?,
+            removed
+        );
         assert!(desk.load().await?.sources.is_empty());
         assert!(matches!(
             actions.read(&ActionId::new("intro")?).await,

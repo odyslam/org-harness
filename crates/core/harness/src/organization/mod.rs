@@ -295,6 +295,8 @@ impl Organization {
     pub fn delete_space(&mut self, actor: &PrincipalId, id: &SpaceId) -> Result<Scope, Error> {
         let space = self.manage_space(actor, id)?;
         space.state = SpaceState::Deleted;
+        space.name.clear();
+        space.goal.clear();
         space.members.clear();
         Ok(Scope::space(self.organization.clone(), id))
     }

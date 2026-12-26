@@ -583,18 +583,34 @@ async fn document_contract(
     let original = call(team, peer, read.clone()).await?;
     assert_eq!(original["artifact"]["document"], document);
     assert_eq!(original["contributor"], owner.as_str());
-    let mut org = directory.load().await?;
+    let org = directory.load().await?;
     Box::pin(space_writer_contract(team,owner,peer,&org)).await?;
     let next=Box::pin(space_history_contract(sql.clone(),team,peer,Scope::space(org.organization.clone(),&space))).await?;
-    Box::pin(task_decision_contract(team, sql, Scope::space(org.organization.clone(), &space), owner, peer)).await?;
-    org.archive_space(owner, &space, true)?;
-    directory.save(&org).await?;
+    Box::pin(task_decision_contract(team, sql.clone(), Scope::space(org.organization.clone(), &space), owner, peer)).await?;
+    let archive=json!({"op":"archive_space","id":space,"revision":org.revision,"archived":true});
+    assert!(call(team,peer,archive.clone()).await.is_err());
+    let saved=call(team,owner,archive.clone()).await?;
+    assert!(call(team,owner,archive).await.is_err());
+    let drafts=json!({"op":"space_writer","space":space,"command":{"op":"list"}});
+    assert!(call(team,peer,drafts.clone()).await.is_err());
+    assert_eq!(call(team,owner,drafts).await?["actions"][0]["state"]["review"]["actor"],owner.as_str());
+    assert!(call(team,owner,json!({"op":"space_writer","space":space,"command":{"op":"dismiss","id":"notice","revision":2,"reason":"archive"}})).await.is_err());
     write["command"]["write"]["expected"] = 1.into();
     assert!(call(team, owner, write).await.is_err());
     assert_eq!(call(team, peer, read).await?, original);
     assert!(call(team,peer,next).await.is_err());
     let list=json!({"op":"space_history","space":space});
     assert_eq!(call(team,peer,list).await?,json!({"sessions":["space-a","space-b"],"next":null}));
+    call(team,owner,json!({"op":"archive_space","id":space,"revision":saved["revision"],"archived":false})).await?;
+    let mut org=directory.load().await?;
+    let scope=org.delete_space(owner,&space)?;
+    let deleted=directory.save(&org).await?;
+    let max=Policy::local()?.workspace_bytes;
+    let ids=Box::pin(spaces::purge(sql.clone(),&deleted,&scope,max)).await?;
+    assert_eq!(ids.len(),4);
+    let reopened=SessionRegistry::open(sql).await?;
+    assert_eq!(reopened.retired_space_sessions(&deleted,&scope,max).await?,ids);
+    assert!(reopened.sessions(&scope,max).await?.is_empty());
     Ok(())
 }
 

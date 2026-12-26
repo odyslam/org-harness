@@ -617,6 +617,10 @@ pub async fn purge(
         });
     }
     for session in &sessions {
+        statements.push(SqlStatement{
+            sql:"INSERT INTO org_retired_space_sessions (session_id,scope) SELECT $1,$2 WHERE EXISTS (SELECT 1 FROM org_harness_sessions WHERE session_id=$1)",
+            params:vec![session.as_str(),&scope],
+        });
         for sql in [
             "DELETE FROM org_session_starts WHERE session_id = $1",
             "DELETE FROM org_session_recall WHERE session_id = $1",

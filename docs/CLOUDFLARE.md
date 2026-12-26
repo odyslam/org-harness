@@ -308,7 +308,8 @@ as host configuration. The Worker forwards the configuration separately from
 the public operation. Rust validates each grant on preview and approval.
 No credential or external dispatch is involved.
 
-The Team API exposes the [space session catalog](LOCAL-DESK.md#space-history).
+The Team API supports [archive and reopen](LOCAL-DESK.md#archive-and-reopen)
+and exposes the [space session catalog](LOCAL-DESK.md#space-history).
 The hosted desk does not create space agent sessions. A space containing only
 human messages has no session IDs. Read the messages with `space_messages`. The
 service's space-scope execution refusal stays in place. Management controls do not

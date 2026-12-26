@@ -629,6 +629,19 @@ impl Team {
                 principal: target,
                 role,
             } => super::spaces::member(&self.directory, org, principal, space, target, role).await,
+            Operation::ArchiveSpace {
+                id,
+                revision,
+                archived,
+            } => {
+                if org.revision != revision {
+                    return Err(Error::RevisionConflict.into());
+                }
+                org.archive_space(principal, &id, archived)
+                    .map_err(super::spaces::refused)?;
+                let saved = self.directory.save(&org).await?;
+                Ok(json!({"revision":saved.revision}))
+            }
             Operation::SpaceWriter { space, command } => {
                 Box::pin(super::spaces::writer(
                     self.sql.clone(),

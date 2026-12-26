@@ -344,7 +344,17 @@ try:
     print('PASS space writer: host-only grant, attributed approval, edit invalidation and revocation without dispatch')
     assert as_member(other3,read_head)['contributor']=='other'
     assert as_member(other3,read_one)['contributor']=='writer'
-    print('PASS space files: attributed revisions, member isolation, stale edits, removal and restart')
+    entry=as_member(other3,{'op':'snapshot'})['spaces'][0]
+    archive={'op':'archive_space','id':space,'revision':entry['revision'],'archived':True}
+    archived=as_member(other3,archive)
+    as_member(other3,archive,409)
+    as_member(other3,edit_file(2,'Closed'),409)
+    assert as_member(other3,read_one)['contributor']=='writer'
+    stop();start()
+    other3=invite('other')
+    assert as_member(other3,{'op':'snapshot'})['spaces'][0]['state']=='archived'
+    as_member(other3,dict(archive,revision=archived['revision'],archived=False))
+    print('PASS space files: attributed revisions, member isolation, stale edits, removal, archive and restart')
     after_restart=as_member(other3,{'op':'space_messages','space':space})['messages']
     assert [m['request'] for m in after_restart]==['m1','m2','ask'] and after_restart[1]['sender']=='writer'
     assert [m['principal'] for m in as_member(other3,{'op':'snapshot'})['spaces'][0]['members']]==['other','reader']
