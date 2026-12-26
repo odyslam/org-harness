@@ -287,6 +287,10 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let enable=command(&sql,json!({"op":"control","identity":who,"command":{"op":"enable","revision":0,"policy":policy}})).await?;
     assert_eq!(enable["state"]["phase"]["status"], "scheduled");
     let start = command(&sql, json!({"op":"alarm","process":"host-one"})).await?;
+    let instructions = start["dispatch"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains(org_harness::memory::review::INSTRUCTIONS));
+    assert!(instructions.contains("separate responsibilities"));
+    assert!(instructions.contains("how to check it before use"));
     let parameters = |name: &str| {
         &start["dispatch"]["tools"]
             .as_array()

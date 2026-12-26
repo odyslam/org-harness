@@ -60,7 +60,7 @@ fn guidance(names: &[&str], catalog: bool) -> String {
         ),
         (
             &["memory_search", "memory_read"][..],
-            "For organizational conventions and private preferences use memory_read with the index ID and space. For gaps use memory_search with preview=true and distinctive terms, aliases or alternate wording. Read competing matches. Prefer a clear current primary source or corroboration. Flag unresolved conflicts and ask before changing guidance. Verify the same subject and effective dates before treating a difference as a correction. A remembered procedure is not an executable skill.",
+            "For organizational conventions and private preferences use memory_read with the index ID and space. For gaps use memory_search with preview=true and distinctive terms, aliases or alternate wording. Read competing matches. Prefer a clear current primary source or corroboration. Flag unresolved conflicts and ask before changing guidance. Match names to the subject and scope of the rule. Check whether a decision applies yet. Preserve conditions and flag any unverified trigger. A remembered procedure is not an executable skill.",
         ),
         (
             &["org_sources_search", "org_sources_read"][..],

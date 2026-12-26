@@ -248,6 +248,9 @@ fn memory_recall_is_opt_in_scoped_bounded_and_preserves_the_canonical_record() -
             .remove("recall")
             .ok_or("missing recall")?;
         assert_eq!(annotated, legacy);
+        let guidance = recall["guidance"].as_str().unwrap();
+        assert!(guidance.contains("scope behind each name"));
+        assert!(guidance.contains("cannot prove completion or activation"));
         assert_eq!(recall["evidence"]["kind"], "inference");
         assert_eq!(recall["evidence"]["uncertainty"], "Still a hypothesis");
         assert!(
