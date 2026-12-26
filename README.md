@@ -123,6 +123,8 @@ checks when the reviewer should [leave a note alone](docs/ORGANIZATION-MEMORY.md
 The [handoff exercise](docs/IDEAS.md#memory-across-handoffs) follows a correction
 through review and restart into a colleague’s existing draft.
 The [weak-label exercise](docs/IDEAS.md#weak-labels-and-conflicting-evidence)
-covers harder searches and a competing edit during approval. All exercises
-use synthetic organizations. Real workloads and production deployments
-need separate validation.
+covers harder searches and a competing edit during approval. Its
+[frozen rerun](docs/IDEAS.md#scope-and-effective-conditions) distinguishes
+the reviewer’s conditional proposal from what a member publishes.
+All exercises use synthetic organizations. Real workloads and production
+deployments need separate validation.

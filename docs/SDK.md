@@ -506,6 +506,15 @@ editing and before approval, restart and verify the conflict, refusal of
 a blind retry and use of the intervening revision. Test connector drift
 separately with the [portable source checks](../checks/correction-contract.rs).
 
+For a [frozen rerun](IDEAS.md#scope-and-effective-conditions), verify the
+case, grader, driver, host and runtime hashes. Record the new harness build.
+Inspect the private proposal, the member’s edited copy and the returning
+colleague’s draft separately. The script checks routing terms and replaces
+qualifying proposals with a standard copy. It does not grade the rationale
+for combining labels or require a prerequisite to survive publication.
+A fresh edit can also surface the guide ID in the foreground index.
+Report the first read separately from the first search rank.
+
 ## Changing a dependency
 
 1. Find the actual consumer in the [crate map](../crates/README.md) or

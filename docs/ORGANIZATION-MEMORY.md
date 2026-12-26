@@ -132,13 +132,23 @@ The model reads the relevant bodies and nearby human context to judge meaning.
 | Evidence | Reviewer response |
 | --- | --- |
 | Different words, same obligation | Leave the note alone. An extra example or one-time exception rarely changes a standing rule. |
-| Similar names | Check role, project and account against competing notes. Ask once if identity remains unclear. |
+| Several names | Check how the guide applies the rule across roles, projects and accounts. Preserve an existing common rule unless evidence distinguishes responsibilities. Never merge records on name alone. Ask once if scope remains unclear. |
+| A decision depends on a date or event | Keep the condition and its verification step in the rule. A signature can confirm the decision without proving the event occurred. Avoid guessing an interim rule. |
 | Lasting change for one subject | Propose the complete replacement against the exact revision. Preserve the reason, other conditions and exceptions. |
 | Doubtful durability | Ask whether the change should apply again. Leave the note alone until clarified. |
 | Competing sources | Check scope, dates and whether a final decision supersedes a proposal. Prefer clear primary evidence or corroboration. When both directives still apply and disagree, ask which governs and leave memory unchanged. |
 
-These are model decisions. A comparison cannot merge notes, authorize an
-action or guarantee detection. See the [live exercise](IDEAS.md#semantic-memory-review).
+The reviewer puts the old rule and the reason for changing it in the private
+conflict explanation. Open questions go in the proposal’s uncertainty field.
+The standing rule must make sense without either. During approval, check
+that **the edited copy** preserves the intended scope and any prerequisite.
+The next colleague sees that copy. A condition left only in private review
+is lost to them.
+
+At recall, check the subject and verify any trigger against current authorized
+evidence before acting. These are [model judgments](IDEAS.md#scope-and-effective-conditions).
+The Rust harness checks access and SQL revisions. Neither check establishes
+that two names refer to one team or that a business event occurred.
 
 For a targeted correction, the issue, import and private conversation tools
 return `unchanged` when the replacement repeats the existing body. The

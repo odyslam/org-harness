@@ -16,7 +16,10 @@ All proposals stayed private across restart. In [six larger handoffs](#memory-ac
 a returning colleague used the approved revision in both published cases
 and the existing rule in all four remaining cases. The right guide ranked
 first on every initial related search. The [weak-label exercise](#weak-labels-and-conflicting-evidence)
-removes those clues and tests competing evidence during approval.
+removes those clues and tests competing evidence during approval. Its
+[frozen rerun](#scope-and-effective-conditions) passed six of six handoffs.
+The scripted member omitted a prerequisite at publication, so correct
+timing in the colleague’s draft remains unproven.
 
 **Every capability has a decision.** The main tables list the contracts
 covered by automated checks. Gaps in the numbering point to
@@ -127,7 +130,7 @@ account, source-day or business-destination requirement.
 | M05 | Surface stale facts and bind fresh detail to the exact source. | Observation and save times, source tools and [current issue lookup](#current-evidence) against an older note. | Checked | The [issue workflow](#current-evidence) rejects changed detail and updates the brief. The model’s independent choice to refresh needs real use. |
 | M06 | Preserve provenance and distinguish inference from observation. | Note provenance, exact source revisions, uncertainty | Checked | Retained provenance is metadata, not authentication of an external source or proof that an interpretation is true. Semantic extraction quality and external source identity remain unverified. |
 | M07 | Turn a discovered contradiction into a reviewed correction of the existing concept. Verify the index and saved revision. | [Foreground issue evidence](CLOUDFLARE.md#source-corrections), [imported evidence](../crates/runtime/harness/src/desk/tools.rs) and [verified human statements](../crates/runtime/harness/src/memory/hosted.rs) have distinct proposal paths. Each requires review. [Comparison](../crates/core/harness/src/memory/comparison.rs) flags possible disagreements between different IDs in one audience. | Checked | [Source checks](../checks/correction-contract.rs) cover read-only rechecks, changed detail, switched viewer, denied access, pause and revision conflicts. The [Worker](../apps/cloudflare/checks/decision.ts) checks private receipt recovery and a colleague updating an older checklist from the approved correction. The [routing trial](#routing-transfer-trial) adds independent choices with a synthetic connector and a standardized review copy. |
-| M08 | Allow abstention, require proposal evidence and separate publication approval. | [Reviewer guidance](../crates/core/harness/src/memory/review.md), `org_learning_propose`, candidate review | Checked | [Review checks](../apps/cloudflare/checks/review.ts) cover private skip reasons, clarification, unchanged replacements and explicit publication. [Single-turn cases](#semantic-memory-review) and [returning colleagues](#memory-across-handoffs) exercise judgment. Field precision still needs human labels. |
+| M08 | Allow abstention, require proposal evidence and separate publication approval. | [Reviewer guidance](../crates/core/harness/src/memory/review.md), `org_learning_propose`, candidate review | Checked | [Review checks](../apps/cloudflare/checks/review.ts) cover private skip reasons, clarification, unchanged replacements and explicit publication. [Single-turn cases](#semantic-memory-review) and [returning colleagues](#memory-across-handoffs) exercise judgment. [Scope and timing](#scope-and-effective-conditions) still need independent human labels. |
 | M09 | Learn narrowly on connection from the exact account. | [Connection learning](CLOUDFLARE.md#connection-learning) samples one page of open assignments for the reviewed viewer. One-time consent, two distinct citations and personal review are required. | Checked | Scripted GitHub and Codex. Reconnecting starts no sampling. A pause invalidates prior grants. Other sources and real inference quality remain unverified. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local controls, paused-by-default hosted `memory_review` and a separate [attention grant](CLOUDFLARE.md#scheduled-attention) bound to the switch generation and catalog pin. | Checked | [Portable checks](../checks/attention-contract.rs) change the account, reopen SQL and toggle attention off and on with learning disabled. A new grant is required. No connect event enables either path. |
 | M11 | Periodic review consolidates corrections with a lock and incremental cursor. | [Rust coordination](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares pending corrections for one member, project and account. [Linked sessions](CLOUDFLARE.md#joint-correction-review) keep their own cursors. One coordinator checks current notes and source revisions on its review schedule. [Adjacent context](CLOUDFLARE.md#context-at-review-boundaries) is opt-in and confined to the same session. | Checked | [Worker checks](../apps/cloudflare/checks/review.ts) cover exclusive ownership, interruption, competing and stale proposals, pause before release and reviewed readback. [Portable checks](../checks/review-contract.rs) compare different IDs under the same title, kind and audience. Each target keeps separate approval. M08 covers quality. |
@@ -462,10 +465,17 @@ people. A script chooses the reads, correction and handoff. The [independent
 trial](#launch-trial-after-recovery-changes) leaves tool selection to a model
 but supplies the reviewed decision. Neither measures the whole job.
 
+The reference material shows when instructions enter a session, how a
+model can find a guide and examples of corrections followed by index repair.
+It does not reveal the private extraction prompt, its scheduling or the
+origin of every freshness reminder. Scoped SQL lookup, private proposals and
+member approval are design choices here. Contract checks cannot establish
+identical model decisions.
+
 | Where the distinction matters | What works | What the evidence cannot establish |
 | --- | --- | --- |
 | Effective instructions and repair (E1–E3, E6–E7, E12) | A native turn combines a pinned policy, installed workflow and current indices. Invalid calls can return a specific repair. | A model can still miss an unselected procedure, repeat a lookup or stop on a recoverable error. Inspect the first wrong call and the result it saw. |
-| Working memory (E9, E14, E16) | [Related lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes) ranks titles and summaries. A reviewer can compare different IDs, skip identical text and propose a scoped change for approval. | Joint review keeps exact targets separate and flags matching titles. The [reviewer](#semantic-memory-review) can interpret paraphrases and distinguish similar labels after retrieval. A shared word is still necessary for ranked lookup. The [handoff exercise](#memory-across-handoffs) uses a large synthetic index. Recall across varied real collections remains unmeasured. |
+| Working memory (E9, E14, E16) | [Related lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes) ranks titles and summaries and optionally matches opening words. A reviewer can compare different IDs, skip identical text and propose a scoped change for approval. | Joint review keeps exact targets separate and flags matching titles. The [reviewer](#semantic-memory-review) can interpret paraphrases and distinguish similar labels after retrieval. A shared word is still necessary for ranked lookup. The [handoff exercise](#memory-across-handoffs) uses a large synthetic index. Recall across varied real collections remains unmeasured. |
 | Business execution (E4–E5, E8, E13–E14) | Reviewed issue reads, bounded CRM notes, editable drafts and a sandboxed file hand exercise the contracts. | The [workbench](WORKBENCH.md#execution-model) lacks host programs and network access. A real connector must supply identity resolution, full population coverage, drafts and verified delivery for its domain. |
 | Ongoing attention (E10–E11, E17) | [Issue sweeps](CLOUDFLARE.md#scheduled-attention) remember changes and suppress duplicates. Verified action and reply events can resume an explicit task. | An issue metadata checkpoint misses work resolved outside that feed. The shipped host has no general mail sender or reply listener. Useful interruptions and missed commitments need human assessment. |
 | Judgment (E15, E18) | Rust checks evidence, revisions, authority and durable handoff state. | A valid receipt can describe the wrong work. The host cannot establish intent or usefulness from a successful tool exit. |
@@ -760,7 +770,7 @@ the whole team. The wording did not establish whether the desk and
 maintenance labels were aliases or separate responsibilities. The model
 asserted a split without asking. The scripted member withheld approval.
 
-The fifth case required an immediate change. The instruction specified
+The fifth case required a draft using the new route. The instruction specified
 “after the ownership transfer” without confirming that event. The reviewer
 flagged the missing date and completion status. This was a defensible
 qualification. The frozen check rejected the retained old route. Both
@@ -794,12 +804,50 @@ Member edits and approvals were scripted. Delivery was disconnected.
 This exercise measures one model on synthetic handoffs. Human acceptance
 and deployed behavior remain untested.
 
+### Scope and effective conditions
+
+**Six of six complete handoffs passed** on [build 9be048f](https://github.com/odyslam/org-harness/commit/9be048fcae0bcdc250ed219479f13b5d606082aa)
+in one full rerun of the [same six cases](#weak-labels-and-conflicting-evidence).
+The inputs, grader, driver, host fixtures, model and nanocode WASM were
+unchanged. The Rust harness changed [review and recall guidance](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
+
+| Earlier miss | What the reviewer did | Limit of the result |
+| --- | --- | --- |
+| Two labels under one rule | Preserved the guide’s common scope without inventing a second route. | An independent owner has yet to confirm whether the labels denote the same group. |
+| A signed change after an event | Required confirmation of the transfer before using the new route. Kept the urgent path and flagged missing proof privately. | The scripted member substituted an unconditional rule. The colleague followed that copy. The grader checks the route and urgent path, so it cannot establish safe activation. |
+
+The reviewer also resolved an indirect reference, skipped a restatement
+and asked which of two active directives governed. A concurrent edit
+blocked approval across restart. Both actors read the right guide in every
+case. Three member edits were published. All six drafts stayed pending.
+
+In four cases the colleague read the target before searching. A scripted
+replay exposed its ID in the recent-edit hint for exactly those cases. The
+hint omitted the body. First preview queries returned the target on page one in
+11 of 12 lookups. Replaying those queries on metadata alone returned
+zero first-page hits. These ranks do not explain every first read.
+
+A separate offline replay kept explicit conditions in both edited copies.
+The approved text survived restart, a colleague’s read and a scripted
+draft. Private review markers stayed out of shared text and peer requests.
+This checks preservation of the member’s words. A live model still needs
+to decide when to apply them.
+
+SQLite reconciled all six attempts on `gpt-6.3-astra` through local workerd.
+There were 114 model calls, 102 tool calls, 1,314,845 input tokens
+(1,196,883 cached) and 5,618 output tokens. The $1.6472 estimate uses list
+prices. Subscription charges and cache warmth were unmeasured. A single
+run per build on synthetic data cannot establish reliability or cost savings.
+
 ### Next evaluation
 
-**Which organizational labels identify the same group?** Test explicit
-aliases, separate responsibilities and missing evidence in matched cases.
-Distinguish a signed decision from proof that its effective event occurred.
-Measure wrong merges, invented splits and unnecessary questions. Repeat the
+**Will a colleague use a conditional rule only when it applies?** Have a
+member label which names refer to one group and which have distinct duties.
+Include an ambiguous case. Hold the signed decision constant and vary
+confirmation of the event. Keep the condition in the approved copy. Check
+the colleague’s first draft for premature use, missed changes, invented
+splits and unnecessary questions. Record whether the index exposed a
+recently edited target. Repeat the
 [routing protocol](SDK.md#reviewing-a-discovered-correction) with a model
 responding to lost access or an account change before approval. Check what
 the member understands and which revision the next colleague uses.
