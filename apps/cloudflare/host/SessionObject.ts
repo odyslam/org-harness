@@ -55,7 +55,8 @@ export class SessionObject extends DurableObject<Env> {
       const setup = await this.#setup()
       const local = this.#history()
       return Chat.create({ ...this.#options(setup),
-        connection: { ...GitHub.connection(this.env, this.ctx.storage), history: {
+        // A space's agent never uses a member's connectors.
+        connection: { ...(setup.binding.context.scope.principal.startsWith('space:') ? {} : GitHub.connection(this.env, this.ctx.storage)), history: {
           bind: local.bind,
           read: async ({ target_session, read }, signal) => {
             signal.throwIfAborted()

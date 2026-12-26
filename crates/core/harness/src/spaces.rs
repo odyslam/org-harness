@@ -337,6 +337,28 @@ const POST: &str = "INSERT INTO org_space_messages (space, seq, request, record)
 const POSTED: &str =
     "SELECT CAST(seq AS TEXT), record FROM org_space_messages WHERE space = $1 AND request = $2";
 const PAGE: &str = "SELECT CAST(seq AS TEXT), record FROM org_space_messages WHERE space = $1 AND seq > CAST($2 AS INTEGER) ORDER BY seq LIMIT CAST($3 AS INTEGER)";
+const REFUSALS: &str = "CREATE TABLE IF NOT EXISTS org_space_refusals (space TEXT NOT NULL, request TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(space, request))";
+const REFUSE: &str = "INSERT INTO org_space_refusals (space, request, reason) SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM org_space_messages WHERE space = $1 AND request = $2) ON CONFLICT(space, request) DO UPDATE SET reason = excluded.reason";
+const REFUSED: &str = "SELECT request, reason FROM org_space_refusals WHERE space = $1 AND request IN (SELECT value FROM json_each($2))";
+
+/// Why the space's agent did not take a message that mentioned it. Hosts record
+/// one so members see what to do instead of a guess.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refusal {
+    /// No model is signed in on this host.
+    NoModel,
+    /// The host could not confirm the model sign-in.
+    ModelUnconfirmed,
+    /// The agent was answering another message in this space.
+    Busy,
+    /// The conversation since the agent's last reply does not fit one request.
+    TooLong,
+    /// The space's session or the host used up its reply budget.
+    TurnLimit,
+    /// The turn could not start for another reason; the host logged it.
+    Failed,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -391,13 +413,81 @@ impl SpaceMessages {
         sql.run(
             SqlAccess::Schema,
             "space_messages.schema",
-            &[SqlStatement {
-                sql: MESSAGES,
-                params: vec![],
-            }],
+            &[
+                SqlStatement {
+                    sql: MESSAGES,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: REFUSALS,
+                    params: vec![],
+                },
+            ],
         )
         .await?;
         Ok(Self { sql })
+    }
+
+    /// Records why the agent did not take the message `request`. A later
+    /// reason replaces an earlier one; a reply, once recorded, takes precedence.
+    pub async fn refuse(
+        &self,
+        space: &Scope,
+        request: &RequestId,
+        reason: Refusal,
+    ) -> Result<(), Error> {
+        let key = serde_json::to_string(space)?;
+        let reason = serde_json::to_value(reason)?;
+        let reason = reason.as_str().ok_or(Error::InvalidRecord)?;
+        self.sql
+            .transaction(
+                "space_messages.refuse",
+                &[SqlStatement {
+                    sql: REFUSE,
+                    params: vec![&key, request.as_str(), reason],
+                }],
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// The recorded refusals among `requests`. It checks no access; `page` does.
+    pub async fn refusals(
+        &self,
+        space: &Scope,
+        requests: &[&RequestId],
+    ) -> Result<std::collections::BTreeMap<RequestId, Refusal>, Error> {
+        if requests.is_empty() {
+            return Ok(Default::default());
+        }
+        let key = serde_json::to_string(space)?;
+        let list = serde_json::to_string(requests)?;
+        let rows = self
+            .sql
+            .run(
+                SqlAccess::Read,
+                "space_messages.refusals",
+                &[SqlStatement {
+                    sql: REFUSED,
+                    params: vec![&key, &list],
+                }],
+            )
+            .await?;
+        rows.first()
+            .ok_or(Error::InvalidRecord)?
+            .iter()
+            .map(|row| {
+                let field = |i: usize| {
+                    row.get(i)
+                        .and_then(Option::as_deref)
+                        .ok_or(Error::InvalidRecord)
+                };
+                Ok((
+                    RequestId::new(field(0)?)?,
+                    serde_json::from_value(serde_json::Value::String(field(1)?.into()))?,
+                ))
+            })
+            .collect()
     }
 
     /// Appends `text` from `sender`. Retrying the same request with the same
@@ -600,6 +690,7 @@ pub async fn purge(
         "DELETE FROM org_artifact_heads WHERE scope = $1",
         "DELETE FROM org_artifact_versions WHERE scope = $1",
         "DELETE FROM org_space_messages WHERE space = $1",
+        "DELETE FROM org_space_refusals WHERE space = $1",
     ]
     .into_iter()
     .map(|sql| SqlStatement {

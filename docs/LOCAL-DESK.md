@@ -373,7 +373,13 @@ A contributor's message that names `@agent` as a word asks the space's agent.
 `space_messages` marks it `mention: true` and adds `reply`, shaped like a
 conversation turn's `state`: `running` with `stage` and `partial`, `completed`
 with `answer`, `interrupted` with `reason`, or `unavailable` when no agent took
-it. Any contributor can stop a running reply with `space_stop {space, request}`.
+it. An `unavailable` reply carries the `reason` the host recorded: `no_model`
+(no model is signed in), `model_unconfirmed` (the host could not confirm the
+sign-in), `busy` (another reply was running), `too_long` (the conversation since
+the last reply exceeds one request), `turn_limit` (the host's reply budget is
+spent) or `failed` (the turn could not start; the host logged why). A mention
+without a reason predates recorded refusals. Any contributor can stop a running
+reply with `space_stop {space, request}`.
 
 The agent runs in the space's own session, created on the first mention, with
 the space's account, organization memory and the space's notes, never a member's
@@ -382,7 +388,9 @@ colleagues' messages since its last reply. The harness records the sender of eac
 turn and rechecks, before every provider request and tool call, that the sender
 is still an active member and a contributor of the open space; removing or
 revoking them stops the reply. The desk runs one model turn at a time, so a
-mention during another reply posts as `unavailable`; mention again to retry. An
+mention during another reply posts as `unavailable` with reason `busy`; mention
+again when it finishes. The [host Worker](CLOUDFLARE.md#hosted-workspace-api)
+runs the same turn in the space session's own object. An
 interrupted reply stays visible and the next mention continues without replaying it.
 
 It needs foreground chat enabled (`DESK_CHAT_AUTHORIZE` and a model) and shares

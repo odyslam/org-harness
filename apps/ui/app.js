@@ -264,7 +264,16 @@ function renderChoices(offer) {
     return b;
   }));
 }
-const UNAVAILABLE = 'The agent did not answer: no model is connected here, it was busy with another reply, or this host does not run agents in spaces. Mention @agent again to retry.';
+// Why the agent did not take a mention, as the host recorded it, and what to do next.
+const UNAVAILABLE = {
+  no_model: () => owner ? 'The agent did not answer because no model is signed in. Connect a model plan with the model button above, then mention @agent again.' : 'The agent did not answer because no model is signed in. Ask the organization owner to connect a model plan, then mention @agent again.',
+  model_unconfirmed: () => 'The agent did not answer because the host could not confirm the model sign-in. The organization owner should check the model plan, then mention @agent again.',
+  busy: () => 'The agent did not answer because it was still replying to an earlier message here. When that reply finishes, mention @agent again.',
+  too_long: () => 'The agent did not answer because the messages since its last reply are too long for one request. Mention @agent again with a shorter message.',
+  turn_limit: () => 'The agent did not answer because it reached its reply limit on this host. Ask the organization owner to raise the limit.',
+  failed: () => 'The agent could not start a reply. Mention @agent again. If this repeats, ask the organization owner to check the host logs.',
+};
+const unavailable = reason => (UNAVAILABLE[reason] || (() => 'The agent did not answer this message. Mention @agent again to ask it.'))();
 const REASON = {cancelled: 'You stopped this reply.', failed: 'This reply failed before it finished.', host_restarted: 'The desk restarted before this reply finished.'};
 
 // Small Markdown subset, built as DOM nodes so model output can never inject markup.
@@ -619,7 +628,7 @@ function render(jump = false) {
       thread.append(node('div', 'status error', REASON[reason] || 'This reply did not finish.'));
       if (partial) { const more = node('details', 'partial'); more.append(node('summary', undefined, 'Show what it wrote before stopping'), markdown(partial)); thread.append(more); }
     }
-    if (status === 'unavailable') thread.append(node('div', 'status', UNAVAILABLE));
+    if (status === 'unavailable') thread.append(node('div', 'status error', unavailable(reason)));
     const started = chat ? threadsOf(chat).filter(c => c.origin === turn.request) : [];
     if (started.length) { const cards = node('div', 'thread-cards'); cards.append(...started.map(threadCard)); thread.append(cards); }
     if (shown) thread.append(meta(answer));

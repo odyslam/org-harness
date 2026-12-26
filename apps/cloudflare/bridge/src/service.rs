@@ -9,6 +9,7 @@ use org_harness::{
     memory::{MemoryLimits, MemoryMutation, MemoryStore},
     organization::{Membership, OrganizationStore},
     prompt::{HarnessPolicy, PolicyDecision, PolicyHooks, PolicyInvocation},
+    spaces::SpaceTurns,
     tasks::{TaskAttempts, TaskBindingFactory, TaskChange, TaskTools},
 };
 use org_harness_desk::desk::learning::observation;
@@ -219,11 +220,29 @@ pub async fn execute(
         | Command::Member { scope, .. }
         | Command::Session { scope, .. } => scope,
     };
-    if requested_scope.principal().as_str().starts_with("space:")
-        || requested_scope.project().as_str().starts_with("space:")
+    // A space scope admits only its agent's own turn: the session commands that
+    // run one, without member connectors, task execution, hands or memory review.
+    if (requested_scope.principal().as_str().starts_with("space:")
+        || requested_scope.project().as_str().starts_with("space:"))
+        && !matches!(&command, Command::Session {
+            command,
+            github: None,
+            readback: None,
+            source_event: None,
+            ..
+        } if matches!(**command,
+            SessionCommand::Installation { .. }
+                | SessionCommand::Manifest {}
+                | SessionCommand::ConversationAuthorize { .. }
+                | SessionCommand::Guard { .. }
+                | SessionCommand::Policy { .. }
+                | SessionCommand::HistoryValidate { .. }
+                | SessionCommand::Lifecycle { .. }
+                | SessionCommand::Tool { .. }
+                | SessionCommand::BeforeTool { .. }))
     {
         return Err(Error::InvalidInput(
-            "shared-space host admission is not installed; no execution or data access permitted"
+            "a space scope admits only its agent's turn; no other execution or data access permitted"
                 .into(),
         ));
     }
@@ -373,8 +392,19 @@ pub async fn execute(
                 .await?
                 .load(&scope, &session)
                 .await?;
-            let brain =
-                Arc::new(Brain::open(sql.clone(), owner, binding.clone(), limits.into()).await?);
+            let mut brain = Brain::open(sql.clone(), owner, binding.clone(), limits.into()).await?;
+            let space = current.space_of(&scope).is_some();
+            if space {
+                // A space session acts only inside a contributor's admitted turn,
+                // and every check rechecks that sender's role in the space.
+                let turn = SpaceTurns::open(sql.clone())
+                    .await?
+                    .open_turn(&session)
+                    .await?
+                    .ok_or(Error::AccessDenied)?;
+                brain = brain.for_space_turn(turn.request);
+            }
+            let brain = Arc::new(brain);
             let mut policy = HarnessPolicy::from_brain(brain.clone())?;
             let mut tools = brain.tools(Arc::new(Factory(binding.clone())))?;
             let attached = match brain.tasks().read(binding.context().task()).await {
@@ -393,7 +423,10 @@ pub async fn execute(
                     true
                 }
                 Err(Error::NotFound) => {
-                    policy = policy.foreground();
+                    // A space reply answers everyone, so it never hands off to one member.
+                    if !space {
+                        policy = policy.foreground();
+                    }
                     false
                 }
                 Err(error) => return Err(error),
