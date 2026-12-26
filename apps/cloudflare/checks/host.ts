@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import * as Fs from 'node:fs/promises'
 import * as Path from 'node:path'
 import * as Esbuild from 'esbuild'
+import * as Ui from '../host/ui.mjs'
 import { verifyDecision } from './decision.ts'
 import workerdModule from 'workerd'
 
@@ -28,7 +29,7 @@ await Esbuild.build({
   define: { decisionCheck: String(decision) },
   absWorkingDir: process.cwd(), bundle: true, entryPoints: ['checks/host-worker.ts'],
   external: ['cloudflare:workers', './organization.wasm', './agent.wasm'], format: 'esm',
-  outfile: Path.join(dir, 'worker.js'), platform: 'neutral',
+  outfile: Path.join(dir, 'worker.js'), platform: 'neutral', plugins: [Ui.plugin],
 })
 await Fs.copyFile(Path.join(root, 'target/wasm32-unknown-unknown/debug/org_harness_cloudflare.wasm'), Path.join(dir, 'organization.wasm'))
 await Fs.copyFile(process.env.NANOCODE_AGENT_WASM ?? Path.join(root, 'output/cloudflare-sdk/agent.wasm'), Path.join(dir, 'agent.wasm'))
@@ -305,7 +306,23 @@ async function verify() {
   await api({ op: 'settings' }, token('owner@example.test', { aud: ['other-app'] }), 403)
   await api({ op: 'settings' }, token('owner@example.test', { exp: 1 }), 403)
   await api({ op: 'settings' }, token('stranger@example.test'), 403)
-  for (const path of ['/', '/index.html', '/app.js', '/style.css', '/next', '/next/app.js', '/next/delegation.js', '/next/morning.js', '/next/style.css', '/review/', '/review/review.js', '/workspace/', '/desk/session/', '/model', '/model/', '/model/sign-in', '/model/sign-out']) {
+  // A signed-in member gets the chat client, marked as an edge session. Strangers and unsigned requests get no page.
+  for (const path of ['/', '/index.html', '/app.js', '/style.css']) {
+    const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': owner } })
+    Assert.equal(response.status, 200, path)
+    Assert.equal(response.headers.get('cache-control'), 'no-store')
+    Assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self'/)
+    const body = await response.text()
+    if (path === '/' || path === '/index.html') Assert.match(body, /<html data-session="edge"/)
+    else Assert.doesNotMatch(body, /<html/i)
+  }
+  for (const identity of ['', token('stranger@example.test')]) {
+    const response = await fetch(base + '/', { headers: { 'cf-access-jwt-assertion': identity } })
+    Assert.equal(response.status, 403)
+    Assert.doesNotMatch(await response.text(), /<html|<script|<!doctype/i)
+  }
+  Assert.equal((await fetch(base + '/app.js', { method: 'POST', headers: { 'cf-access-jwt-assertion': owner } })).status, 404)
+  for (const path of ['/serve.mjs', '/AGENTS.md', '/next', '/next/app.js', '/next/delegation.js', '/next/morning.js', '/next/style.css', '/review/', '/review/review.js', '/workspace/', '/desk/session/', '/model', '/model/', '/model/sign-in', '/model/sign-out']) {
     const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': owner } })
     Assert.equal(response.status, 404, path)
     Assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -830,7 +847,7 @@ async function verify() {
     Assert.equal(metrics.keyReads, 1)
     Assert.equal(metrics.blockedFetches, 0)
     Assert.equal(metrics.planOperations, 1)
-    console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, no UI routes, unsupported backend refusal; no model or outbound service calls')
+    console.log('PASS actual hosted Worker HTTP: Access signatures, JSON member/settings, unavailable vs signed-out, owner-only controls, CSRF, chat client only after sign-in, unsupported backend refusal; no model or outbound service calls')
   }
 }
 try {

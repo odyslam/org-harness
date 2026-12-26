@@ -9,6 +9,7 @@ import * as Access from './Access.ts'
 import * as GitHub from './GitHub.ts'
 import * as Model from './Model.ts'
 import * as Settings from './Settings.ts'
+import ui from 'harness:ui'
 
 export type { Env } from './Host.ts'
 export { DirectoryObject } from './DirectoryObject.ts'
@@ -25,6 +26,18 @@ const sameOrigin = (request: Request, url: URL) => {
   // Browsers set Sec-Fetch-Site themselves; a page cannot forge it. Origin is the fallback for clients without it.
   return (origin === url.origin || site === 'same-origin') &&
     (origin === null || origin === url.origin) && (site === null || site === 'same-origin')
+}
+
+const uiTypes: Record<string, string> = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
+/** One file of the chat client, for a signed-in member. Access signs the browser in, so the page carries the edge-session marker instead of a token. */
+function page(url: URL): Response | null {
+  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+  if (!Object.hasOwn(ui, name)) return null
+  const file = ui[name]!
+  const body = name === 'index.html' && !/<html[^>]*\bdata-session=/i.test(file) ? file.replace(/<html\b/i, '<html data-session="edge"') : file
+  return new Response(body, { headers: { 'content-type': `${uiTypes[name.split('.').pop()!]}; charset=utf-8`, 'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } })
 }
 
 let verifier: { key: string; value: ReturnType<typeof Access.create> } | undefined
@@ -192,6 +205,7 @@ export default {
     if (!who) return plain(403, 'Access denied. Sign in with an account that is a member of this organization.')
 
     if (url.pathname === '/api' && request.method === 'POST') return deskApi(request, { env, who, url })
+    if (request.method === 'GET') { const file = page(url); if (file) return file }
     return plain(404, 'Not found')
   },
 }

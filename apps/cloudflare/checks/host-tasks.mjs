@@ -19,9 +19,11 @@ await esbuild.build({ absWorkingDir: root, stdin: {
   build.onResolve({filter:/\/(agent|organization)\.wasm$/},()=>({path:'wasm',namespace:'mock'}))
   build.onResolve({filter:/\/src\/Chat\.ts$/},()=>({path:'chat',namespace:'mock'}))
   build.onResolve({filter:/\/Model\.ts$/},()=>({path:'model',namespace:'mock'}))
+  build.onResolve({filter:/^harness:ui$/},()=>({path:'ui',namespace:'mock'}))
   build.onLoad({filter:/.*/,namespace:'mock'},args=>({contents: {
     cloudflare: 'export class DurableObject {constructor(ctx,env){this.ctx=ctx;this.env=env}}',
     wasm: 'export default globalThis.organizationModule',
+    ui: 'export default {}',
     chat: 'export async function create(options){globalThis.chatCount++; return globalThis.createChat(options)}',
     model: 'export class PlanVault {}; export const configuration=(_,{provider,model})=>({provider,model,max_tokens:4096}); export const account=()=>({}); export const dispatch=()=>async(request,signal,timing,before)=>{await before();signal.throwIfAborted();globalThis.physicalCount++;return new Response(\"ok\")}',
   }[args.path], loader:'js'}))
