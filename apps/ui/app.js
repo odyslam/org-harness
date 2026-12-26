@@ -702,6 +702,20 @@ const search = $('#search');
 search.addEventListener('input', () => { query = search.value; renderSidebar(); });
 $('#search-toggle').addEventListener('click', () => { search.hidden = !search.hidden; search.value = query = ''; renderSidebar(); if (!search.hidden) search.focus(); });
 const showSidebar = show => { $('#sidebar').hidden = !show; $('#show-side').hidden = show; };
+// A click or tap on the backdrop closes the dialog as Escape does. The page under a modal is inert, so only the
+// topmost dialog sees it and nothing beneath activates. The press must start there too, so a drag out of the dialog stays.
+{
+  const dialog = $('#dialog');
+  const outside = e => { const r = dialog.getBoundingClientRect(); return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', e => { pressedOutside = e.isPrimary && e.button === 0 && outside(e); });
+  dialog.addEventListener('click', e => {
+    if (!pressedOutside || !outside(e)) return;
+    pressedOutside = false;
+    if (dialog.requestClose) dialog.requestClose();
+    else if (dialog.dispatchEvent(new Event('cancel', {cancelable: true}))) dialog.close();
+  });
+}
 $('#hide-side').addEventListener('click', () => showSidebar(false));
 $('#show-side').addEventListener('click', () => showSidebar(true));
 

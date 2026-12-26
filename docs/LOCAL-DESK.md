@@ -192,6 +192,7 @@ member's imports. Do not use this route for one-time or binary inputs.
 [host Worker](CLOUDFLARE.md#host-worker) serves it in production. The desk does not.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
+A click or tap outside a dialog closes it the same way Escape does.
 
 Turns carry only reply text, so when a completed reply ends with a question and a
 numbered list of two to six options, the client shows them as a dismissible card
