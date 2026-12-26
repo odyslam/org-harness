@@ -51,10 +51,9 @@ test('a numbered question offers choices and a pick replies', async ({ page, ope
   await expect(card).toBeHidden()
 })
 
-test('a failed reply shows in the inbox and in the chat', async ({ page, open }) => {
+test('a failed reply shows in the chat list and in the chat', async ({ page, open }) => {
   await open('/')
-  await page.click('#view-inbox')
-  await expect(page.locator('#chats .section').first()).toContainText('Needs you')
+  await expect(page.locator('#chats')).toContainText('Reply failed')
   await page.getByRole('button', { name: /Summarize the Q1 board deck/ }).click()
   await expect(thread(page)).toContainText('This reply failed before it finished.')
   await page.getByText('Show what it wrote before stopping').click()
@@ -157,7 +156,9 @@ test('memories show suggestions and saved notes, and save a new one', async ({ p
 test('activity lists tasks by state', async ({ page, open }) => {
   await open('/')
   await page.click('#view-activity')
+  await page.click('#view-activity') // a second click keeps Activity open
   const view = page.locator('#activity')
+  await expect(view).toBeVisible()
   await expect(view.locator('.act-pill')).toHaveText(['Needs your answer', 'Ready for review', 'Not started', 'Done'])
   await shot(page, 'activity')
 })

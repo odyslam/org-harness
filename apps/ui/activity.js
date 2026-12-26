@@ -104,7 +104,7 @@
   // The view sits in place of the chat; the sidebar stays, so choosing a chat there leaves this view.
   const view = node('main', 'activity'); view.id = 'activity'; view.hidden = true; view.setAttribute('aria-label', 'Activity');
   $('main.chat').after(view);
-  const tab = button('rail-tab', () => (open ? hide() : show())); tab.id = 'view-activity'; tab.title = 'Activity'; tab.setAttribute('aria-label', 'Activity'); tab.append(icon('tree', ''));
+  const tab = button('rail-tab', () => { if (!open) show(); }); tab.id = 'view-activity'; tab.title = 'Activity'; tab.setAttribute('aria-label', 'Activity'); tab.append(icon('tree', ''));
   $('.rail nav').append(tab);
   const here = button('act-here', () => { const where = app.where(); show(where.space ? {filter: where.space} : where.session ? {filter: 'private', focus: where.session} : {}); });
   here.id = 'activity-here'; here.append(icon('tree', ''), node('span', 'act-count'));
@@ -112,8 +112,8 @@
   for (const selector of ['#chats', '#new-chat']) $(selector).addEventListener('click', e => { if (open && e.target.closest('.row-link, #new-chat')) hide(); }, true);
 
   function show(options = {}) {
-    // Only one page replaces the chat at a time: leave Workflows or Memories the way Inbox does.
-    if (document.body.dataset.page) $('#view-inbox').click();
+    // Only one page replaces the chat at a time: leave Workflows or Memories the way All chats does.
+    if (document.body.dataset.page) $('#view-all').click();
     filter = options.filter || 'all'; focus = options.focus || null; selected = null; open = true;
     $('main.chat').hidden = true; view.hidden = false; render(); load();
   }
@@ -126,8 +126,8 @@
 
   function render() {
     tab.className = `rail-tab${open ? ' on' : ''}`; tab.setAttribute('aria-pressed', String(open));
-    // The chat app marks the list the sidebar shows; while this view is open, only Activity is marked.
-    for (const other of document.querySelectorAll('#view-inbox, #view-all')) other.classList.toggle('on', !open && other.getAttribute('aria-pressed') === 'true');
+    // While this view is open, only Activity is marked.
+    $('#view-all').classList.toggle('on', !open);
     renderHere();
     if (!open) return;
     const head = node('header', 'chat-head act-head');
@@ -239,7 +239,7 @@
 
   // The header button shows how much work the open chat or space started.
   function renderHere() {
-    for (const other of document.querySelectorAll('#view-inbox, #view-all')) if (open) other.classList.remove('on');
+    if (open) $('#view-all').classList.remove('on');
     if (!app.signedIn() && (data || open)) { data = null; selected = null; problem = null; if (open) { hide(); return; } } // signed out: drop what was read
     const where = app.where(), count = here.querySelector('.act-count');
     let n = 0, label = 'Activity';

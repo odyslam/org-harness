@@ -343,17 +343,17 @@
   }
 
   function show(on) {
-    // One page replaces the chat at a time: leave Workflows the way Inbox does.
-    if (on && document.body.dataset.page === 'workflows') document.getElementById('view-inbox').click();
+    // One page replaces the chat at a time: leave Workflows the way All chats does.
+    if (on && document.body.dataset.page === 'workflows') document.getElementById('view-all').click();
     open = on; page.hidden = !on; document.body.dataset.page = on ? 'memories' : '';
-    if (on) document.getElementById('sidebar').hidden = true; // Leaving goes through Inbox or All chats, which show the sidebar again.
+    if (on) document.getElementById('sidebar').hidden = true; // Leaving goes through All chats, which shows the sidebar again.
     document.querySelector('.chat').hidden = on;
     tab.classList.toggle('on', on); tab.setAttribute('aria-pressed', String(on));
     if (on) { draw(); load(); }
   }
   setIcon(tab.querySelector('[data-icon]'), 'memory');
   tab.addEventListener('click', () => { show(true); sessionStorage.setItem('desk-page', 'memories'); });
-  for (const id of ['view-inbox', 'view-all']) document.getElementById(id).addEventListener('click', () => { if (open) { show(false); sessionStorage.removeItem('desk-page'); } });
+  document.getElementById('view-all').addEventListener('click', () => { if (open) { show(false); sessionStorage.removeItem('desk-page'); } });
   // Workflows hides the chat itself, so leaving for it must not show the chat again.
   document.getElementById('view-workflows').addEventListener('click', () => { if (open) { open = false; page.hidden = true; tab.classList.remove('on'); tab.setAttribute('aria-pressed', 'false'); } });
   page.querySelector('.mem-write').addEventListener('click', () => {
