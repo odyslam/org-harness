@@ -1,0 +1,128 @@
+// Keeps the mock honest. Requests: every op the UI sends, and every nested command, is a variant of the Rust enum that
+// parses it. Replies: every mock reply fits the shape recorded from the real desk (record.mjs), turn states match the
+// Rust `TurnState`, and the few fields only the hosted Worker adds are named in Worker.ts. Run: node --test.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { operations, rustOps, workerSource } from './contract.mjs'
+import { misfits } from './shapes.mjs'
+import { answer, control } from './mock.mjs'
+
+const root = new URL('../../../', import.meta.url), read = path => readFileSync(new URL(path, root), 'utf8')
+const shapes = JSON.parse(readFileSync(new URL('recorded-shapes.json', import.meta.url), 'utf8'))
+const ops = operations()
+// Nested commands the UI sends inside `change`, `memory_review` and `connection_learning`.
+const nested = { ...rustOps(read('crates/core/harness/src/desk/types.rs'), 'Command'), ...rustOps(read('crates/runtime/harness/src/memory/hosted.rs'), 'Control'),
+  ...rustOps(read('crates/runtime/desk/src/desk/team/learning.rs'), 'Control') }
+const conversation = read('crates/core/harness/src/conversation.rs')
+const turnStates = rustOps(conversation, 'TurnState'), stopReasons = Object.keys(rustOps(conversation, 'StopReason')), stages = Object.keys(rustOps(conversation, 'Stage'))
+const turnFields = conversation.match(/pub struct Turn \{([^}]*)\}/)[1].match(/pub (\w+):/g).map(f => f.slice(4, -1))
+const refusals = Object.keys(rustOps(read('crates/core/harness/src/spaces.rs'), 'Refusal'))
+
+// Fields the credential-free local desk cannot produce, with the source line that adds each.
+const HOSTED = {
+  'snapshot.foreground.backend': ['string', 'apps/cloudflare/host/Worker.ts', 'foreground = { enabled: true, backend'],
+  'snapshot.foreground.model': ['string', 'apps/cloudflare/host/Worker.ts', 'foreground = { enabled: true, backend: env.MODEL_PROVIDER, model'],
+  'conversation.host.backend': ['string', 'apps/cloudflare/host/Worker.ts', 'enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL,'],
+  'conversation.host.model': ['string', 'apps/cloudflare/host/Worker.ts', 'enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL,'],
+  'conversation.host.turns_remaining': ['number', 'apps/cloudflare/host/Worker.ts', 'turns_remaining: Math.max'],
+  'conversation.host.active': ['null|object', 'apps/local/src/desk/conversation.rs', '"active":self.active'],
+  'conversation_send': ['object', 'apps/cloudflare/host/Worker.ts', "json(200, { request, accepted: true, replayed: false })"],
+  'conversation_send.request': ['string', 'apps/cloudflare/host/Worker.ts', "json(200, { request, accepted: true, replayed: false })"],
+  'conversation_send.accepted': ['boolean', 'apps/cloudflare/host/Worker.ts', "json(200, { request, accepted: true, replayed: false })"],
+  'conversation_send.replayed': ['boolean', 'apps/cloudflare/host/Worker.ts', "json(200, { request, accepted: true, replayed: false })"],
+  'teammate_sign_ins': ['object', 'apps/cloudflare/host/Worker.ts', "op === 'teammate_sign_ins'"],
+  'teammate_sign_ins.observed_since': ['string', 'apps/cloudflare/host/Worker.ts', 'observed_since: since'],
+  'teammate_sign_ins.teammates': ['array', 'apps/cloudflare/host/Worker.ts', 'teammates: teammates(env)'],
+  'teammate_sign_ins.teammates[]': ['object', 'apps/cloudflare/host/Worker.ts', '({ email, principal, first_seen'],
+  'teammate_sign_ins.teammates[].email': ['string', 'apps/cloudflare/host/Worker.ts', '({ email, principal, first_seen'],
+  'teammate_sign_ins.teammates[].principal': ['string', 'apps/cloudflare/host/Worker.ts', '({ email, principal, first_seen'],
+  'teammate_sign_ins.teammates[].first_seen': ['null|string', 'apps/cloudflare/host/Worker.ts', 'first_seen: days[email]?.first ?? null'],
+  'teammate_sign_ins.teammates[].last_seen': ['null|string', 'apps/cloudflare/host/Worker.ts', 'last_seen: days[email]?.last ?? null'],
+}
+for (const op of ['conversation_stop', 'space_stop'])
+  Object.assign(HOSTED, { [op]: ['object', 'apps/cloudflare/host/Worker.ts', 'json(200, { stop_requested: true, request })'],
+    [`${op}.stop_requested`]: ['boolean', 'apps/cloudflare/host/Worker.ts', 'json(200, { stop_requested: true, request })'],
+    [`${op}.request`]: ['string', 'apps/cloudflare/host/Worker.ts', 'json(200, { stop_requested: true, request })'] })
+const expected = { ...shapes, ...Object.fromEntries(Object.entries(HOSTED).map(([path, [types]]) => [path, types])) }
+
+test('every op and nested command the UI sends exists in the Rust enums', () => {
+  const sent = new Set()
+  for (const file of readdirSync(new URL('../', import.meta.url)).filter(f => f.endsWith('.js')))
+    for (const [, op] of read(`apps/ui/${file}`).matchAll(/\{\s*op:\s*'(\w+)'/g)) sent.add(op)
+  const unknown = [...sent].filter(op => !ops[op] && !nested[op])
+  assert.deepEqual(unknown, [], `ops the desk would refuse: ${unknown.join(', ')}`)
+  for (const op of ['teammate_sign_ins', 'connection_learning', 'memory_review']) assert.match(workerSource(), new RegExp(`op === '${op}'`), `${op} left Worker.ts`)
+})
+
+test('fields only the hosted Worker adds are still in its source', () => {
+  for (const [path, [, file, snippet]] of Object.entries(HOSTED)) assert.ok(read(file).includes(snippet), `${path}: "${snippet}" is no longer in ${file}`)
+})
+
+// One turn or space reply against the Rust types. Returns problems.
+function turnState(state, where, reply = false) {
+  if (reply && state.status === 'unavailable') return Object.keys(state).every(k => ['status', 'reason'].includes(k)) && (!state.reason || refusals.includes(state.reason)) ? [] : [`${where}: ${JSON.stringify(state)}`]
+  // A running space reply carries only its stage and partial text (desk/spaces.rs).
+  const variant = turnStates[state.status], fields = reply && state.status === 'running' ? ['stage', 'partial'] : variant ? [...variant.required, ...variant.optional] : null
+  if (!fields) return [`${where}: unknown status ${state.status}`]
+  const keys = Object.keys(state).filter(k => k !== 'status').sort()
+  const problems = keys.join() === [...fields].sort().join() ? [] : [`${where}: ${state.status} has ${keys}, Rust has ${fields}`]
+  if (state.reason && !stopReasons.includes(state.reason)) problems.push(`${where}: reason ${state.reason}`)
+  if (state.stage && !stages.includes(state.stage)) problems.push(`${where}: stage ${state.stage}`)
+  return problems
+}
+
+test('mock replies fit the real desk', async () => {
+  control.reset()
+  const problems = [], replies = []
+  const call = async (member, op) => { const [status, body] = await answer(member, op); replies.push([status === 200 ? op.op : 'error', structuredClone(body)]); return body }
+  const spacesOf = async m => (await call(m, { op: 'snapshot' })).spaces
+  for (const member of ['owner', 'maya', 'sam', 'newcomer']) {
+    for (const space of await spacesOf(member)) {
+      await call(member, { op: 'space_send', space: space.id, request: `${member}-${space.id}`, text: '@agent check the plan' })
+      await call(member, { op: 'space_messages', space: space.id, after: null })
+    }
+    const fresh = await call(member, { op: 'session_new', role: 'executive', previous: null })
+    await call(member, { op: 'session_create', session: fresh.session, role: 'executive', previous: null, digest: fresh.digest })
+    await call(member, { op: 'conversation_send', session: fresh.session, request: `${member}-r`, prompt: 'hello', after: null, acknowledge: null })
+    for (const { session } of (await call(member, { op: 'sessions' })).entries) await call(member, { op: 'conversation', session })
+    await call(member, { op: 'conversation_stop', session: fresh.session, request: `${member}-r` })
+    for (const op of ['workflows', 'activity', 'settings', 'teammate_sign_ins']) await call(member, { op })
+    for (const audience of ['personal', 'project', 'organization']) {
+      const page = await call(member, { op: 'memory_search', audience, query: '', after: null })
+      for (const e of page.entries || []) await call(member, { op: 'memory_read', audience, id: e.id })
+    }
+  }
+  const space = (await spacesOf('owner'))[0]
+  await call('owner', { op: 'space_stop', space: space.id, request: `owner-${space.id}` })
+  await call('owner', { op: 'space_create', name: 'Ops', goal: 'Keep the lights on' })
+  await call('owner', { op: 'space_member', space: space.id, principal: 'newcomer', role: 'viewer' })
+  const wf = (await call('owner', { op: 'workflows' })).workflows.find(w => w.control.kind === 'toggle')
+  await call('owner', { op: 'workflow_set', id: wf.id, enabled: false, revision: wf.control.revision })
+  const written = await call('owner', { op: 'memory_write', audience: 'personal', id: 'n1', expected: null, request: 'n1', at_ms: 1, title: 'T', summary: 'S', document: 'D', kind: 'reference', review: null })
+  await call('owner', { op: 'memory_forget', audience: 'personal', id: 'n1', expected: written.revision, request: 'n1-f', at_ms: 2 })
+  await call('owner', { op: 'change', revision: 5, command: { op: 'accept_learning', id: 'c-handbook-1', title: 'T', summary: 'S', document: 'D' } })
+  await call('owner', { op: 'nonexistent' })
+
+  for (const [op, body] of replies) {
+    for (const [i, t] of (body.conversation?.turns || []).entries()) {
+      if (Object.keys(t).sort().join() !== [...turnFields].sort().join()) problems.push(`conversation turn ${i}: ${Object.keys(t)}, Rust Turn has ${turnFields}`)
+      problems.push(...turnState(t.state, `conversation turn ${i}`))
+    }
+    if (body.conversation) body.conversation.turns = []
+    for (const m of body.messages || []) if (m.reply) { problems.push(...turnState(m.reply, `space reply ${m.request}`, true)); delete m.reply }
+    problems.push(...misfits(expected, body, op))
+  }
+  control.reset()
+  assert.deepEqual([...new Set(problems)], [])
+  assert.ok(replies.some(([op]) => op === 'error'), 'refusals were exercised')
+})
+
+test('the mock refuses what the desk refuses', async () => {
+  for (const op of [{ op: 'snapshot', principal: 'owner' }, { op: 'space_send', space: 'x', text: 'hi' }, { op: 'made_up' }]) {
+    const [status, body] = await answer('owner', op)
+    assert.deepEqual([status, body], [400, { error: 'Invalid operation or fields' }], JSON.stringify(op))
+  }
+  assert.equal(control.refusals().length, 3)
+  control.reset()
+})

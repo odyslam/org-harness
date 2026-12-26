@@ -1,0 +1,112 @@
+// Fixture data for the mock desk. Field names and nesting follow the real desk's replies, recorded in
+// recorded-shapes.json; contract.test.mjs fails when a reply built from this data leaves that shape.
+// Values are synthetic. Times are relative to `now` so the UI shows "2h ago" rather than a fixed date.
+
+export const MODEL = 'claude-sonnet-4-5'
+const MIN = 60000, HOUR = 60 * MIN
+
+// Who can sign in to the mock, by token: `/#token=owner`. `newcomer` is a member with nothing yet, for empty states.
+export const MEMBERS = {
+  owner: { owner: true, membership: { status: 'active', project: 'executive', project_access: 'write', organization_access: 'write' }, email: 'owner@example.test' },
+  maya: { owner: false, membership: { status: 'active', project: 'executive', project_access: 'write', organization_access: 'read' }, email: 'maya@example.test' },
+  sam: { owner: false, membership: { status: 'active', project: 'executive', project_access: 'read', organization_access: 'read' }, email: 'sam@example.test' },
+  newcomer: { owner: false, membership: { status: 'active', project: 'research', project_access: 'write', organization_access: 'read' }, email: 'new@example.test' },
+}
+
+const turn = (request, prompt, at_ms, state) => ({ request, prompt, at_ms, state })
+const done = answer => ({ status: 'completed', answer })
+
+export function scenario(now) {
+  const chats = {
+    owner: [
+      { session: '01900000-0000-7000-8000-000000000001', turns: [
+        turn('o1-1', 'Draft a reply to the vendor about the March invoice', now - 3 * HOUR, done('Here is a draft:\n\n**Subject:** March invoice\n\nThanks for sending the invoice. We will pay it by **March 30** once the PO is attached.\n\n- Confirms the date\n- Asks for the PO')),
+        turn('o1-2', 'Make it shorter', now - 2 * HOUR, done('Thanks for the March invoice. We will pay by March 30 once the PO is attached.')),
+      ] },
+      { session: '01900000-0000-7000-8000-000000000002', turns: [
+        turn('o2-1', 'Which launch date should we pick?', now - 50 * MIN, done('Both dates work for engineering; marketing prefers the later one.\n\nWhich date should we announce?\n\n1. **April 14** (recommended) – gives marketing a full week\n2. **April 7** – matches the original plan\n3. **Hold** – wait for the board review')),
+      ] },
+      { session: '01900000-0000-7000-8000-000000000003', turns: [
+        turn('o3-1', 'Summarize the Q1 board deck', now - 26 * HOUR, { status: 'interrupted', reason: 'failed', partial: 'The deck covers three themes: revenue,' }),
+      ] },
+    ],
+    maya: [
+      { session: '01900000-0000-7000-8000-000000000011', turns: [
+        turn('m1-1', 'What did we decide about the onboarding flow?', now - 5 * HOUR, done('You decided to drop the second email and add a checklist on day one.')),
+      ] },
+    ],
+    sam: [],
+    newcomer: [],
+  }
+
+  const spaces = [
+    { id: 'launch-7f3a21', name: 'Launch', goal: 'Ship the April launch without surprises', owner: 'owner', state: 'open', revision: 4,
+      members: [{ principal: 'maya', role: 'contributor' }, { principal: 'owner', role: 'contributor' }, { principal: 'sam', role: 'viewer' }],
+      messages: [
+        { request: 's1-1', sender: 'owner', text: 'Morning @maya, can you own the press list?', at_ms: now - 4 * HOUR },
+        { request: 's1-2', sender: 'maya', text: 'Yes. @agent what is still open for launch?', at_ms: now - 3 * HOUR, mention: true,
+          reply: done('Three things are open:\n\n1. Press list (Maya)\n2. Pricing page copy\n3. Support macros') },
+        { request: 's1-3', sender: 'maya', text: '@owner pricing copy needs your sign-off today', at_ms: now - 40 * MIN },
+        { request: 's1-4', sender: 'owner', text: '@agent draft the support macros', at_ms: now - 30 * MIN, mention: true, reply: { status: 'unavailable', reason: 'busy' } },
+      ] },
+    { id: 'board-2c9e04', name: 'Board prep', goal: 'Prepare the Q2 board meeting', owner: 'owner', state: 'open', revision: 2,
+      members: [{ principal: 'maya', role: 'viewer' }, { principal: 'owner', role: 'contributor' }],
+      messages: [{ request: 's2-1', sender: 'owner', text: 'Deck draft is in the shared drive.', at_ms: now - 30 * HOUR }] },
+    { id: 'hiring-91bd30', name: 'Hiring 2025', goal: 'Close the hiring plan', owner: 'owner', state: 'archived', revision: 7,
+      members: [{ principal: 'owner', role: 'contributor' }],
+      messages: [{ request: 's3-1', sender: 'owner', text: 'Plan approved; archiving.', at_ms: now - 200 * HOUR }] },
+  ]
+
+  // The real desk's built-in workflows and templates, as the local desk lists them.
+  const workflows = [
+    { id: 'source-learning', name: 'Learn from imported sources', status: 'on', source: 'A source you import or update', action: 'Proposes memory from each section; nothing is saved until you accept it',
+      detail: '1 source read.', history: 'latest_only', next_at_ms: null, control: { kind: 'toggle', enabled: true, revision: 5 },
+      runs: [{ at_ms: now - 2 * HOUR, outcome: 'succeeded', summary: 'Read 1 source; 1 new suggestion' }] },
+    { id: 'source-attention', name: 'Follow-ups from sources', status: 'failing', source: 'Open to-do lines in a source you import or update', action: 'Adds each one to your attention list and withdraws it when the line is done or removed',
+      detail: 'The last pass failed: the source was too large to read.', history: 'latest_only', next_at_ms: null, control: { kind: 'toggle', enabled: true, revision: 5 },
+      runs: [{ at_ms: now - 2 * HOUR, outcome: 'failed', summary: 'The source was too large to read' }] },
+    { id: 'task-runs', name: 'Run due tasks', status: 'off', source: 'A task that becomes due, including a scheduled follow-up', action: "The task's role agent works on it and stops for your answer or review",
+      detail: 'No follow-ups scheduled. Due tasks wait until a task worker runs.', history: 'retained', next_at_ms: null,
+      control: { kind: 'launch', hint: 'Chosen when the desk starts (scripts/desk-tasks, which needs TASK_WORKER_AUTHORIZE).' }, runs: [] },
+    { id: 'model-review', name: 'Periodic memory review', status: 'off', source: 'A timer on the desk while it runs', action: 'A model reviews your recent private history and proposes memory for you to accept',
+      detail: 'Off. This desk was started without it.', history: 'not_recorded', next_at_ms: null,
+      control: { kind: 'launch', hint: 'Chosen when the desk starts (scripts/desk-auto, which needs AUTOREVIEW_AUTHORIZE).' }, runs: [] },
+    { id: 'template-ticket-fixes', name: 'Ticket fixes', status: 'template', source: 'A new ticket in the issue tracker', action: 'Drafts a fix and opens a pull request for review',
+      detail: 'Template only. It has never run.', history: 'not_recorded', next_at_ms: null, control: { kind: 'none', reason: 'No ticket tracker or repository is connected to this desk.' }, runs: [] },
+  ]
+
+  const note = (id, title, summary, document, kind, at, provenance) => ({ id, title, summary, document, kind, modified_at_ms: at, revision: 1, provenance })
+  const memories = {
+    'personal:owner': [
+      note('tone', 'Reply tone', 'Keep vendor replies short and friendly', 'Two or three sentences. No exclamation marks.', 'preference', now - 6 * HOUR, { kind: 'user_statement', request: 'tone-write', session: '01900000-0000-7000-8000-000000000001' }),
+    ],
+    'personal:maya': [],
+    'project:executive': [
+      note('release-rule', 'Release checklist', 'Run the checklist before every release', 'Check open incidents, then the changelog, then support macros.', 'procedure', now - 30 * HOUR,
+        { kind: 'member_review', principal: 'maya', request: 'release-rule-write', evidence: 'Used for the last three releases', uncertainty: 'May change after the April launch' }),
+    ],
+    'organization:': [
+      note('travel', 'Travel policy', 'Book economy for flights under six hours', 'Economy under six hours; premium economy above.', 'reference', now - 80 * HOUR,
+        { kind: 'member_review', principal: 'owner', request: 'travel-write', evidence: 'Finance policy, 2025', uncertainty: 'Finance may revise it yearly' }),
+    ],
+  }
+
+  // A suggestion from an imported document, as the desk's learning proposes it.
+  const candidates = {
+    'c-handbook-1': { id: 'c-handbook-1', current: true, source: 'handbook', source_revision: 1, observed_at_ms: now - 2 * HOUR, title: 'Review procedure',
+      excerpt: 'Check current records before changing them.', state: { status: 'proposed' } },
+  }
+  const sources = { handbook: { id: 'handbook', title: 'Team handbook', content: '# Review procedure\nCheck current records before changing them.', imported_at_ms: now - 3 * HOUR, revision: 1 } }
+
+  const task = (id, title, session, state, extra = {}) => ({ id, revision: 3, session, origin: null, attempt: null, details: { title, rationale: 'Keeps the launch on track', description: 'Imported evidence only.' }, state, ...extra })
+  const tasks = {
+    owner: [
+      task('press-date', 'Confirm the press date', '01900000-0000-7000-8000-0000000000a1', { status: 'waiting_for_input', request: 'q1', question: 'Which date should the press release use?' }),
+      task('pricing-brief', 'Draft the pricing brief', '01900000-0000-7000-8000-0000000000a2', { status: 'reviewable', summary: 'Drafted a one-page brief with three tiers' }),
+      task('vendor-list', 'Collect vendor contacts', '01900000-0000-7000-8000-0000000000a3', { status: 'completed', summary: 'Collected 12 contacts' }),
+      task('faq', 'Write the launch FAQ', '01900000-0000-7000-8000-0000000000a4', { status: 'recorded' }),
+    ],
+  }
+
+  return { chats, spaces, workflows, memories, candidates, sources, tasks, signIns: { observed_since: new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10) } }
+}

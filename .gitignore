@@ -4,6 +4,7 @@
 .DS_Store
 /.deps/
 /apps/cloudflare/node_modules/
+/apps/ui/test/node_modules/
 
 .env.*
 !.env.example

@@ -1,0 +1,199 @@
+// Browser checks of the chat UI against the mock desk (mock.mjs). No Rust, no Worker build.
+// Screenshots land in output/ui-test/screens. Run: scripts/check-ui.
+import { test as base, expect } from '@playwright/test'
+import { serve, control } from './mock.mjs'
+
+process.env.REPLY_MS ||= '600'
+const shots = new URL('../../../output/ui-test/screens/', import.meta.url).pathname
+const test = base.extend({
+  // One mock desk per worker; each test starts from fresh fixtures.
+  desk: [async ({}, use) => { const server = await serve(0); await use(`http://127.0.0.1:${server.address().port}`); server.close() }, { scope: 'worker' }],
+  open: async ({ page, desk }, use) => {
+    control.reset()
+    await use(async (path, member = 'owner') => { await page.goto(`${desk}${path}#token=${member}`); await expect(page.locator('#me')).not.toBeEmpty() })
+    // A request the real desk would refuse fails the test, even if the page coped with the 400.
+    expect(control.refusals(), 'requests the desk would refuse').toEqual([])
+  },
+})
+const shot = (page, name) => page.screenshot({ path: `${shots}${name}.png` })
+const thread = page => page.locator('#thread')
+
+test('owner reads a private chat and gets a reply', async ({ page, open }) => {
+  await open('/?chat=01900000-0000-7000-8000-000000000001')
+  await expect(page.locator('#title')).toHaveText('Draft a reply to the vendor about the March invoice')
+  await expect(thread(page).locator('.reply strong').first()).toHaveText('Subject:')
+  await page.locator('#message').fill('Add a thank-you line')
+  await page.keyboard.press('Enter')
+  await expect(thread(page)).toContainText('Working…')
+  await expect(thread(page)).toContainText('Done. Here is a short answer to “Add a thank-you line”.')
+  await shot(page, 'private-chat')
+})
+
+test('a new chat is created and answered', async ({ page, open }) => {
+  await open('/')
+  await page.locator('#message').fill('Plan my week')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\?chat=/)
+  await expect(page.locator('#title')).toHaveText('Plan my week')
+  await expect(thread(page)).toContainText('Done. Here is a short answer')
+  await page.click('#view-all')
+  await expect(page.locator('#chats')).toContainText('Plan my week')
+})
+
+test('a numbered question offers choices and a pick replies', async ({ page, open }) => {
+  await open('/?chat=01900000-0000-7000-8000-000000000002')
+  const card = page.locator('#choices')
+  await expect(card).toContainText('Which date should we announce?')
+  await expect(card.locator('.rec')).toHaveText('Recommended')
+  await shot(page, 'choices')
+  await card.getByRole('button', { name: /April 14/ }).click()
+  await expect(thread(page).locator('.picked')).toContainText('April 14')
+  await expect(card).toBeHidden()
+})
+
+test('a failed reply shows in the inbox and in the chat', async ({ page, open }) => {
+  await open('/')
+  await page.click('#view-inbox')
+  await expect(page.locator('#chats .section').first()).toContainText('Needs you')
+  await page.getByRole('button', { name: /Summarize the Q1 board deck/ }).click()
+  await expect(thread(page)).toContainText('This reply failed before it finished.')
+  await page.getByText('Show what it wrote before stopping').click()
+  await expect(thread(page)).toContainText('The deck covers three themes')
+  await expect(page.locator('#notice')).toContainText('The last reply stopped early')
+  await shot(page, 'failed-reply')
+})
+
+test('in a space, people talk and @agent answers', async ({ page, open }) => {
+  await open('/?space=launch-7f3a21')
+  await expect(page.locator('#title')).toHaveText('Launch')
+  await expect(thread(page)).toContainText('Three things are open')
+  await expect(thread(page)).toContainText('The agent did not answer because it was still replying')
+  // The mention list offers the agent and the other members.
+  await page.locator('#message').fill('@')
+  await expect(page.locator('#mentions .mention .name')).toHaveText(['Agent', 'Maya', 'Sam'])
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#message')).toHaveValue('@agent ')
+  await page.locator('#message').pressSequentially('which option is riskiest?')
+  await page.keyboard.press('Enter')
+  await expect(thread(page)).toContainText('Working…')
+  await expect(thread(page)).toContainText('Which one should I do next?')
+  await shot(page, 'space')
+})
+
+test('sharing a space lists who can be added and adds them', async ({ page, open }) => {
+  await open('/?space=launch-7f3a21')
+  await page.click('#share')
+  const dialog = page.locator('#dialog')
+  await expect(dialog.locator('h2')).toHaveText('Share Launch')
+  await expect(dialog.locator('.people').first().locator('.name')).toHaveText(['Maya', 'Owner', 'Sam'])
+  await expect(dialog.locator('.people').nth(1).locator('.name')).toHaveText(['Newcomer'])
+  await shot(page, 'space-share')
+  await dialog.locator('.people').nth(1).getByRole('button', { name: 'Add' }).click()
+  await expect(dialog.locator('.people').first().locator('.name')).toHaveText(['Maya', 'Newcomer', 'Owner', 'Sam'])
+  await expect(dialog).toContainText('Everyone on the team is already in this space.')
+  await dialog.getByPlaceholder('odyslam').fill('stranger')
+  await dialog.getByRole('button', { name: 'Add to space' }).click()
+  await expect(dialog.locator('.dialog-form [role=alert]')).toContainText('stranger is not an active member of this organization.')
+})
+
+test('a member reads a space they only view, and archived spaces are read-only', async ({ page, open }) => {
+  await open('/?space=board-2c9e04', 'maya')
+  await expect(page.locator('#notice')).toHaveText('You can read this space, but not write in it.')
+  await expect(page.locator('#send')).toBeDisabled()
+  await expect(page.locator('#view-team')).toBeHidden()
+  await shot(page, 'member-viewer')
+  await open('/?space=hiring-91bd30')
+  await expect(page.locator('#notice')).toHaveText('This space is archived. You can read it, but not write in it.')
+})
+
+test('a link to a chat that is not yours says it is unavailable', async ({ page, open }) => {
+  await open('/?chat=01900000-0000-7000-8000-000000000001', 'maya')
+  await expect(thread(page)).toContainText('This chat is not available')
+  await expect(page.locator('.foot')).toBeHidden()
+})
+
+test('workflows list, toggle and show a failing run', async ({ page, open }) => {
+  await open('/')
+  await page.click('#view-workflows')
+  const card = page.locator('[data-workflow=source-learning]')
+  await expect(page.locator('#workflows .wf-count')).toHaveText('1 of 4 running')
+  await expect(page.locator('[data-workflow=source-attention] .wf-status')).toHaveText('Failing')
+  await card.getByRole('switch').click()
+  await expect(card.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await expect(card.locator('.wf-status')).toHaveText('Off')
+  await page.locator('[data-workflow=source-attention] .wf-disclose').click()
+  await expect(page.locator('[data-workflow=source-attention] .wf-run')).toContainText('The source was too large to read')
+  await shot(page, 'workflows')
+})
+
+test('workflows show a refused load and recover on refresh', async ({ page, open }) => {
+  await open('/')
+  control.fail({ op: 'workflows', status: 409, error: 'The desk refused this operation.' })
+  await page.click('#view-workflows')
+  await expect(page.locator('#workflows [role=alert]')).toHaveText('The desk refused this operation.')
+  await page.locator('#workflows .wf-refresh').click()
+  await expect(page.locator('#workflows [role=alert]')).toHaveCount(0)
+  await expect(page.locator('#workflows .wf-card')).toHaveCount(5)
+})
+
+test('memories show suggestions and saved notes, and save a new one', async ({ page, open }) => {
+  await open('/')
+  await page.click('#view-memories')
+  const body = page.locator('#memories .wf-body')
+  await expect(body.locator('[data-suggestion=c-handbook-1]')).toContainText('Review procedure')
+  await expect(body.locator('.mem-saved h3')).toHaveText(['Reply tone', 'Release checklist', 'Travel policy'])
+  await shot(page, 'memories')
+  await page.click('.mem-write')
+  const form = page.locator('.mem-new')
+  await form.getByPlaceholder('Short name').fill('Meeting length')
+  await form.getByPlaceholder('One line the agent can recall').fill('Keep meetings to 25 minutes')
+  await form.getByRole('button', { name: 'Save memory' }).click()
+  await expect(body.locator('.mem-saved h3').first()).toHaveText('Meeting length')
+  await body.locator('[data-suggestion=c-handbook-1]').getByRole('button', { name: 'Save' }).click()
+  await expect(body.locator('[data-suggestion=c-handbook-1]')).toHaveCount(0)
+  await expect(page.locator('#memories .wf-count')).toHaveText('0 to review, 5 saved')
+})
+
+test('activity lists tasks by state', async ({ page, open }) => {
+  await open('/')
+  await page.click('#view-activity')
+  const view = page.locator('#activity')
+  await expect(view.locator('.act-pill')).toHaveText(['Needs your answer', 'Ready for review', 'Not started', 'Done'])
+  await shot(page, 'activity')
+})
+
+test('the owner sees teammates; sign-in status per person', async ({ page, open }) => {
+  await open('/')
+  await page.click('#view-team')
+  const people = page.locator('#dialog .person')
+  await expect(people).toHaveCount(3)
+  await expect(people.nth(0)).toContainText('Active today')
+  await expect(people.nth(2)).toContainText('Not seen yet')
+  await shot(page, 'teammates')
+})
+
+test('a newcomer sees empty states', async ({ page, open }) => {
+  await open('/', 'newcomer')
+  await page.click('#view-all')
+  await expect(page.locator('#chats')).toContainText('No spaces yet')
+  await expect(page.locator('#chats')).toContainText('No chats yet')
+  await expect(thread(page)).toContainText('What can I help with?')
+  await shot(page, 'empty')
+  await page.click('#view-memories')
+  await expect(page.locator('#memories')).toContainText('Nothing to review.')
+  await expect(page.locator('#memories .mem-saved h3')).toHaveText(['Travel policy'])
+  await page.click('#view-activity')
+  await expect(page.locator('#activity .act-pill')).toHaveCount(0)
+})
+
+test('an expired token and a refused load show their errors', async ({ page, desk, open: _ }) => {
+  control.fail({ op: 'sessions', status: 409, error: 'The desk refused this operation.' })
+  await page.goto(`${desk}/#token=owner`)
+  await expect(page.locator('#notice')).toContainText('The desk refused this operation.')
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.locator('#notice')).toBeEmpty()
+  await page.goto('about:blank')
+  await page.goto(`${desk}/#token=expired`)
+  await expect(page.locator('#notice')).toContainText('Access expired. Open a fresh private desk URL.')
+  await shot(page, 'expired')
+})
