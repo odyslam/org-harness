@@ -17,7 +17,7 @@ task and approval decisions. The host supplies identity and transport.
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Scripted Codex in private foreground chat, with synthetic GitHub responses. |
 | Team `tasks` | Record, start or explicitly delegate, answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. External event intake, aggregate quotas and deployed recovery remain open. |
 | [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning and attributed space messages | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. Private planning still needs Worker HTTP acceptance. No hosted agent turns in spaces. |
-| Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
+| Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
 
 For a custom host, `Workspace.create` offers `new_session`, `review_session`,
 `create_session` and `open_session` with host-configured choices and space
@@ -307,8 +307,8 @@ service's space-scope execution refusal stays in place. Management controls do n
 grant organization-memory publication or access to private transcripts.
 
 Use the [Team API](#worker-and-adapter-coverage) for action review and task
-answers. Workspace does not forward those commands. One-turn binary inputs,
-paged Workspace session lists and paged conversation receipts remain open.
+answers. Workspace does not forward those commands. One-turn binary inputs
+and paged Workspace session lists remain open.
 `checks/chat.ts` exercises authenticated workspace-to-native-chat/artifact readback
 and space management over local workerd on all four scripted backends. These checks
 do not establish real identity, deployment, model effectiveness or space execution.
@@ -321,6 +321,29 @@ read/send/stop HTTP transport, not static assets or a browser application. Neith
 The Rust `bridge/src/chat.rs` contract reuses `ConversationLog`, `SessionRegistry`
 and nanocode's native gate store. The SDK owns native inbox execution. Rust owns
 memory policy, task admission and approval.
+
+### Private receipts and waits
+
+On the local desk or example Worker, post
+`{"op":"conversation_page","session":"…","window":{"limit":5}}`.
+On the private session adapter use `{"op":"page","window":{"limit":5}}`
+and read `conversation`. Pass the returned `next` as `window.cursor` until
+it is null. The cursor identifies one session, revision and preceding request.
+If the log advances, restart paging. Oversized pages fail explicitly. Paging
+bounds the response. The underlying SQL conversation still has a total byte budget.
+
+Only final private foreground answers can signal a handoff. A first line of
+`[waiting:human]` or `[waiting:browser]` followed by a nonempty question produces
+`{"status":"waiting","kind":"human","question":"…"}` or the browser equivalent.
+The model run ends. Waiting consumes no active timer, holds no provider call
+and schedules no automatic resumption. Earlier waits remain historical receipts.
+Only a wait at the end of the log is pending.
+
+Reply with `conversation_send`, a fresh request ID and `after` set to the waiting
+request ID. Existing membership, session, model, budget and approval checks still
+apply. A reply can redirect the work. It grants no browser access or effect approval.
+Interrupted turns still require acknowledgment. Task questions use their own tools.
+Upgrade readers before enabling writers that emit `waiting` receipts.
 
 ### Full desk handler
 

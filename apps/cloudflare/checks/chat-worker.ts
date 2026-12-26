@@ -11,7 +11,7 @@ export { OrganizationObject, SmallObject } from './worker.ts'
 
 type Env = { COMPARISON?: string; ORGANIZATIONS: DurableObjectNamespace; SMALL: DurableObjectNamespace; CHATS: DurableObjectNamespace }
 type Setup = { binding: Chat.create.Options['binding']; provider: Chat.create.Options['configuration']['provider']; model?: string; policy?: Partial<Chat.Policy> }
-type Script = { steps: ({ name: string; input: unknown } | null)[]; slow?: boolean; revoke?: { scope: Session.Scope; revision: number; principal: string } }
+type Script = { answer?: string; steps: ({ name: string; input: unknown } | null)[]; slow?: boolean; revoke?: { scope: Session.Scope; revision: number; principal: string } }
 function compared(organization: Session.Organization): Session.Organization {
   return { async execute(input) {
     const result = await organization.execute(input)
@@ -91,7 +91,7 @@ export class ChatObject extends DurableObject<Env> {
           const step = plan.steps.shift()!
           await this.ctx.storage.put('fixtureScript', plan)
           if (plan.revoke) await this.organization().execute({ op: 'member', ...plan.revoke, membership: { status: 'revoked' } })
-          const response = Provider.response(step, input.provider)
+          const response = Provider.response(step, input.provider, plan.answer)
           if (!plan.slow) return response
           const body = await response.text()
           const marker = input.provider === 'claude' ? 'event: content_block_stop' : 'event: response.output_item.done'

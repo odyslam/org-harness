@@ -165,6 +165,12 @@ impl HarnessPolicy {
         )
     }
 
+    pub fn foreground(mut self) -> Self {
+        self.bound_instructions
+            .push_str(org_harness_core::conversation::HANDOFF_GUIDANCE);
+        self
+    }
+
     pub fn tools(mut self, names: &[&str]) -> Self {
         self.tool_guidance = self.binding.context().tool_guidance(names);
         self

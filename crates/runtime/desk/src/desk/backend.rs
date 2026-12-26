@@ -67,6 +67,10 @@ pub enum Operation {
     Conversation {
         session: SessionId,
     },
+    ConversationPage {
+        session: SessionId,
+        window: conversation::ReceiptWindow,
+    },
     ConversationSend {
         session: SessionId,
         request: RequestId,
@@ -397,6 +401,7 @@ impl Backend {
             | Operation::SettingsSignIn {}
             | Operation::SettingsSignOut {}
             | Operation::Conversation { .. }
+            | Operation::ConversationPage { .. }
             | Operation::ConversationSend { .. }
             | Operation::ConversationStop { .. }
             | Operation::CatalogRead {}

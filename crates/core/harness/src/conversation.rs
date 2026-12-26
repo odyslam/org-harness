@@ -1,7 +1,10 @@
 use crate::{Error, RequestId, SessionBinding, SessionRegistry};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use serde::{Deserialize, Serialize};
-use std::{num::NonZeroUsize, sync::Arc};
+use std::{
+    num::{NonZeroU32, NonZeroUsize},
+    sync::Arc,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -11,6 +14,15 @@ pub enum Stage {
     Tool,
     Compacting,
 }
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Handoff {
+    Human,
+    Browser,
+}
+
+pub const HANDOFF_GUIDANCE: &str = "\n\nWhen progress requires the person to decide or take a browser step, finish the current turn. Put [waiting:human] or [waiting:browser] alone on the first line of the final response. Then explain what is ready, the exact decision or step needed and what remains. Never request secrets. Resume on their reply, recheck the result and keep separate action approvals. Do not use these markers for ordinary answers.";
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -27,6 +39,10 @@ pub enum TurnState {
         process: String,
         stage: Stage,
         partial: String,
+    },
+    Waiting {
+        kind: Handoff,
+        question: String,
     },
     Completed {
         answer: String,
@@ -52,6 +68,100 @@ pub struct Conversation {
     pub binding: SessionBinding,
     pub revision: u64,
     pub turns: Vec<Turn>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReceiptCursor {
+    pub session: crate::SessionId,
+    pub revision: u64,
+    pub after: RequestId,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReceiptWindow {
+    pub limit: NonZeroU32,
+    pub cursor: Option<ReceiptCursor>,
+}
+
+#[derive(Serialize)]
+pub struct ReceiptPage<'a> {
+    pub session: &'a crate::SessionId,
+    pub revision: u64,
+    pub total: usize,
+    pub turns: &'a [Turn],
+    pub next: Option<ReceiptCursor>,
+}
+
+impl Conversation {
+    pub fn page(
+        &self,
+        window: ReceiptWindow,
+        max_items: NonZeroU32,
+        max_bytes: NonZeroUsize,
+    ) -> Result<ReceiptPage<'_>, Error> {
+        if window.limit > max_items {
+            return Err(Error::InvalidInput(
+                "receipt limit exceeds host policy".into(),
+            ));
+        }
+        let session = self.binding.session();
+        let start = match window.cursor {
+            None => 0,
+            Some(cursor) if &cursor.session == session && cursor.revision == self.revision => {
+                self.turns
+                    .iter()
+                    .position(|turn| turn.request == cursor.after)
+                    .ok_or(Error::RevisionConflict)?
+                    + 1
+            }
+            Some(_) => return Err(Error::RevisionConflict),
+        };
+        let remaining = &self.turns[start..];
+        let limit = window.limit.get() as usize;
+        let (turns, next) = if remaining.len() > limit {
+            let turns = &remaining[..limit];
+            (
+                turns,
+                Some(ReceiptCursor {
+                    session: session.clone(),
+                    revision: self.revision,
+                    after: turns.last().ok_or(Error::InvalidRecord)?.request.clone(),
+                }),
+            )
+        } else {
+            (remaining, None)
+        };
+        let page = ReceiptPage {
+            session,
+            revision: self.revision,
+            total: self.turns.len(),
+            turns,
+            next,
+        };
+        let required = serde_json::to_vec(&page)?.len();
+        if required > max_bytes.get() {
+            return Err(Error::BudgetExceeded {
+                required,
+                allowed: max_bytes.get(),
+            });
+        }
+        Ok(page)
+    }
+}
+
+fn foreground_wait(answer: &str) -> Option<TurnState> {
+    let (header, question) = answer.split_once('\n')?;
+    let kind = match header.trim_end_matches('\r') {
+        "[waiting:human]" => Handoff::Human,
+        "[waiting:browser]" => Handoff::Browser,
+        _ => return None,
+    };
+    (!question.trim().is_empty()).then(|| TurnState::Waiting {
+        kind,
+        question: question.into(),
+    })
 }
 
 pub(crate) const SCHEMA: &str =
@@ -198,14 +308,39 @@ impl ConversationLog {
         request: &RequestId,
         answer: Result<String, StopReason>,
     ) -> Result<(), Error> {
+        self.settle(
+            request,
+            answer.map(|answer| TurnState::Completed { answer }),
+        )
+        .await
+    }
+
+    pub async fn finish_foreground(
+        &self,
+        request: &RequestId,
+        answer: Result<String, StopReason>,
+    ) -> Result<(), Error> {
+        self.settle(
+            request,
+            answer
+                .map(|answer| foreground_wait(&answer).unwrap_or(TurnState::Completed { answer })),
+        )
+        .await
+    }
+
+    async fn settle(
+        &self,
+        request: &RequestId,
+        outcome: Result<TurnState, StopReason>,
+    ) -> Result<(), Error> {
         let old = self.load().await?;
         let mut next = old.clone();
         let turn = Self::active(&mut next, request)?;
         let TurnState::Running { partial, .. } = &turn.state else {
             return Err(Error::RevisionConflict);
         };
-        turn.state = match answer {
-            Ok(answer) => TurnState::Completed { answer },
+        turn.state = match outcome {
+            Ok(state) => state,
             Err(reason) => TurnState::Interrupted {
                 reason,
                 partial: partial.clone(),

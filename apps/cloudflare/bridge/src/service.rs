@@ -381,7 +381,7 @@ pub async fn execute(
                         .into_tools(),
                     );
                 }
-                Err(Error::NotFound) => {}
+                Err(Error::NotFound) => policy = policy.foreground(),
                 Err(error) => return Err(error),
             }
             let issues =

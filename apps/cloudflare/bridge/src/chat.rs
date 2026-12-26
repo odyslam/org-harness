@@ -4,7 +4,7 @@ use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use org_harness::tasks::{ResumeCause, TaskEvent, task_event_turn};
 use org_harness::{
     Error, RequestId, Scope, SessionBinding, SessionId, SessionRegistry, SessionStart,
-    conversation::{ConversationLog, Stage, StopReason, TurnState},
+    conversation::{ConversationLog, ReceiptWindow, Stage, StopReason, TurnState},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,6 +46,9 @@ pub struct Policy {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Input {
     Read {},
+    Page {
+        window: ReceiptWindow,
+    },
     Send {
         request: RequestId,
         prompt: String,
@@ -228,6 +231,10 @@ pub async fn execute(
             let mut stop = None;
             match command {
                 Input::Read {} => (),
+                Input::Page { window } => {
+                    let page = conversation.page(window, limits.page_items, limits.result_bytes)?;
+                    return Ok(json!({"conversation":page,"host":{},"dispatch":null,"stop":null}));
+                }
                 Input::Stop { request } => {
                     let active = state.execution.as_mut().ok_or(Error::RevisionConflict)?;
                     if active.request != request
@@ -429,7 +436,11 @@ pub async fn execute(
                 Err(StopReason::Failed)
             };
             let completed = answer.is_ok();
-            log.finish(&request, answer).await?;
+            if run.event.is_some() {
+                log.finish(&request, answer).await?;
+            } else {
+                log.finish_foreground(&request, answer).await?;
+            }
             state.execution = None;
             save(&*sql, limits, &state).await?;
             Ok(json!({"finished":true,"completed":completed}))

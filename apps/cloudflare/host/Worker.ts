@@ -80,7 +80,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
       if (who.principal !== 'owner') return json(403, { error: 'Only the owner manages model sign-in.' })
       return json(200, await Settings.control(Model.account(env), { input: operation, provider: Model.configuration(env).provider }))
     }
-    if (op === 'memory_review' || op === 'conversation' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
+    if (op === 'memory_review' || op === 'conversation' || op === 'conversation_page' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
   } catch (error) {
     if (op === 'memory_review') return json(409, { error: 'Memory review unavailable or refused. Read the current state before retrying.' })
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')
@@ -125,12 +125,14 @@ declare namespace admit {
   type Options = { organization: Host.DeskHost; policy: unknown }
 }
 
-type ChatOperation = { op: string; command?: Review.Command; session?: unknown; request?: unknown; prompt?: unknown; after?: unknown; acknowledge?: unknown }
+type ChatOperation = { op: string; window?: unknown; command?: Review.Command; session?: unknown; request?: unknown; prompt?: unknown; after?: unknown; acknowledge?: unknown }
 /** A desk conversation. The organization returns the session's registered binding; the session object runs the turn. */
 async function deskChat(operation: ChatOperation, options: deskChat.Options): Promise<Response> {
   const { env, desk } = options
   if (operation.op === 'memory_review' && (!operation.command || typeof operation.session !== 'string' ||
       Object.keys(operation).some(key => !['op', 'session', 'command'].includes(key)))) return json(400, { error: 'Session and review command required' })
+  if (operation.op === 'conversation_page' && (typeof operation.session !== 'string' || !operation.window ||
+      Object.keys(operation).some(key => !['op', 'session', 'window'].includes(key)))) return json(400, { error: 'Session and receipt window required' })
   const session = String(operation.session ?? ''), request = String(operation.request ?? '')
   // Session objects authorize each turn against the organization's cloud owner record. This call is idempotent.
   await Host.organization(env).execute({ op: 'initialize', owner: Host.owner(env) })
@@ -143,9 +145,11 @@ async function deskChat(operation: ChatOperation, options: deskChat.Options): Pr
   if (operation.op === 'memory_review') return json(200, await stub.review(identity, operation.command!))
   const text = (value: unknown) => typeof value === 'string' ? value : null
   const command: Chat.Command = operation.op === 'conversation' ? { op: 'read' }
+    : operation.op === 'conversation_page' ? { op: 'page', window: operation.window }
     : operation.op === 'conversation_stop' ? { op: 'stop', request }
     : { op: 'send', request, prompt: String(operation.prompt ?? ''), after: text(operation.after), acknowledge: text(operation.acknowledge) }
   const result = await stub.converse(identity, command) as { conversation: { turns?: unknown[] }; host: Record<string, unknown> }
+  if (command.op === 'page') return json(200, result.conversation)
   if (command.op === 'send') return json(200, { request, accepted: true, replayed: false })
   if (command.op === 'stop') return json(200, { stop_requested: true, request })
   return json(200, { conversation: result.conversation, host: { ...result.host, enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL,

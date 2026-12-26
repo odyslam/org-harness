@@ -332,6 +332,7 @@ impl Team {
                 result
             }
             Operation::Conversation { .. }
+            | Operation::ConversationPage { .. }
             | Operation::ConversationSend { .. }
             | Operation::ConversationStop { .. } => {
                 Err("Conversation operations require the foreground host".into())

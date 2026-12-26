@@ -7,11 +7,11 @@ const sse = (events: [string, unknown][]) =>
     { headers: { 'content-type': 'text/event-stream' } },
   )
 let step = 0
-export function response(code: { name: string; input: unknown } | null, provider = 'claude') {
+export function response(code: { name: string; input: unknown } | null, provider = 'claude', answer = 'ok') {
   const s = step++
   const tool = code !== null
   if (provider === 'antigravity') {
-    const part = code ? { functionCall: { name: code.name, args: code.input } } : { text: 'ok' }
+    const part = code ? { functionCall: { name: code.name, args: code.input } } : { text: answer }
     return sse([['message', { candidates: [{ content: { role: 'model', parts: [part] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4, totalTokenCount: 12 }, modelVersion: 'gemini-4-neon' }]])
   }
   if (provider === 'codex' || provider === 'pi') {
@@ -19,9 +19,9 @@ export function response(code: { name: string; input: unknown } | null, provider
       ? provider === 'codex' && code.name === 'exec'
         ? { type: 'custom_tool_call', id: 'fc' + s, call_id: 't' + s, name: code.name, input: (code.input as { code: string }).code }
         : { type: 'function_call', id: 'fc' + s, call_id: 't' + s, name: code.name, arguments: JSON.stringify(code.input) }
-      : { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] }
+      : { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: answer }] }
     const events: [string, unknown][] = [['response.created', { type: 'response.created', response: { id: 'r' + s, model: 'gpt-6.2-astra' } }]]
-    if (!code) events.push(['response.output_text.delta', { type: 'response.output_text.delta', delta: 'ok' }])
+    if (!code) events.push(['response.output_text.delta', { type: 'response.output_text.delta', delta: answer }])
     events.push(['response.output_item.done', { type: 'response.output_item.done', item }])
     events.push(['response.completed', { type: 'response.completed', response: { id: 'r' + s, model: 'gpt-6.2-astra', status: 'completed', usage: { input_tokens: 8, output_tokens: 4 } } }])
     return sse(events)
@@ -33,7 +33,7 @@ export function response(code: { name: string; input: unknown } | null, provider
       ]
     : [
         { type: 'text', text: '' },
-        { type: 'text_delta', text: 'ok' },
+        { type: 'text_delta', text: answer },
       ]
   return sse([
     [

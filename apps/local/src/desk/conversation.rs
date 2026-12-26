@@ -329,7 +329,12 @@ impl Chat {
                     Err(reason)
                 }
             };
-            if let Err(error) = output.log.finish(&output.request, answer).await {
+            let settled = if space.is_some() {
+                output.log.finish(&output.request, answer).await
+            } else {
+                output.log.finish_foreground(&output.request, answer).await
+            };
+            if let Err(error) = settled {
                 eprintln!("foreground receipt did not confirm: {error}");
                 if let Err(error) = output
                     .log
@@ -589,6 +594,7 @@ impl Chat {
     pub(crate) async fn handle(&mut self, principal: &PrincipalId, op: Operation) -> Result<Value> {
         let session = match &op {
             Operation::Conversation { session }
+            | Operation::ConversationPage { session, .. }
             | Operation::ConversationSend { session, .. }
             | Operation::ConversationStop { session, .. } => session,
             _ => return Err("not a conversation operation".into()),
@@ -631,6 +637,14 @@ impl Chat {
         match op {
             Operation::Conversation { .. } => {
                 Ok(json!({"conversation":current,"host":self.snapshot(principal)}))
+            }
+            Operation::ConversationPage { window, .. } => {
+                let page = current.page(
+                    window,
+                    self.policy.memory_page_items,
+                    self.policy.request_bytes,
+                )?;
+                Ok(serde_json::to_value(page)?)
             }
             Operation::ConversationStop { session, request } => {
                 let active = self

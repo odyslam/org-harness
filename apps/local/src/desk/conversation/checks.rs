@@ -37,6 +37,8 @@ impl HttpTransport for Script {
             } else {
                 model::answer(if n == 1 {
                     "First desk answer"
+                } else if n == 2 {
+                    "[waiting:human]\nDraft prepared. Which date should I use?"
                 } else {
                     "Continued desk answer"
                 })
@@ -171,8 +173,16 @@ fn foreground_http_runs_native_tools_resumes_and_stops_without_replay() -> Resul
         assert!(snapshot["desk"]["sources"].as_object().unwrap().is_empty());
         api(url,token,json!({"op":"conversation_send","session":session,"request":"first","prompt":"changed"}),StatusCode::CONFLICT).await?;
         api(url,token,json!({"op":"conversation_send","session":session,"request":"second","prompt":"Continue without sending","after":"first"}),StatusCode::OK).await?;
-        let second=wait(url,token,&session,2,"completed").await?;
-        assert_eq!(second["conversation"]["turns"][1]["state"]["answer"],"Continued desk answer");
+        let second=wait(url,token,&session,2,"waiting").await?;
+        assert_eq!(second["conversation"]["turns"][1]["state"]["kind"],"human");
+        let page=api(url,token,json!({"op":"conversation_page","session":session,"window":{"limit":1}}),StatusCode::OK).await?;
+        assert_eq!(page["turns"][0]["request"],"first");
+        assert_eq!(page["total"],2);
+        let next=json!({"op":"conversation_page","session":session,"window":{"limit":1,"cursor":page["next"]}});
+        let last=api(url,token,next.clone(),StatusCode::OK).await?;
+        assert_eq!(last["turns"][0]["state"]["question"],"Draft prepared. Which date should I use?");
+        assert!(last["next"].is_null());
+        api(url,token,json!({"op":"conversation_send","session":session,"request":"stale","prompt":"Tuesday","after":"first"}),StatusCode::CONFLICT).await?;
         assert_eq!(calls.load(Ordering::SeqCst),3);
         release.store(false,Ordering::SeqCst);
         api(url,token,json!({"op":"conversation_send","session":session,"request":"third","prompt":"Wait for my review","after":"second"}),StatusCode::OK).await?;
@@ -182,6 +192,7 @@ fn foreground_http_runs_native_tools_resumes_and_stops_without_replay() -> Resul
         api(url,token,json!({"op":"conversation_stop","session":session,"request":"first"}),StatusCode::CONFLICT).await?;
         api(url,token,json!({"op":"conversation_stop","session":session,"request":"third"}),StatusCode::OK).await?;
         let stopped=wait(url,token,&session,3,"interrupted").await?;
+        api(url,token,next,StatusCode::CONFLICT).await?;
         assert_eq!(stopped["conversation"]["turns"][2]["state"]["reason"],"cancelled");
         release.store(true,Ordering::SeqCst);
         api(url,token,json!({"op":"conversation_send","session":session,"request":"fourth","prompt":"I reviewed existing work; continue","after":"third"}),StatusCode::CONFLICT).await?;

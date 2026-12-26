@@ -467,6 +467,9 @@ pub(crate) fn execute_open(
             authorization.check(&binding).await?;
             prompt_context = prompt_context.authorization(authorization.clone());
         }
+        if matches!(&input, Execution::Conversation { space: None, .. }) {
+            prompt_context = prompt_context.foreground();
+        }
         let role = crate::roles::for_tasks(&roles, &binding).await?;
         let factory: Arc<dyn org_harness::tasks::TaskBindingFactory> =
             if binding.context().catalog().is_some() || space.is_some() {

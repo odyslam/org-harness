@@ -246,6 +246,17 @@ try {
     await api(turn)
     await api({ ...turn, request: 'follow-up', after: 'first', prompt: 'Continue with the reviewed note' })
     await completed(1)
+    const window = { limit: 1 }
+    const receipts = { op: 'conversation_page', session, window }
+    const firstPage = await api(receipts)
+    Assert.equal(firstPage.total, 2)
+    Assert.equal(firstPage.turns.length, 1)
+    Assert.equal(firstPage.turns[0].request, 'first')
+    const lastPage = await api({ ...receipts, window: { ...window, cursor: firstPage.next } })
+    Assert.equal(lastPage.turns[0].request, 'follow-up')
+    Assert.equal(lastPage.next, null)
+    await api(receipts, member, 409)
+    await api({ ...receipts, principal: 'owner' }, owner, 400)
     await api({ op: 'conversation', session }, member, 409)
     const review = (command: object, identity = owner, status = 200) => api({ op: 'memory_review', session, command }, identity, status)
     const initial = await review({ op: 'read' })

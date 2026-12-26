@@ -194,8 +194,11 @@ Native history still owns the full conversation and tool record, including CLI t
 Chat does not capture prompts for learning review, publish transcripts, approve drafts,
 or attach hands. Explicitly enabled history review remains a separate workflow.
 The configured workspace byte budget bounds each conversation receipt log; overflow
-fails explicitly. Receipt pagination and one-turn binary attachments remain
-open. Selected private documents must already be approved for retention.
+fails explicitly. Use `conversation_page` for bounded reads. A `waiting` receipt
+keeps the question private while the model is idle. Reply with a fresh request
+and `after` set to the waiting request ID. See [receipt paging and waits](docs/CLOUDFLARE.md#private-receipts-and-waits).
+One-turn binary attachments remain open. Selected private documents must already
+be approved for retention.
 
 ## Opt-in foreground operator
 

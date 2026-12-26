@@ -133,6 +133,7 @@ pub(crate) async fn run_with_chat(
                             } else if matches!(
                                 op,
                                 Operation::Conversation { .. }
+                                    | Operation::ConversationPage { .. }
                                     | Operation::ConversationSend { .. }
                                     | Operation::ConversationStop { .. }
                             ) {
