@@ -56,6 +56,12 @@ pub struct SharedReview {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
     HostHealth {},
+    AccountRecovery {
+        account: AccountId,
+        configuration: Revision,
+        pin: catalog::CatalogPin,
+        session: Option<SessionId>,
+    },
     CatalogRead {},
     CatalogReplace {
         expected: Option<u64>,
@@ -406,6 +412,7 @@ impl Backend {
             | Operation::ConversationSend { .. }
             | Operation::ConversationStop { .. }
             | Operation::HostHealth {}
+            | Operation::AccountRecovery { .. }
             | Operation::CatalogRead {}
             | Operation::CatalogReplace { .. }
             | Operation::Roles {}

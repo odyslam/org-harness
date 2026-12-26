@@ -462,6 +462,24 @@ async fn health_contract(team: &mut Team, owner: &PrincipalId, peer: &PrincipalI
     assert_eq!(diagnostic["catalog"]["available"], json!([]));
     assert_eq!(diagnostic["catalog"]["capabilities"][0]["id"], "lookup");
     assert!(!diagnostic.to_string().contains("private-"));
+    let mut inspect = json!({"op":"account_recovery","account":"source","configuration":"config-v1","pin":diagnostic["catalog"]["pin"]});
+    let plan = call(team, peer, inspect.clone()).await?;
+    assert_eq!(plan["next"], "repair_connector");
+    assert_eq!(plan["capabilities"], json!(["lookup"]));
+    assert!(!plan.to_string().contains("private-"));
+    assert!(call(team, owner, inspect.clone()).await.is_err());
+    let mut repaired = source.clone();
+    repaired["accounts"][0]["health"] = json!({"status":"available"});
+    repaired["accounts"][0]["configuration"] = json!("config-v2");
+    call(team, peer, json!({"op":"catalog_replace","expected":1,"catalog":repaired})).await?;
+    assert!(call(team, peer, inspect.clone()).await.is_err());
+    inspect["pin"] = call(team, peer, health.clone()).await?["catalog"]["pin"].clone();
+    assert!(call(team, peer, inspect.clone()).await.is_err());
+    inspect["configuration"] = json!("config-v2");
+    let ready = call(team, peer, inspect).await?;
+    assert_eq!(ready["next"], "verify_installation");
+    assert_eq!(ready["live_verified"], false);
+    assert_eq!(ready["recorded_available"], true);
     assert_eq!(call(team, owner, health).await?["catalog"]["status"], "unconfigured");
     Ok(())
 }

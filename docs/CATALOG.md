@@ -144,6 +144,29 @@ catalog pin if any, limits, expiry and connection phase. A stopped transport
 reports a fixed recovery hint without exposing the endpoint, bearer or full
 session binding. A connected transport alone cannot authorize computation.
 
+## Account recovery
+
+1. Read `host_health`. Submit the exact account, configuration and catalog pin
+   to the same authenticated Team endpoint. Include `session` to diagnose a
+   private foreground binding. Omit it when startup failed before creation.
+
+   ```json
+   {"op":"account_recovery","account":"issues","configuration":"v2","pin":{"revision":3,"digest":"…"},"session":"…"}
+   ```
+
+2. Follow `next`. For `repair_connector`, inspect that account through the
+   trusted host. Keep model sign-in separate. After checking the connector,
+   review the updated catalog and use the existing `catalog_replace` operation
+   with the expected revision. No repair command changes credentials or grants.
+3. Read `host_health` again and repeat the diagnostic using the current identifiers.
+   Stale pins and configurations are refused. For `review_replacement`, review
+   and create a new session. Preserve the old conversation and any pending drafts.
+   For `verify_installation`, run the host's normal tool and account checks.
+
+The response lists affected capability IDs. `live_verified` is always false.
+The diagnostic reads scoped records without starting inference, contacting a
+connector, editing memory, accepting a task or retrying an action.
+
 ## Host controls
 
 The local desk's authenticated `/api` accepts:

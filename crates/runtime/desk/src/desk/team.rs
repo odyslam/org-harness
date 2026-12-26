@@ -272,53 +272,76 @@ impl Team {
         Ok(json!({"finished":true}))
     }
 
+    async fn catalog(&self, scope: &Scope) -> Result<catalog::CatalogStore> {
+        Ok(catalog::CatalogStore::open(
+            self.sql.clone(),
+            scope.clone(),
+            AccountId::new("local-imports")?,
+            self.policy.workspace_bytes,
+        )
+        .await?)
+    }
+
+    async fn diagnostic(
+        &self,
+        principal: &PrincipalId,
+        scope: &Scope,
+        op: Operation,
+    ) -> Result<Value> {
+        let store = self.catalog(scope).await?;
+        let limit = self.policy.request_bytes;
+        match op {
+            Operation::HostHealth {} => {
+                let record = store.read().await?;
+                Ok(super::health::report(
+                    record.as_ref(),
+                    self.host.hand_health(principal),
+                    limit,
+                )?)
+            }
+            Operation::AccountRecovery {
+                account,
+                configuration,
+                pin,
+                session,
+            } => {
+                let binding = match session {
+                    Some(id) => Some(self.foreground_binding(principal, &id).await?),
+                    None => None,
+                };
+                let record = store.read().await?.ok_or(Error::NotFound)?;
+                Ok(super::health::recovery(
+                    &record,
+                    &pin,
+                    &account,
+                    &configuration,
+                    binding.as_ref(),
+                    limit,
+                )?)
+            }
+            _ => Err(Error::InvalidInput("expected a diagnostic operation".into()).into()),
+        }
+    }
+
     pub async fn handle(&mut self, principal: &PrincipalId, op: Operation) -> Result<Value> {
         let mut org = self.directory.load().await?;
         org.access(principal)?;
         let owner = principal == &org.owner;
         match op {
-            Operation::HostHealth {} => {
+            op @ (Operation::HostHealth {} | Operation::AccountRecovery { .. }) => {
                 let scope = org.access(principal)?.scope().clone();
-                let record = catalog::CatalogStore::open(
-                    self.sql.clone(),
-                    scope.clone(),
-                    AccountId::new("local-imports")?,
-                    self.policy.workspace_bytes,
-                )
-                .await?
-                .read()
-                .await?;
-                let hand = self.host.hand_health(principal);
-                let value =
-                    super::health::report(record.as_ref(), hand, self.policy.request_bytes)?;
+                let value = Box::pin(self.diagnostic(principal, &scope, op)).await?;
                 if self.directory.load().await?.access(principal)?.scope() != &scope {
                     return Err(Error::AccessDenied.into());
                 }
                 Ok(value)
             }
             Operation::CatalogRead {} => {
-                let scope = org.access(principal)?.scope().clone();
-                Ok(serde_json::to_value(
-                    catalog::CatalogStore::open(
-                        self.sql.clone(),
-                        scope,
-                        AccountId::new("local-imports")?,
-                        self.policy.workspace_bytes,
-                    )
-                    .await?
-                    .read()
-                    .await?,
-                )?)
+                let store = self.catalog(org.access(principal)?.scope()).await?;
+                Ok(serde_json::to_value(store.read().await?)?)
             }
             Operation::CatalogReplace { expected, catalog } => {
-                let scope = org.access(principal)?.scope().clone();
-                let store = catalog::CatalogStore::open(
-                    self.sql.clone(),
-                    scope,
-                    AccountId::new("local-imports")?,
-                    self.policy.workspace_bytes,
-                )
-                .await?;
+                let store = self.catalog(org.access(principal)?.scope()).await?;
                 Ok(serde_json::to_value(
                     store.replace(expected, *catalog).await?,
                 )?)

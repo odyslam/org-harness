@@ -1,13 +1,13 @@
 # Capability ledger
 
 **Finish Partial rows first.** F04 connects exact private artifact revisions
-across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 parks private foreground waits and pages receipts. B12 reports host health. B19 is next for connector recovery.
+across fresh workbench calls. F06 and B08 cover private binary delivery and computation. A09 and A05 bind writer previews and private copy review. C05 parks private foreground waits and pages receipts. B12 and B19 report host health and guide connector recovery. P12 is next for transient files.
 M11 now groups corrections to the same note across opted-in sessions.
 M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 62 | 25 | 10 | 3 | 3 | 103 |
+| Foundation | 63 | 24 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -63,7 +63,6 @@ implementations stay with their adapters.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
-| Finish S2, work products and controls | 1 | B19 |
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
@@ -276,7 +275,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | B16 | Ambient suggestions are optional capture, not the foreground executor. | No ambient OS capture | Open | Explicit consent, bounded observation, grounded proposals and privacy controls |
 | B17 | Migration must inventory assets and distinguish omitted state. | No full reference migration importer | Open | Memory/workflow/preference import with provenance, dry-run and retention policy |
 | B18 | Explicit cheaper-model helpers can isolate bounded judgment or extraction. | Rust ephemeral source summarizer: exact model, one request, byte/token/time budgets, memory-only nanocode session, no tools, validated summary receipt | Partial | **Validate.** Measure existing explicit bounded helpers for task usefulness, confidentiality and cost versus the foreground path before expanding them. Reuse native model/subagent primitives if a concrete advisor case warrants it. Exclude a new advisor framework, automatic cheaper-model routing and a universal critic. |
-| B19 | Recovery remains usable when agent startup or a connector fails. | Local validated setup, provider sign-in independent of inference and hand controls; no connector recovery session | Partial | **Finish S2.** Preserve credential-storage diagnostics (B12), then expose exact failing account/configuration identity and bounded host-directed recovery independently of inference; reread health after repair. Reuse upstream credential/egress primitives when available. No autonomous installer or grant expansion. |
+| B19 | Recovery remains usable when agent startup or a connector fails. | [`account_recovery`](CATALOG.md#account-recovery) reads the exact scoped catalog and optional private binding without inference. Native/WASM and authenticated HTTP checks cover stale pins, changed configuration, affected capabilities and a reviewed replacement after repair. | Checked | Trusted hosts verify and repair connectors, then refresh the reviewed catalog. Recorded availability cannot attest live access, expand grants or retry work. |
 | B20 | Keep optional workflows outside the foundation. | Separate `workflows/crm-core` and `workflows/crm` crates; generic `evidence::media` and `evidence::extract`; dependency gate and native/WASM extraction parity | Checked | Additional host adapters must enforce their own source coverage, exact-model capabilities and publication approvals |
 
 ## Optional workflow example: bounded CRM
@@ -493,7 +492,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E3 discovery/account context | B01/B02: canonical verbs and versioned account/self/capability catalog exposed directly | Live connector routing, truthful host health and account admission |
 | E4 business request/result adaptation | B03/B04/B06/B07; W01–W13 cover one bounded CRM path | B04 checks current GitHub issue detail. The optional CRM path covers reviewed notes. Enrichment and broader CRM operations remain adapter work. |
 | E5 concrete action lifecycle | A01–A09: durable drafts, exact edits/review, uncertain-outcome contracts | The typed message preview survives review, claim and readback. Real routing, transport and provider readback remain adapter gates. |
-| E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Explicit private handoffs end execution. Active turns keep total deadlines. Connector repair remains separate. |
+| E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Explicit private handoffs end execution. Active turns keep total deadlines. Account recovery checks the reviewed catalog after host repair. |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. Finish independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
@@ -687,7 +686,7 @@ if a gate requires external access and continue with the next eligible item.
 | Order | Scope | Exit check |
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
-| 2 | **S2 work and decisions** (B19 and S3’s P12) | Handle transient files without learning from them. Expose recovery before startup. Validate F08 and A10. |
+| 2 | **S3 transient inputs** (P12) | Handle transient files without learning from them. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |

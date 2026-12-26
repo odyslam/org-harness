@@ -204,6 +204,28 @@ try:
     start()
     assert request({'op':'catalog_read'})==record
     assert next(e for e in request({'op':'sessions'})['entries'] if e['session']==review['session'])['catalog_drift'] is False
+    account={'id':'source','configuration':'setup-1','service':'issues','self_identity':'internal','label':'private-label','health':{'status':'unavailable','reason':'private-failure'}}
+    catalog['accounts']=[account]
+    request({'op':'catalog_replace','expected':2,'catalog':catalog})
+    before=request({'op':'host_health'})
+    recover={'op':'account_recovery','account':'source','configuration':'setup-1','pin':before['catalog']['pin'],'session':review['session']}
+    plan=request(recover)
+    assert plan['next']=='repair_connector' and 'private-' not in json.dumps(plan)
+    assert before==request({'op':'host_health'})
+    account.update(configuration='setup-2',health={'status':'available'})
+    request({'op':'catalog_replace','expected':3,'catalog':catalog})
+    request(recover,status=409)
+    recover.update(pin=request({'op':'host_health'})['catalog']['pin'])
+    request(recover,status=409)
+    recover.update(configuration='setup-2')
+    plan=request(recover)
+    assert plan['next']=='review_replacement' and plan['session']['catalog_drift'] and not plan['live_verified']
+    fresh=request({'op':'session_new','role':'executive','previous':review['session']})
+    request({'op':'session_create','session':fresh['session'],'previous':review['session'],'role':'executive','digest':fresh['digest']})
+    ready=request(dict(recover,session=fresh['session']))
+    assert ready['next']=='verify_installation' and not ready['session']['catalog_drift']
+    assert snapshot()['actions'][0]['state']['status']=='pending_review'
+    print('PASS connector recovery before inference: unavailable, change, stale refusal, reviewed replacement and pending draft')
     (state/'acceptance.json').write_text(json.dumps({'passed':True,'mode':'real_local_http_and_durable_state','credentials':False,'provider_calls':0,'checks':['origin_auth_path_body_limits','incremental_source_learning','canonical_memory_provenance','stale_revision','dismissal_dedup','snooze_wakeup','exact_copy_approval','edit_invalidates_review','dispatch_unavailable','restart_rotates_token','pause_survives_restart_import','forget_not_resurrected','reviewed_session_binding','preference_drift','rebind_separates_approval','session_restart','authenticated_catalog_control','catalog_drift','stale_catalog_review_denied','catalog_replacement_restart_no_approval']},indent=2)+'\n')
     print(f'PASS: usable desk API, pause/suppression, memory, review, restart, and local HTTP boundaries. Evidence: {state}')
 finally:

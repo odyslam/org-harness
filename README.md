@@ -5,6 +5,8 @@ private session history, reviewed learning and resumable tasks. The local
 desk and example Cloudflare Worker serve JSON. Hosts choose which tools,
 accounts and background work to enable. Use [`host_health`](docs/CATALOG.md#host-diagnostics)
 to check recorded account capabilities and the local hand before starting a model.
+[`account_recovery`](docs/CATALOG.md#account-recovery) checks the current configuration
+and identifies sessions that need a reviewed replacement after repair.
 
 Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
 limits. The example Worker can [recover a private decision](docs/CLOUDFLARE.md#private-history)
