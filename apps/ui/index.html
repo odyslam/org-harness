@@ -49,9 +49,10 @@
     <div class="card">
       <div id="notice" role="status"></div>
       <div id="choices" role="group" hidden></div>
+      <div id="mentions" role="listbox" aria-label="Mention" hidden></div>
       <form id="composer">
         <span class="n" id="own" hidden></span>
-        <textarea id="message" rows="1" placeholder="Type a message" aria-label="Message"></textarea>
+        <textarea id="message" rows="1" placeholder="Type a message" aria-label="Message" role="combobox" aria-autocomplete="list" aria-controls="mentions" aria-expanded="false"></textarea>
         <button type="submit" id="send" aria-label="Send"></button>
       </form>
     </div>

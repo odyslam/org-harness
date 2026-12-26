@@ -193,6 +193,10 @@ member's imports. Do not use this route for one-time or binary inputs.
 `node apps/ui/serve.mjs STATE_DIR [PORT]` serves its static files on loopback and
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 A click or tap outside a dialog closes it the same way Escape does.
+Typing @ in the box lists whom the message can mention, filtered as you type:
+the agent, and in a space's main chat its other members from `snapshot`.
+Arrow keys move, Enter or Tab inserts, Escape closes, and a click or tap inserts.
+Viewers and archived spaces get no list.
 
 The address follows the open chat: `?chat=ID` for a private chat or thread and
 `?space=ID` for a space's chat, with no token, title or text. Copying, reloading,
