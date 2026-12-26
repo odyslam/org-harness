@@ -433,6 +433,10 @@ impl Compute {
             return Err("missing computation hand or deliverable tools".into());
         }
         let code = r#"const computed = await tools.workbench_run({script:"jq '[.[] | .amount] | add' source.json > total.json",files:[{path:'source.json',body:'[{"amount":7},{"amount":5}]'}],outputs:['total.json']}); if (computed.completion !== 'complete' || JSON.parse(computed.files[0].body) !== 12) throw new Error(JSON.stringify(computed)); const saved = await tools.artifacts_write({id:'computed-total',expected:null,document:{title:'Computed total',summary:'Two supplied rows',kind:'json',body:computed.files[0].body,evidence:'Synthetic input, two rows, exact readback',uncertainty:'Not live business evidence'}}); const read = await tools.artifacts_read({id:saved.id,revision:saved.revision}); if (JSON.parse(read.document.body) !== 12) throw new Error('artifact readback mismatch'); text('COMPUTATION_FILE_VERIFIED');"#;
+        let code = format!(
+            "{code} const result = await tools.workbench_run({}); if (result.saved.revision !== 2 || result.files[0].body !== undefined) throw new Error('missing receipt'); text('ARTIFACT_VERIFIED');",
+            staged_compute()
+        );
         let direct = matches!(self.kind.as_str(), "antigravity" | "pi");
         let mut output = Vec::new();
         if n > 0 {
@@ -474,7 +478,7 @@ impl Compute {
             if !direct
                 && !serde_json::to_string(&output)
                     .map_err(|error| error.to_string())?
-                    .contains("COMPUTATION_FILE_VERIFIED")
+                    .contains("ARTIFACT_VERIFIED")
             {
                 panic!(
                     "{} computation readback did not reach the native loop: {output:?}",
@@ -482,7 +486,7 @@ impl Compute {
                 );
             }
         }
-        if n > if direct { 3 } else { 1 } {
+        if n > if direct { 4 } else { 1 } {
             return Err("unexpected computation model request".into());
         }
         let action = if direct {
@@ -512,7 +516,7 @@ impl Compute {
                 json!({"candidates":[{"content":{"role":"model","parts":[part]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4,"totalTokenCount":12}}),
             ]
         } else {
-            let item = if n == if direct { 3 } else { 1 } {
+            let item = if n == if direct { 4 } else { 1 } {
                 json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"Computed total saved for review."}]})
             } else if self.kind == "codex" {
                 json!({"type":"custom_tool_call","id":"fc_compute","call_id":"compute","name":"exec","input":code})
@@ -531,6 +535,11 @@ impl Compute {
             .map(|value| format!("data: {value}\n\n"))
             .collect())
     }
+}
+
+fn staged_compute() -> Value {
+    json!({"script":"jq '. + 3' previous > adjusted","files":[{"path":"previous","artifact":{"id":"computed-total","revision":1}}],"outputs":["adjusted"],
+        "save":{"path":"adjusted","id":"computed-total","expected":1,"title":"Adjusted total","summary":"Added three","kind":"json","evidence":"computed-total r1","uncertainty":"Synthetic"}})
 }
 
 fn direct_compute(n: u64, output: Vec<Value>) -> Option<(&'static str, Value)> {
@@ -559,6 +568,12 @@ fn direct_compute(n: u64, output: Vec<Value>) -> Option<(&'static str, Value)> {
                 serde_json::from_str::<Value>(read["document"]["body"].as_str().unwrap()).unwrap(),
                 json!(12)
             );
+            Some(("workbench_run", staged_compute()))
+        }
+        4 => {
+            let value = decoded(output, "saved");
+            assert_eq!(value["saved"]["revision"], 2);
+            assert!(value["files"][0].get("body").is_none());
             None
         }
         _ => panic!("unexpected direct computation step"),
@@ -659,13 +674,15 @@ fn every_native_backend_computes_on_the_hand_and_saves_a_private_deliverable() -
                 client
             };
             operator::turn(&root, policy.clone(), policy.scope.principal().clone(), None, org_harness::RoleId::new("executive")?, "Compute the supplied total and save a private deliverable; do not send or publish memory.".into(), client, model, NonZeroU32::new(1024).unwrap(), run::policy(15_000, policy.request_bytes.get())?, false).await?;
-            assert_eq!(script.calls.load(Ordering::SeqCst), if matches!(kind, "antigravity" | "pi") {4} else {2});
+            assert_eq!(script.calls.load(Ordering::SeqCst), if matches!(kind, "antigravity" | "pi") {5} else {2});
             assert!(!root.join("source.json").exists());
             assert!(!root.join("total.json").exists());
             let sql = Arc::new(Sqlite::open(&root.join("desk.sqlite"), Synchronous::Full)?);
             let artifacts = org_harness::artifacts::ScopedArtifacts::open(sql.clone(), policy.scope.clone(), AccountId::new("local-imports")?, policy.request_bytes).await?;
             let artifact = artifacts.read(&org_harness::ArtifactId::new("computed-total")?, Some(1)).await?;
             assert_eq!(serde_json::from_str::<Value>(&artifact.document.body)?, json!(12));
+            let next = artifacts.read(&artifact.info.id,Some(2)).await?;
+            assert_eq!(serde_json::from_str::<Value>(&next.document.body)?, json!(15));
             let desk = DeskStore::open(sql.clone(), policy.scope.clone(), AccountId::new("local-imports")?, policy.workspace_bytes).await?.load().await?;
             assert_eq!(desk.revision, 0);
             sql.close().await?;

@@ -1,13 +1,13 @@
 # Capability ledger
 
-**Finish Partial rows first.** The next engineering item is F04, passing
-exact private artifact revisions through a fresh workbench across calls.
+**Finish Partial rows first.** F04 connects exact private artifact revisions
+across fresh workbench calls. F06 and B08 cover binary delivery and inspection next.
 M11 now groups corrections to the same note across opted-in sessions.
 M08 still requires human assessment of learning quality.
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 55 | 32 | 10 | 3 | 3 | 103 |
+| Foundation | 56 | 31 | 10 | 3 | 3 | 103 |
 | Shared spaces | 4 | 4 | 0 | 0 | 0 | 8 |
 | Backend portability | 6 | 2 | 0 | 0 | 0 | 8 |
 | Optional CRM | 11 | 2 | 0 | 0 | 0 | 13 |
@@ -63,7 +63,7 @@ implementations stay with their adapters.
 
 | Decision | Count | IDs |
 | --- | ---: | --- |
-| Finish S2, work products and controls | 8 | F04, F06, A05, A09, C05, B08, B12, B19 |
+| Finish S2, work products and controls | 7 | F06, A05, A09, C05, B08, B12, B19 |
 | Finish S3, continuity and learning | 1 | P12 |
 | Finish S4, durable execution | 4 | C01, C10, T10, T11 |
 | Finish S5, attention | 6 | F09, M10, C06, C07, C08, C11 |
@@ -105,7 +105,7 @@ account, source-day or business-destination requirement.
 | F01 | Own the useful business result, not merely explain it. | [Operating instructions](../packs), versioned [roles](../crates/runtime/desk/src/roles.rs) and the native operator. [B04](#current-evidence) checks a scripted brief revision. | Partial | **Validate.** Run a bounded organizational goal through the existing native operator and inspect its useful artifact/effect and precise blockers. Keep the role policy; do not build a second goal controller or score confident prose as success. |
 | F02 | Read the user's actual procedures rather than invent a new workflow. | Rust versioned `catalog`, `ProcedureRegistry`, `ContextSnapshot`; metadata discovery and exact-revision reads in native loops | Checked | Host admission must supply the actual approved project/runbook content; no filesystem crawler or automatic execution of procedure-like memory. The [matched case](#live-codex-comparison) checks selected account and procedure delivery. Real connector coverage and compliance remain separate. |
 | F03 | Structured sources first; browser fallback for missing capability. | Host-reviewed account/capability catalog, exact installed tool contract validation and explicit health | Partial | **Adapter-only.** S1 admission is implemented; each installed source/browser adapter must bind the actual account, health, schema, coverage and host grant. Browser fallback and every connector are not foundation deliveries. Catalog metadata cannot authenticate an account or install a tool. |
-| F04 | General computation, file joins and scripts complement business tools. | [Workbench](WORKBENCH.md) uses the nanocode virtual filesystem and shell on an authenticated hand with fresh scratch per call. | Partial | **Finish S2.** Connect bounded private artifact revisions to hand inputs/outputs so multi-step computation can resume without copying datasets through chat. Retain explicit readback and fresh sandbox calls. Persistent host terminals, Python runtimes and package installation are optional hand capabilities, not a second execution engine in the harness or Durable Object. |
+| F04 | General computation, file joins and scripts complement business tools. | [Rust staging](../crates/integrations/workbench/src/artifacts.rs) resolves exact private files and validates a single named output, then saves by revision with readback. Nanocode supplies scratch, shell and remote calls. | Checked | [Local](../apps/local/src/backend/checks.rs) and [hosted](../apps/cloudflare/checks/hand.ts) checks exercise direct tools and Code Mode, including restart on the Worker. Pi supports local computation only. No persistent terminal or automatic redispatch. |
 | F05 | Inspect failures, repair arguments and continue useful work. | Nanocode returns unsupported calls. The [Rust issue adapter](../crates/runtime/harness/src/evidence/github.rs) gives argument and refresh guidance. [Scripted Worker recovery](../apps/cloudflare/checks/github.ts) continues with private readback after a denied read. | Checked | [Portable checks](../checks/github-contract.rs) reject malformed inputs. The installed adapter exercises stale IDs, changed issues, missing tools and denied access. Automatic retries and authority expansion are excluded. M05 covers independent judgment and P15 covers other adapters. |
 | F06 | Return useful files/URLs through a deliverable interface. | [Artifacts](DELIVERABLES.md) store text, Markdown, JSON and CSV. Both hosts can read and edit exact revisions. | Partial | **Finish S2.** Add bounded private binary artifacts, exact-version download and safe inspection through B08. Identify whether a returned link was actually fetched and verified. No arbitrary URL proxy or public hosting. |
 | F07 | Progress by meaningful phases; self-contained evidence-backed handoff. | Role packs, public turn progress and task outcomes. The [brief check](#current-evidence) inspects the resulting document. | Partial | **Validate.** Have a human assess a long workflow for meaningful progress, usable handoff, evidence and unresolved work. Role packs and task outcomes exist. No extra progress agent or mandatory phase machine without an observed failure. |
@@ -265,7 +265,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | B05 | Tool result advice can guide repair but cannot grant authority. | Rust scoped catalog tools, native guards, host-only mutation/approval commands; adversarial recalled advice in four hosted native loops | Checked | Checks establish the named deterministic boundaries: foreign-scope arguments rejected, no model catalog/grant/approval tools, no publication or action. They do not prove model immunity to arbitrary prompt injection or real repair quality. |
 | B06 | Person, candidate contact, deliverability and ownership are different. | No enrichment provider | Open | Grounded identity/ambiguity and unknown/error/negative distinctions |
 | B07 | Pagination must retain coverage and stable source identities. | `SourceReader` tracks coverage. [Issue checks](../checks/github-contract.rs) exercise incomplete pages, exact detail and changed evidence. | Partial | **Adapter-only.** Keep generic incomplete/empty/available coverage contracts. Each enabled connector owns its paging, stable cursors and cross-run reconciliation because offset/message-ID semantics differ. Do not build a universal source synchronization engine or expand account-wide collection by default. |
-| B08 | Artifact staging/download/office transforms require actual host capability. | [Revisioned UTF-8 files](DELIVERABLES.md) and isolated [hand scratch](WORKBENCH.md) exist separately. | Partial | **Finish S2.** Stage exact input revisions for the hand, retain originals and inspect returned files with size and identity checks. Report conversion failures. Office and PDF transforms belong to optional tools. |
+| B08 | Artifact staging/download/office transforms require actual host capability. | [Hand staging](WORKBENCH.md#private-artifact-revisions) retains originals, checks output path, size and digest and rejects incomplete execution. | Partial | **Finish S2.** Extend inspection and exact download to binary files with F06. Report unsupported conversions. Office and PDF transforms require optional tools. |
 | B09 | Local research CSV is not a CRM synchronization or identity graph. | No research CSV adapter | Intentional | Add only if needed; require explicit semantics and write receipts |
 | B10 | Browser pages belong to sessions; stale handles fail. | Nanocode browser/computer primitives | SDK | Install authorized browser hand, page ownership and takeover integration |
 | B11 | Shared browser cookies are not account isolation. | No browser host exposed | Open | Explicit account/profile isolation and disclosure policy before enabling |
@@ -495,7 +495,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E5 concrete action lifecycle | A01–A09: durable drafts, exact edits/review, uncertain-outcome contracts | Bind a destination preview and writer schema to the approved copy. Real routing, transport and provider readback remain adapter gates. |
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Foreground human/browser handoff, idle-vs-total timeout policy and connector repair |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
-| E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Finish artifact/hand continuity, binary transport and independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
+| E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Finish binary transport and independent recovery. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
 | E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | External events, aggregate quotas and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12: local reminders, suppression, pauses and due task continuation | Model-backed live-source heartbeat, stable coverage checkpoints and recurring host admission |
@@ -687,7 +687,7 @@ if a gate requires external access and continue with the next eligible item.
 | Order | Scope | Exit check |
 | --- | --- | --- |
 | 1 | **Validation** (M08, F01, F07, M05) | Check correction quality against human labels and exercise the decision brief. Keep human, live and mechanical evidence separate. |
-| 2 | **S2 work and decisions** (F04, F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Stage exact artifacts for the hand. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
+| 2 | **S2 work and decisions** (F06, B08, A05, A09, C05, B12, B19 and S3’s P12) | Inspect and download private binary revisions. Handle transient files without learning from them. Exercise edited copy over authenticated HTTP. Bind preview, effect approval and readback separately. Page receipts, separate human waiting time and expose recovery before startup. Validate F08 and A10. |
 | 3 | **Shared spaces** (S04, S05, S06, S07) | Check contributors at dispatch, isolate grants, route space review and history, and purge transcripts before exposing deletion. Keep Worker execution disabled until admission passes. Space tasks also depend on S4. |
 | 4 | **S4 execution** (C01, C10, T10, T11) | Add external intake and aggregate quotas to the existing inbox and worker. Exercise missed wakes, cancellation and process loss around dispatch and settlement. Retry only settlement after uncertain dispatch. Validate T02. |
 | 5 | **S5 attention** (F09, M10, C06, C07, C08, C11) | Show silence for unchanged work and resurface material changes. Preserve per-source coverage and independent pauses. Approve recurrence separately and track terminal results and verified effects. |

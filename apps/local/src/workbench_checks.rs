@@ -190,3 +190,64 @@ fn workbench_checks_identity_membership_and_task_permit_before_and_after_executi
             Ok(())
         })
 }
+
+#[test]
+fn private_staging_denies_wrong_scope_uncertain_output_and_stale_replacement() -> Result<()> {
+    use nanocode_store_sqlite::{Sqlite, Synchronous};
+    use org_harness::{AccountId, ArtifactId, artifacts::ScopedArtifacts};
+    use org_harness_workbench::artifacts;
+    nanocode_executor::Builder::new_current_thread().enable_all().build()?.block_on(async {
+        let limits=Policy::local()?.workbench_limits()?;
+        let binding=fixture::binding()?;
+        let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../output/workbench-native").join(nanocode_platform::uuid_v7().to_string());
+        std::fs::create_dir_all(&dir)?;
+        let sql=Arc::new(Sqlite::open(&dir.join("private.sqlite"),Synchronous::Full)?);
+        let open=|scope,account|ScopedArtifacts::open(sql.clone(),scope,account,limits.request_bytes);
+        let store=open(binding.context().scope().clone(),AccountId::new(fixture::ACCOUNT)?).await?;
+        for other in [
+            open(fixture::scope("peer")?,AccountId::new(fixture::ACCOUNT)?).await?,
+            open(binding.context().scope().clone(),AccountId::new("other")?).await?
+        ] {
+            assert!(workbench(limits)?.local_artifacts(other).is_err());
+        }
+        let tool=workbench(limits)?.local_artifacts(store.clone())?;
+        let write=json!({"script":"echo 17 > file","files":[],"outputs":["file"],"save":{"id":"private","path":"file","expected":null,"kind":"json","title":"Output","summary":"Computed","evidence":"Synthetic","uncertainty":"Fixture"}});
+        let id=ArtifactId::new("private")?;
+        let mut invalid=write.clone();
+        invalid["save"].as_object_mut().unwrap().remove("expected");
+        assert!(call(&tool,invalid).await.is_err());
+        for script in ["echo 17 > file; false","true","echo invalid > file"] {
+            let mut input=write.clone();
+            input["script"]=json!(script);
+            assert!(call(&tool,input).await.is_err());
+        }
+        let revoked=Workbench::new(binding.clone(),authority(2),limits)?.local_artifacts(store.clone())?;
+        assert!(call(&revoked,write.clone()).await.is_err());
+        let plain=call(&tool,json!({"script":"echo 17 > file","files":[],"outputs":["file"]})).await?;
+        for (field,value) in [("sha256",json!("tampered")),("path",json!("other")),("bytes",json!(1))] {
+            let mut broken=plain.clone();
+            broken["files"][0][field]=value;
+            let (_,save)=artifacts::stage(&store,&binding,limits,write.clone()).await?;
+            assert!(save.unwrap().finish(&store,&binding,limits,broken).await.is_err());
+        }
+        assert!(matches!(store.read(&id,None).await,Err(Error::NotFound)));
+        let (_,concurrent)=artifacts::stage(&store,&binding,limits,write.clone()).await?;
+        let receipt=call(&tool,write.clone()).await?;
+        assert_eq!(receipt["saved"]["revision"],1);
+        assert!(receipt["files"][0].get("body").is_none());
+        assert!(matches!(concurrent.unwrap().finish(&store,&binding,limits,plain).await,Err(Error::RevisionConflict)));
+        for file in [
+            json!({"path":"f","artifact":{"id":"private"}}),
+            json!({"path":"f","artifact":{"id":"private","revision":2}}),
+            json!({"path":"f","body":"other","artifact":{"id":"private","revision":1}}),
+            json!({"path":"../f","artifact":{"id":"private","revision":1}})
+        ] {
+            assert!(call(&tool,json!({"files":[file],"script":"true","outputs":[]})).await.is_err());
+        }
+        let small=Limits{file_bytes:std::num::NonZeroU64::MIN,..limits};
+        assert!(call(&workbench(small)?.local_artifacts(store.clone())?,json!({"script":"true","files":[{"path":"f","artifact":{"id":"private","revision":1}}],"outputs":[]})).await.is_err());
+        assert_eq!(store.read(&id,None).await?.info.revision,1);
+        sql.close().await?;
+        Ok(())
+    })
+}

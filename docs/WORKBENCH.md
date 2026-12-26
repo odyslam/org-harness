@@ -60,11 +60,50 @@ The Cloudflare adapter requires Code Mode hand routing.
 After inspecting the returned files, use `artifacts_write` to preserve a private deliverable, then read that exact revision.
 Nothing becomes memory automatically. Saving a deliverable neither approves an external action nor accepts a task.
 
-Inputs and outputs are currently inline UTF-8 bodies, not durable artifact
-references. Code Mode can carry results between tools within an invocation, but
-there is no hand contract for staging an exact stored artifact revision or
-attaching an output by reference across calls/restarts. The S2 continuity gate
-requires that authorized binding, not a persistent terminal or host filesystem.
+## Private artifact revisions
+
+In a private operator or task session, name the exact revision in each
+staged input. Keep the destination separate from the input unless you
+intend to revise that file. The hosted Code Mode call also requires
+`hand: "workbench"`.
+
+```json
+{
+  "script": "jq 'add' rows.json > total.json",
+  "files": [{"path": "rows.json", "artifact": {"id": "rows", "revision": 3}}],
+  "outputs": ["total.json"],
+  "save": {
+    "path": "total.json", "id": "total", "expected": null, "kind": "json",
+    "title": "Total", "summary": "Sum of reviewed rows",
+    "evidence": "rows r3", "uncertainty": "Only the supplied rows"
+  }
+}
+```
+
+1. Supply either `body` or `artifact` per path. The Rust bridge loads
+   the immutable revision under the current member, project and account.
+   Inline and expanded requests must fit policy. The shell receives bytes
+   in fresh scratch. It has no database handle.
+2. Omit `save` for inline results. With `save`, declare exactly one matching
+   output. The bridge checks exit, completion, truncation, path, length and
+   SHA-256. The store reads the write back before returning `saved` metadata.
+   The receipt omits file bodies and program streams. A script can still
+   disclose inputs in a separate inline call.
+3. Supply `saved.id` and `saved.revision` as the next input, including after
+   restart. For replacement set `expected` to the current positive revision.
+   Older versions remain readable. Inspect the exact artifact to verify
+   the result before relying on it.
+4. If a response is lost, read the destination before deciding what to do.
+   No automatic redispatch or save retry occurs. A restart requires a
+   fresh hosted hand attachment. An unfinished computation has no durable
+   scratch files to recover.
+
+Local loopback calls use a scope-bound store outside the shell. A remote
+hand cannot be constructed with this store. Hosted calls use nanocode
+remote frames and keep the intended destination on the brain side,
+bound to one outstanding request. The hand reports output bytes but
+cannot choose a destination. Its digest verifies consistency, not the
+accuracy of the computation. Only attach a trusted hand.
 
 ## Caller limits
 

@@ -1195,6 +1195,14 @@ Rust hand router performs the nested call. Do not override the returned Code Mod
 configuration with direct orchestration. A direct host call cannot dispatch this
 hand through the organization tool endpoint.
 
+For [artifact inputs and private saves](WORKBENCH.md#private-artifact-revisions),
+the session checks the connection around staging and settlement. Rust on
+the organization object verifies the binding and task policy, resolves the
+revision, and checks returned bytes before writing. Only the session holds
+the pending destination in memory. Loss of a reply requires readback.
+The workbench tool schema changed. Update the attaching CLI and Worker
+together. A stale hand catalog fails attachment.
+
 Claude, Codex and Antigravity are checked through their native loops. **Pi cannot
 enable this Cloudflare hand adapter:** its pinned embedded path lacks the required
 Code Mode hand calls. Setup reports that limitation before inference. Pi still

@@ -445,7 +445,15 @@ try {
     await revoke(owner, id)
     console.log('PASS Pi hand rejected at setup without inference or fallback')
   } else {
-    const result = await inference(owner, id, 'workbench', [{ name: 'exec', input: { code: sum } }, null], { hand: true })
+    const document = { kind: 'json', title: 'Input', summary: 'Exact rows', evidence: 'Fixture', uncertainty: 'Synthetic' }
+    for (const [expected, body] of [[null, '[7123400051,5]'], [1, '[7812300051,9]']])
+      await call(owner, other, 'artifacts_write', { id: 'input-rows', expected, document: { ...document, body } })
+    const transform = {
+      hand: 'workbench', script: "jq 'add' rows.json > total.json", files: [{ path: 'rows.json', artifact: { id: 'input-rows', revision: 1 } }],
+      outputs: ['total.json'], save: { ...document, path: 'total.json', id: 'subtotal', expected: null },
+    }
+    const code = sum + ';text(await tools.workbench_run(' + JSON.stringify(transform) + '))'
+    const result = await inference(owner, id, 'workbench', [{ name: 'exec', input: { code } }, null], { hand: true })
     Assert.equal(result.turn.report.status, 'completed')
     const returned = toolResult(result.requests.at(-1))
     Assert.match(returned, /scratch_discarded/)
@@ -458,6 +466,10 @@ try {
     Assert.equal(records[0].output_truncated, false)
     Assert.equal(records[1].completion, 'incomplete')
     Assert.equal(records[1].files.length, 0)
+    Assert.equal(records[2]?.saved?.id, 'subtotal', returned)
+    Assert.equal(records[2].saved.revision, 1)
+    Assert.equal(records[2].files[0].body, undefined)
+    Assert.doesNotMatch(JSON.stringify(result.requests), /\[7123400051,5\]|\[7812300051,9\]|7123400056/)
     Assert.equal(result.toolCalls.length, 0)
     Assert.ok(result.hooks.some((hook: any) => hook.invocation.event.event === 'before_tool'))
     console.log('PASS authenticated computation, fresh scratch, native hooks: ' + provider)
@@ -529,6 +541,20 @@ try {
   Assert.equal((await fetch(running.base + '/hand-ready?session=' + id)).status, 400)
   await revoke(owner, id)
   if (provider !== 'pi') {
+    const resumed = client(await issue(owner, id), id)
+    await ready(id, resumed)
+    const again = { hand: 'workbench', script: "jq '. + 1' total > revised", files: [{ path: 'total', artifact: { id: 'subtotal', revision: 1 } }], outputs: ['revised'],
+      save: { id: 'subtotal', expected: 1, path: 'revised', kind: 'json', title: 'Updated', summary: 'Adjusted', evidence: 'subtotal r1', uncertainty: 'Fixture' } }
+    const code = 'text(await tools.workbench_run(' + JSON.stringify(again) + '))'
+    const next = await inference(owner, id, 'artifact-resume', [{ name: 'exec', input: { code } }, null], { hand: true })
+    Assert.match(toolResult(next.requests.at(-1)), /subtotal/)
+    Assert.doesNotMatch(JSON.stringify(next.requests), /7123400056|7123400057/)
+    await resumed.ended
+    for (const revision of [1,2]) {
+      const read = await call(owner, other, 'artifacts_read', { id: 'subtotal', revision })
+      Assert.equal(JSON.parse(read.document.body), revision === 1 ? 7123400056 : 7123400057)
+    }
+    console.log('PASS exact private artifact hand input, receipt, restart and revision readback: ' + provider)
     await send({ op: 'member', scope: owner, revision: 0, principal: 'engineer', membership: { status: 'active', project: 'engineering', project_access: 'read', organization_access: 'read' } })
     const member = '01a29970-b4fd-7569-bbcb-214f9d2f130d'
     await send({ op: 'register', scope: engineer, binding: binding(engineer, member) })
@@ -545,6 +571,18 @@ try {
     Assert.equal(withheld.turn.report.status, 'failed')
     Assert.equal(withheld.requests.length, 1)
     await afterPoll.ended
+    await send({ op: 'member', scope: owner, revision: 4, principal: 'engineer', membership: { status: 'active', project: 'engineering', project_access: 'read', organization_access: 'read' } })
+    const blockedSave = { hand: 'workbench', script: 'echo 42 > revised', files: [], outputs: ['revised'], save: { ...again.save, id: 'denied-output', expected: null } }
+    const saving = client(await issue(engineer, member), member)
+    await ready(member, saving)
+    const deniedSave = await inference(engineer, member, 'revoke-before-save', [{ name: 'exec', input: { code: 'text(await tools.workbench_run(' + JSON.stringify(blockedSave) + '))' } }], { hand: true, revokeBeforeSave: { scope: owner, revision: 5, principal: 'engineer' } })
+    if (deniedSave.interrupted) Assert.deepEqual(deniedSave.interrupted, { request_id: 'revoke-before-save', retry: true })
+    else Assert.equal(deniedSave.turn.report.status, 'failed')
+    Assert.equal(deniedSave.requests.length, 1)
+    await saving.ended
+    await send({ op: 'member', scope: owner, revision: 6, principal: 'engineer', membership: { status: 'active', project: 'engineering', project_access: 'read', organization_access: 'read' } })
+    const privateFiles = await call(engineer, member, 'artifacts_list', {})
+    Assert.deepEqual(privateFiles.entries, [])
   }
   await deskAttachmentCheck(other)
   console.log('PASS bearer, one-use token, session isolation, expiry, catalog binding and restart without reconnection')

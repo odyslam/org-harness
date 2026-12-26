@@ -127,6 +127,12 @@ pub enum SessionCommand {
     HandManage {
         binding: Box<SessionBinding>,
     },
+    HandArtifact {
+        binding: Box<SessionBinding>,
+        workbench: Box<org_harness_workbench::Limits>,
+        expires_at_ms: u64,
+        transfer: Box<crate::hand::transfer::Transfer>,
+    },
     HandAuthorize {
         binding: Box<SessionBinding>,
     },
@@ -515,6 +521,28 @@ pub async fn execute(
                         return Err(Error::BindingConflict);
                     }
                     Ok(json!({"authorized":true}))
+                }
+                SessionCommand::HandArtifact {
+                    binding: attached,
+                    workbench,
+                    expires_at_ms,
+                    transfer,
+                } => {
+                    if *attached != binding || nanocode_platform::unix_millis() >= expires_at_ms {
+                        return Err(Error::AccessDenied);
+                    }
+                    if let PolicyDecision::Block(reason) = policy
+                        .before(session.as_str(), session.as_str())
+                        .await
+                        .map_err(Error::InvalidInput)?
+                    {
+                        return Err(Error::InvalidInput(reason));
+                    }
+                    let result =
+                        crate::hand::transfer::execute(&brain, limits, *workbench, *transfer)
+                            .await?;
+                    brain.authorize().await?;
+                    Ok(result)
                 }
                 SessionCommand::HandAuthorize { binding: attached } => {
                     if *attached != binding {

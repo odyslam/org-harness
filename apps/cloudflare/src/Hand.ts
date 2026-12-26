@@ -113,6 +113,12 @@ export function create(options: create.Options): create.ReturnType {
       await check(entry.connection)
       const { configuration, tools, instructions } = execute({ op: 'configuration', connection: entry.connection, provider }) as { configuration: Configuration; tools: Contracts.HostTool[]; instructions: string }
       const host = entry.executor.host()
+      type Route = { command: object }
+      type Slot = { index: number; key: string }
+      const pending = new Map<string, { route: Route; intent: string }>()
+      async function transfer(route: Route, operation: unknown) {
+        return await options.organization.execute({ ...route, command: { ...route.command, transfer: operation } }) as { frame: string; intent?: string }
+      }
       return {
         configuration, tools, instructions,
         failed: () => host.failed?.() ?? false,
@@ -124,13 +130,31 @@ export function create(options: create.Options): create.ReturnType {
             await check(entry.connection)
             if (request.op === 'remote_catalog') return { frame: catalog, max_frame_bytes: options.limits.state_bytes, timeout_ms: options.timeoutMs }
             if (request.op === 'remote_send') {
-              const { frames } = execute({ op: 'send', connection: entry.connection, frames: request.frames ?? [] }) as { frames: string[] }
+              const { frames, stages } = execute({ op: 'send', connection: entry.connection, frames: request.frames ?? [] }) as { frames: string[]; stages: (Slot & { route: Route })[] }
+              for (const { index, key, route } of stages) {
+                const staged = await transfer(route, { phase: 'stage', frame: frames[index] })
+                if (pending.has(key)) throw new Error('duplicate in-flight hand request')
+                if (staged.intent) pending.set(key, { route, intent: staged.intent })
+                frames[index] = staged.frame
+              }
+              if (stages.length) await check(entry.connection)
               request = { ...request, frames }
             }
             const result = await host.execute(request, id)
             await check(entry.connection)
-            if (request.op === 'remote_poll' && result && typeof result === 'object' && 'frames' in result)
-              return execute({ op: 'receive', connection: entry.connection, frames: result.frames })
+            if (request.op === 'remote_poll' && result && typeof result === 'object' && 'frames' in result) {
+              const { frames, replies } = execute({ op: 'receive', connection: entry.connection, frames: result.frames }) as { frames: string[]; replies: Slot[] }
+              for (const { index, key } of replies) {
+                const item = pending.get(key)
+                if (!item) continue
+                pending.delete(key)
+                await check(entry.connection)
+                const saved = await transfer(item.route, { phase: 'finish', intent: item.intent, frame: frames[index] })
+                await check(entry.connection)
+                frames[index] = saved.frame
+              }
+              return { frames }
+            }
             return result
           } catch (error) {
             await close(entry)

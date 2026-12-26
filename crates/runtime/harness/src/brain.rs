@@ -100,6 +100,10 @@ impl Brain {
         &self.binding
     }
 
+    pub fn artifacts(&self) -> &ScopedArtifacts {
+        &self.artifacts
+    }
+
     pub fn desk(&self) -> &DeskStore {
         &self.desk
     }

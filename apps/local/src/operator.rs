@@ -553,6 +553,9 @@ pub(crate) fn execute_open(
             brain.clone(),
             policy.workbench_limits()?,
         )?;
+        if space.is_none() {
+            workbench = workbench.local_artifacts(brain.artifacts().clone())?;
+        }
         if let Execution::AutomaticTask { authorization, .. }
         | Execution::Conversation { authorization, .. } = &input
         {

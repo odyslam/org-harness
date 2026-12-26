@@ -17,6 +17,9 @@ pub struct Hand {
 
 impl Hand {
     pub fn new(workbench: Workbench) -> Result<Self, Error> {
+        if workbench.store.is_some() {
+            return Err(Error::AccessDenied);
+        }
         let binding = workbench.binding.clone();
         Ok(Self {
             binding,

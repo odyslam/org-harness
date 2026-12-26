@@ -93,8 +93,9 @@ Local workspace export includes current versions only.
 Stop the desk and back up its complete state directory to preserve every revision.
 Deletion and revision pruning are not implemented.
 [Selected imports](PROMPTS.md#selected-documents) and saved text artifacts
-survive restart as references. Binary upload and download, transient attachments
-and exact-revision hand staging remain [open](IDEAS.md#implementation-order).
+survive restart as references. The [workbench](WORKBENCH.md#private-artifact-revisions)
+can read an exact private input and save a verified output by revision.
+Binary upload and download and transient attachments remain [open](IDEAS.md#implementation-order).
 
 ## Verification
 

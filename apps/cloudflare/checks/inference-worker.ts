@@ -14,7 +14,7 @@ import commands from './worker.ts'
 export { OrganizationObject, SmallObject } from './worker.ts'
 
 type Env = { LOADER: WorkerLoader; ORGANIZATIONS: DurableObjectNamespace; SMALL: DurableObjectNamespace; AGENTS: DurableObjectNamespace }
-type Run = { compactWindow?: number; fillOnTool?: string; replaceCatalogBeforeTool?: unknown; revokeAfterHandPoll?: { scope: Session.Scope; revision: number; principal: string }; hand?: boolean; provider?: 'claude' | 'codex' | 'antigravity' | 'pi'; scope: Session.Scope; session: string; id: string; prompt: string; steps: ({ name: string; input: unknown } | null)[]; revokeAfterHistoryRead?: { scope: Session.Scope; revision: number; principal: string }; revokeBeforeTool?: { scope: Session.Scope; revision: number; principal: string } }
+type Run = { revokeBeforeSave?: { scope: Session.Scope; revision: number; principal: string }; compactWindow?: number; fillOnTool?: string; replaceCatalogBeforeTool?: unknown; revokeAfterHandPoll?: { scope: Session.Scope; revision: number; principal: string }; hand?: boolean; provider?: 'claude' | 'codex' | 'antigravity' | 'pi'; scope: Session.Scope; session: string; id: string; prompt: string; steps: ({ name: string; input: unknown } | null)[]; revokeAfterHistoryRead?: { scope: Session.Scope; revision: number; principal: string }; revokeBeforeTool?: { scope: Session.Scope; revision: number; principal: string } }
 
 function codexEventStream(id: string, item: unknown, tokens: number) {
   return stream([
@@ -54,11 +54,16 @@ function stream(events: { type: string; [key: string]: unknown }[]) {
 
 export class AgentObject extends DurableObject<Env> {
   private attachment?: Hand.create.ReturnType
+  private revokeSave?: Run['revokeBeforeSave']
   private revokeHand?: { remaining: number; change: NonNullable<Run['revokeAfterHandPoll']> }
   private hand() {
     return this.attachment ??= Hand.create({ module: organizationModule, storage: this.ctx.storage,
       organization: { execute: async (command: unknown) => {
         const organization = this.env.ORGANIZATIONS.get(this.env.ORGANIZATIONS.idFromName('/inference-org')) as unknown as Session.Organization
+        if (this.revokeSave && (command as { command?: { transfer?: { phase: string } } }).command?.transfer?.phase === 'finish') {
+          await organization.execute({ op: 'member', ...this.revokeSave, membership: { status: 'revoked' } })
+          delete this.revokeSave
+        }
         if (this.revokeHand && (command as { command?: { op: string } }).command?.op === 'hand_authorize' && --this.revokeHand.remaining === 0) {
           await organization.execute({ op: 'member', ...this.revokeHand.change, membership: { status: 'revoked' } })
           delete this.revokeHand
@@ -98,6 +103,7 @@ export class AgentObject extends DurableObject<Env> {
 
   async run(input: Run) {
     const organization = this.env.ORGANIZATIONS.get(this.env.ORGANIZATIONS.idFromName('/inference-org')) as unknown as Session.Organization
+    this.revokeSave = input.revokeBeforeSave
     const local = this.history()
     const connection = await Session.connect({ organization, provider: input.provider ?? 'claude', model: input.provider === 'antigravity' ? 'gemini-4-neon' : (input.provider ?? 'claude') === 'claude' ? 'claude-haiku-5-5' : 'gpt-6.2-astra', scope: input.scope, session: input.session, ...(input.hand ? { hand: { bind: this.hand().bind, remote: async (provider: string) => {
       const remote = await this.hand().remote(provider)
@@ -192,6 +198,8 @@ export class AgentObject extends DurableObject<Env> {
         const next = (await runtime.pending(input.session))[0]
         if (!next) break
         const driven = await runtime.drive(next.report.request_id)
+        if (driven.retry && input.revokeBeforeSave && !this.revokeSave)
+          return { interrupted: driven, requests, unused: steps.length }
         if (driven.retry) throw new Error('native interruption requires reconciliation: ' + JSON.stringify(driven))
         if (driven.waiting) await new Promise(resolve => setTimeout(resolve, 1))
       }

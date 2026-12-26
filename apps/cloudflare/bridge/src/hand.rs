@@ -1,3 +1,4 @@
+pub mod transfer;
 use crate::Limits;
 use nanocode_code_mode::remote::{RemoteCatalog, RemoteContext, RemoteFrame, RemoteOperation};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
@@ -279,36 +280,52 @@ pub async fn execute(
             return Ok(
                 json!({"authorization":authorization(&state.binding),"tools":[{
                     "name":tool.name(),"description":tool.description(),"parameters":tool.parameters(),"effect":"external"
-                }],"instructions":"An authenticated offline workbench is attached. Invoke it inside Code Mode with tools.workbench_run({hand: \"workbench\", script, files, outputs}). It is a tools-only hand, not a JavaScript execution host. Direct host invocation is not supported. Verify returned completion, exit, output bodies and truncation before using artifacts_write. This attachment grants no access to host files, network, other sessions, shared-memory publication, action approval or task acceptance.","configuration":{
+                }],"instructions":"An authenticated offline workbench is attached. Invoke it inside Code Mode with tools.workbench_run({hand: \"workbench\", script, files, outputs}). It is a tools-only hand, not a JavaScript execution host. Direct host invocation is not supported. Pass exact artifact revisions in files and use save for a private output receipt, or verify inline output before using artifacts_write. This attachment grants no access to host files, network, other sessions, shared-memory publication, action approval or task acceptance.","configuration":{
                     "provider":provider,"hands":true,"code_mode":true,"host_cells":true,"claude_orchestration":"code_mode","codex_orchestration":"code_mode","attached_hands":[{"connection":connection,"hand":"workbench"}],
                     "hand_tools":{"claude":{"include":["workbench_run"]},"codex":{"include":["workbench_run"]}}
                 }}),
             );
         }
         Command::Send { connection, frames } => {
-            state.attachment.check(&connection)?;
+            let lease = state.attachment.check(&connection)?;
             if !matches!(state.attachment, Attachment::Ready { .. }) {
                 return Err(Error::AccessDenied);
             }
-            let frames = frames
-                .into_iter()
-                .map(|frame| outgoing(&state.binding, &frame, limits.state_bytes.get()))
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok(json!({"frames":frames}));
+            let mut stages = vec![];
+            let mut sent = vec![];
+            for (index, text) in frames.into_iter().enumerate() {
+                let frame = outgoing(&state.binding, &text, limits.state_bytes.get())?;
+                if let RemoteFrame::Request {
+                    id,
+                    operation: RemoteOperation::Call { input, .. },
+                    ..
+                } = &frame
+                    && org_harness_workbench::artifacts::requested(input)
+                {
+                    stages.push(json!({"index":index,"key":id.to_string(),"route":transfer::route(&state,lease)}));
+                }
+                sent.push(frame.encode(limits.state_bytes.get()).map_err(wire_error)?);
+            }
+            return Ok(json!({"frames":sent,"stages":stages}));
         }
         Command::Receive { connection, frames } => {
             state.attachment.check(&connection)?;
             if !matches!(state.attachment, Attachment::Ready { .. }) {
                 return Err(Error::AccessDenied);
             }
-            for frame in &frames {
+            let mut replies = vec![];
+            for (index, frame) in frames.iter().enumerate() {
                 let frame =
                     RemoteFrame::decode(frame, limits.result_bytes.get()).map_err(wire_error)?;
-                if !matches!(frame, RemoteFrame::Reply { .. } | RemoteFrame::Ack { .. }) {
-                    return Err(Error::AccessDenied);
+                match frame {
+                    RemoteFrame::Reply { id, .. } => {
+                        replies.push(json!({"index":index,"key":id.to_string()}))
+                    }
+                    RemoteFrame::Ack { .. } => {}
+                    _ => return Err(Error::AccessDenied),
                 }
             }
-            return Ok(json!({"frames":frames}));
+            return Ok(json!({"frames":frames,"replies":replies}));
         }
         Command::Close { connection } => {
             match &state.attachment {
@@ -452,7 +469,7 @@ fn context(binding: &SessionBinding, context: &RemoteContext) -> Result<(), Erro
     Ok(())
 }
 
-fn outgoing(binding: &SessionBinding, text: &str, max: usize) -> Result<String, Error> {
+fn outgoing(binding: &SessionBinding, text: &str, max: usize) -> Result<RemoteFrame, Error> {
     let mut frame = RemoteFrame::decode(text, max).map_err(wire_error)?;
     match &mut frame {
         RemoteFrame::Ack { .. } => {}
@@ -484,7 +501,7 @@ fn outgoing(binding: &SessionBinding, text: &str, max: usize) -> Result<String, 
         }
         _ => return Err(Error::AccessDenied),
     }
-    frame.encode(max).map_err(wire_error)
+    Ok(frame)
 }
 
 fn digest(token: &str) -> String {
