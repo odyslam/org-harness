@@ -16,6 +16,8 @@ model responses.
 - [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
   explains the Rust, nanocode and host boundaries.
 - [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
+  [Two gaps](docs/IDEAS.md#remaining-work) still require manual follow-through
+  after a source contradicts memory or an action resolves during a task.
   [Organizational week](docs/IDEAS.md#organizational-week) defines the next
   business test, including independent work, handoff quality and cost.
   [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
@@ -116,9 +118,12 @@ revision records its author. Answering a shared task does not start a worker.
 
 ## Attached tasks
 
-The task API records work, durable questions, [one-shot event waits](docs/TASKS.md#one-shot-event-waits),
-timed follow-ups and reviewable outcomes. Recording alone starts no model. Answers resume the same
-task and session through nanocode's durable inbox. [Source-backed proposals](docs/TASKS.md#source-backed-proposals)
+Recording work starts no model. An owner can [arm a recorded task](docs/TASKS.md#one-shot-event-waits)
+to start on an exact signal. After start, durable answers and timed follow-ups
+resume the same task and session through nanocode’s inbox. An action result
+cannot yet [resume that task automatically](docs/IDEAS.md#remaining-work).
+
+[Source-backed proposals](docs/TASKS.md#source-backed-proposals)
 check a current import and existing tasks before recording a private follow-up.
 [Morning planning](docs/LOCAL-DESK.md#quiet-unchanged-work) can snooze or dismiss
 an exact task or draft revision without changing approval or execution.

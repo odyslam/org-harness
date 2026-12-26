@@ -44,10 +44,11 @@ The stored revision and current authority decide what the agent may use.
 | What changed? | [Artifact tools](../crates/runtime/harness/src/artifact_tools.rs) and [action tools](../crates/runtime/harness/src/action_tools.rs) update the original IDs against their current revisions. | Read back the file, source, blocker, destination and draft state. An edited draft needs a new review. |
 | What should others learn? | [Review](../crates/runtime/harness/src/memory/hosted.rs) uses verified human input. [Joint review](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares competing replacements of the same note. [Publication](../crates/runtime/harness/src/memory/hosted/publication.rs) commits an approved copy. | Inspect the audience, evidence, uncertainty, reviewer, base revision and current note. Reconcile a missing receipt before considering a retry. |
 | How does another person continue? | A fresh or resumed private session retrieves the approved revision. A contributor can share a separate [space document](DELIVERABLES.md#space-documents). | Inspect the recipient's actual requests and saved work. Check that private excerpts, account tools and draft authority stayed with the original member. |
-| What can run later? | [Attention](CLOUDFLARE.md#scheduled-attention) can propose a task. [Task execution](TASKS.md#hosted-execution) requires an explicit start or delegation and an eligible host. | Distinguish a source checkpoint, reserved model request, recorded task, reviewable outcome, acceptance and verified external effect. |
+| What can run later? | [Attention](CLOUDFLARE.md#scheduled-attention) can propose a task. [Task execution](TASKS.md#hosted-execution) needs an eligible host and an explicit start, delegation or [owner-armed signal](TASKS.md#one-shot-event-waits). | Distinguish a source checkpoint, reserved model request, recorded task, reviewable outcome, acceptance and verified external effect. |
 
 The [release check](CLOUDFLARE.md#release-decision-check) exercises the
-first six steps together. It deliberately leaves messages pending.
+first six steps together. A member confirms the changed date before
+the reviewer proposes a correction. Both messages stay pending.
 Attention and task execution have their own checks. An approved memory
 change updates future retrieval. It does not automatically rewrite every
 brief, propagate to every space or launch follow-up work.

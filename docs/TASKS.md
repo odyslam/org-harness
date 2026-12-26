@@ -152,13 +152,29 @@ Withdrawing a question or follow-up queues a reassessment. If the current model
 turn persists a newer stop condition, the older reassessment becomes superseded.
 A human accepts `reviewable` as `completed`. Models have no acceptance or answer tool.
 
+The [outcome tool](../crates/runtime/harness/src/tasks/tools.rs) asks for
+evidence and outstanding decisions. Its stored result is a summary string.
+The stop guard checks the task state. Before relying on a claim, open the
+referenced revision and check its contents, source coverage and any external
+receipt. A reviewable summary alone proves none of these.
+
 Cancellation prevents later dispatch of queued task events. It does not undo any
 external effect. The task tools and native hook reject terminal tasks.
 
 ## One-shot event waits
 
-A task owner can set a condition on a recorded private task through the
-authenticated Team API. Use the current revision returned by `create`.
+Use this to **start** a recorded private task when its owner supplies an
+exact signal. The [Rust transition](../crates/core/harness/src/tasks/mod.rs)
+rejects `wait_for_event` after the task has started. For an active task,
+use a durable question for a person or a timed follow-up to check a source.
+A timer firing does not establish that a reply arrived.
+
+The [action relay](../crates/runtime/harness/src/continuation.rs) can enqueue
+a historical action revision into its original session. The operator demo
+exercises that path. Neither the desk nor the Worker automatically resumes a
+waiting task from that outbox. See the [integration boundary](IDEAS.md#remaining-work).
+
+Arm the wait through the authenticated Team API. Use the current revision returned by `create`.
 The task stays idle until the exact signal arrives or the owner cancels it.
 An owner who arms a task authorizes its start on that signal, subject to the
 existing worker limits and execution authorization.

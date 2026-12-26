@@ -1014,6 +1014,11 @@ publication and action approval rules still apply. This integration has
 no issue mutation, comment or automatic retry. A separate, explicitly
 scheduled check can read listing metadata.
 
+An issue read can change a private brief or draft within the current job.
+It cannot by itself ground a correction in the hosted conversation reviewer.
+That path needs [verified human input](IDEAS.md#human-evidence). The sample
+below has separate consent and evidence. See the [learning boundary](IDEAS.md#remaining-work).
+
 ## Connection learning
 
 The connected member can request **one sample** of their most recently
