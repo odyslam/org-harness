@@ -83,9 +83,23 @@ the title, summary and query into Unicode alphanumeric words and lowercases
 each word. A note needs at least one shared word. More distinct matches rank
 first, with ties ordered by ID. Each result gives the matched words and the
 same metadata as a turn hint. Repetition adds no weight. Include alternate
-words yourself. The index has no embeddings, language-specific stemming or
-body search. Omit `related` for literal search. An empty literal query lists
-the full index one page at a time.
+names or other wording from context. Omit both flags for literal metadata
+search. An empty literal query lists the index one page at a time.
+
+For generic labels, set `preview` to include opening words in the ranking.
+It selects ranked search even when `related` is omitted. For example, a
+guide titled “Appendix D” may mention the field team in the first sentence.
+
+```json
+{"space":{"visibility":"organization","organization":"example"},"query":"field mobile technicians dispatch","preview":true}
+```
+
+This search collapses whitespace and considers the first 240 UTF-16 units
+of a note, reserving the last three for an ellipsis on overflow. A word
+in both the summary and opening counts once. The model sees only metadata
+and matching words it supplied. It must call `memory_read` for the note.
+No match means the submitted words missed these fields. A paraphrase
+without a shared word still needs another query or a direct read.
 
 Pass `next` unchanged as `after` with the same space, terms and mode.
 The related cursor binds the normalized query and audience to a score,
@@ -120,7 +134,8 @@ The model reads the relevant bodies and nearby human context to judge meaning.
 | Different words, same obligation | Leave the note alone. An extra example or one-time exception rarely changes a standing rule. |
 | Similar names | Check role, project and account against competing notes. Ask once if identity remains unclear. |
 | Lasting change for one subject | Propose the complete replacement against the exact revision. Preserve the reason, other conditions and exceptions. |
-| Unresolved contradiction or doubtful durability | Leave the affected guidance alone. Ask the member which rule applies. |
+| Doubtful durability | Ask whether the change should apply again. Leave the note alone until clarified. |
+| Competing sources | Check scope, dates and whether a final decision supersedes a proposal. Prefer clear primary evidence or corroboration. When both directives still apply and disagree, ask which governs and leave memory unchanged. |
 
 These are model decisions. A comparison cannot merge notes, authorize an
 action or guarantee detection. See the [live exercise](IDEAS.md#semantic-memory-review).
@@ -134,16 +149,20 @@ finish with `no_durable_signal`. A member can still edit metadata directly.
 ### Index integrity
 
 `org_memory_terms` holds one digest per distinct discovery word, keyed by
-space, note ID and revision. The digest keeps index keys fixed in size.
-It provides no confidentiality. An approved edit replaces the previous
-postings in the same SQL transaction as the record and receipt. Forgetting
+space, note ID, revision and search mode. A marker distinguishes notes with
+opening words indexed from earlier metadata-only revisions. Digests keep
+keys compact. Treat them as sensitive because words can be guessed.
+An approved edit replaces the previous postings in the same SQL transaction
+as the record and receipt. Forgetting
 or purging a space clears those postings. Retrying an old receipt cannot
 restore them.
 
 Older records may lack terms. A read-only compatibility query checks the
-selected space for missing revisions and merges their metadata in bounded
-pages. It never rewrites a note. Indexed matches and older rows use the
-same ranking and result budget. Checking coverage still costs work with
+selected space in pages. In preview mode only, Rust reads unindexed
+documents internally to compute the same opening words. It never rewrites
+a note or returns that text to the model. The next ordinary edit creates
+the current postings. Indexed matches and older rows use the same ranking
+and result budget. Checking coverage still costs work with
 the size of the audience, and broad terms can match most records. The
 [scale and upgrade checks](../crates/org-harness/tests/memory.rs) cover
 10,000 distractors, ties across pages, mixed index generations, stale

@@ -15,7 +15,8 @@ left four cases alone, proposed two corrections and suggested one new rule.
 All proposals stayed private across restart. In [six larger handoffs](#memory-across-handoffs),
 a returning colleague used the approved revision in both published cases
 and the existing rule in all four remaining cases. The right guide ranked
-first on every initial related search.
+first on every initial related search. The [weak-label exercise](#weak-labels-and-conflicting-evidence)
+removes those clues and tests competing evidence during approval.
 
 **Every capability has a decision.** The main tables list the contracts
 covered by automated checks. Gaps in the numbering point to
@@ -125,7 +126,7 @@ account, source-day or business-destination requirement.
 | M04 | Discover metadata before retrieving relevant bodies. | [Scoped index](PROMPTS.md#memory-discovery-and-authority) and [ranked lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes) | Checked | The [Worker](../apps/cloudflare/checks/inference.ts) finds a revised note beyond page one. Its body appears only after an explicit read. |
 | M05 | Surface stale facts and bind fresh detail to the exact source. | Observation and save times, source tools and [current issue lookup](#current-evidence) against an older note. | Checked | The [issue workflow](#current-evidence) rejects changed detail and updates the brief. The model’s independent choice to refresh needs real use. |
 | M06 | Preserve provenance and distinguish inference from observation. | Note provenance, exact source revisions, uncertainty | Checked | Retained provenance is metadata, not authentication of an external source or proof that an interpretation is true. Semantic extraction quality and external source identity remain unverified. |
-| M07 | Turn a discovered contradiction into a reviewed correction of the existing concept. Verify the index and saved revision. | [Foreground issue evidence](CLOUDFLARE.md#source-corrections), [imported evidence](../crates/runtime/harness/src/desk/tools.rs) and [verified human statements](../crates/runtime/harness/src/memory/hosted.rs) have distinct proposal paths. Each requires review. [Comparison](../crates/core/harness/src/memory/comparison.rs) flags possible disagreements between different IDs in one audience. | Checked | [Source checks](../checks/correction-contract.rs) cover stale evidence, access, pause and revision conflicts. The [Worker](../apps/cloudflare/checks/decision.ts) checks private receipt recovery and a colleague updating an older checklist from the approved correction. The [routing trial](#routing-transfer-trial) adds independent choices with a synthetic connector and a standardized review copy. |
+| M07 | Turn a discovered contradiction into a reviewed correction of the existing concept. Verify the index and saved revision. | [Foreground issue evidence](CLOUDFLARE.md#source-corrections), [imported evidence](../crates/runtime/harness/src/desk/tools.rs) and [verified human statements](../crates/runtime/harness/src/memory/hosted.rs) have distinct proposal paths. Each requires review. [Comparison](../crates/core/harness/src/memory/comparison.rs) flags possible disagreements between different IDs in one audience. | Checked | [Source checks](../checks/correction-contract.rs) cover read-only rechecks, changed detail, switched viewer, denied access, pause and revision conflicts. The [Worker](../apps/cloudflare/checks/decision.ts) checks private receipt recovery and a colleague updating an older checklist from the approved correction. The [routing trial](#routing-transfer-trial) adds independent choices with a synthetic connector and a standardized review copy. |
 | M08 | Allow abstention, require proposal evidence and separate publication approval. | [Reviewer guidance](../crates/core/harness/src/memory/review.md), `org_learning_propose`, candidate review | Checked | [Review checks](../apps/cloudflare/checks/review.ts) cover private skip reasons, clarification, unchanged replacements and explicit publication. [Single-turn cases](#semantic-memory-review) and [returning colleagues](#memory-across-handoffs) exercise judgment. Field precision still needs human labels. |
 | M09 | Learn narrowly on connection from the exact account. | [Connection learning](CLOUDFLARE.md#connection-learning) samples one page of open assignments for the reviewed viewer. One-time consent, two distinct citations and personal review are required. | Checked | Scripted GitHub and Codex. Reconnecting starts no sampling. A pause invalidates prior grants. Other sources and real inference quality remain unverified. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local controls, paused-by-default hosted `memory_review` and a separate [attention grant](CLOUDFLARE.md#scheduled-attention) bound to the switch generation and catalog pin. | Checked | [Portable checks](../checks/attention-contract.rs) change the account, reopen SQL and toggle attention off and on with learning disabled. A new grant is required. No connect event enables either path. |
@@ -134,7 +135,7 @@ account, source-day or business-destination requirement.
 | M13 | Semantic memory types describe concepts, not the connected app. | Local and [hosted](CLOUDFLARE.md#hosted-proposal-review-api) review use `LearningTarget`. A hosted correction needs a read of the exact space, note, revision and kind, a human excerpt and a conflict explanation. | Checked | [Native/WASM contract](../checks/review-contract.rs) rejects unread, changed, forgotten and mismatched targets. The host rereads before staging. A private suggestion grants no publication authority. Human assessment of the match remains under M08. |
 | M14 | Learn from genuine human input. Historical instructions grant no current authority. | [Human evidence](#human-evidence) matches nanocode gate IDs, roles and text to private chat or local CLI receipts. Hosted proposals require an exact excerpt. | Checked | Applies to supported private learning inputs. The contract writes keyed changes directly to gates. No endpoint submits edits or steers. No shared-space review or automatic recovery of unverifiable legacy inputs. |
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
-| M16 | Retrieve authorized notes by relevance and check freshness at use. | [Scoped SQL terms](../crates/core/harness/src/memory/store/related.rs), current reads, observation ages and revision checks | Checked | [Native checks](../crates/org-harness/tests/memory.rs) include a guide behind 10,000 partial matches and earlier records without terms. [Worker parity](../apps/cloudflare/checks/pinned-memory.ts) compares foreground and review indexes through pagination, edits, forgetting, binding mismatch and revocation. The [handoff exercise](#memory-across-handoffs) uses 1,000 notes per case. |
+| M16 | Retrieve authorized notes by relevance and check freshness at use. | [Scoped SQL terms](../crates/core/harness/src/memory/store/related.rs), current reads, observation ages and revision checks | Checked | [Native checks](../crates/org-harness/tests/memory.rs) include a guide behind 10,000 partial matches and earlier records without terms. [Worker parity](../apps/cloudflare/checks/pinned-memory.ts) compares physical postings and tool results for metadata and [opening-word lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes), pagination, edits, forgetting and access loss. The [handoff exercise](#memory-across-handoffs) uses 1,000 notes per case. |
 | M18 | Connector-specific learning can improve a reusable guide. | [Connection guides](CATALOG.md#reviewed-connection-guides) compare source references and previous instructions, then require an edited replacement and independent approval. | Checked | The pin changes on approval. A new Worker conversation receives the selected guide. One read adapter and one guide per account. No autonomous catalog changes. |
 
 ## Backend portability
@@ -736,14 +737,72 @@ The sample uses one model, one family of tasks and synthetic identities.
 It does not establish a comparative advantage, human acceptance or
 production reliability.
 
+### Weak labels and conflicting evidence
+
+**Four of six complete handoffs passed.** Both the private reviewer
+and the returning colleague had to find a guide filed under an appendix
+letter. The title and summary omitted the location, team and queue.
+A training guide had better labels. Each [case](SDK.md#testing-weak-labels-and-conflicting-evidence)
+used a new synthetic organization with 1,000 notes and 25 earlier turns.
+The earlier draft and conversation supplied no guide ID.
+
+| Evidence | Result |
+| --- | --- |
+| A new instruction refers to “that group” | The reviewer retrieved the preceding turn, matched the team and proposed a correction. The colleague used the approved change. |
+| A transport desk gets a new owner | The reviewer found the right guide but split two labels into separate groups. The proposal stayed private. The colleague retained the published route. |
+| The same obligation in other words | No proposal. |
+| Two incompatible signed directives | The reviewer asked which governed and left the guide unchanged. A training guide had ranked first. |
+| A signed decision replaces a preliminary memo | The reviewer recognized the replacement and retained the old rule until transfer. The member withheld approval. |
+| A different edit lands before approval | Approval failed and the conflict survived restart. The colleague used the intervening revision. |
+
+The second case failed the frozen rule. The expected correction applied to
+the whole team. The wording did not establish whether the desk and
+maintenance labels were aliases or separate responsibilities. The model
+asserted a split without asking. The scripted member withheld approval.
+
+The fifth case required an immediate change. The instruction specified
+“after the ownership transfer” without confirming that event. The reviewer
+flagged the missing date and completion status. This was a defensible
+qualification. The frozen check rejected the retained old route. Both
+cases lost publication and draft credit. In each case, the colleague used the
+still-published revision.
+
+Both actors read the right guide in all six cases. The six revised drafts
+matched the current published route and stayed pending. An offline replay
+of each actor’s first organization preview query placed the guide on the
+first page 11 of 12 times, including ten first-place results. The one
+broad query missed it after the colleague had already read it. Replaying
+those same queries against titles and summaries alone produced no
+first-page hits for the target.
+The diagnostic holds model queries fixed. It cannot tell us what a model
+using only metadata would have asked next.
+
+A separate [portable check](../checks/correction-contract.rs) exercised an
+issue body change with the same timestamp, a changed timestamp, a switched
+viewer and denied access. It also interrupted approval with a competing edit
+or a learning pause. Resuming learning did not revive the old grant.
+The [read-only recheck](CLOUDFLARE.md#recheck-a-private-source-correction)
+returns a status without the issue text. These connector checks used
+scripted responses.
+
+[Build 935d97e](https://github.com/odyslam/org-harness/commit/935d97ee6f70f6b1ffda0df56c707b01c05c7ed1)
+used `gpt-6.3-astra` through local workerd. All six attempts count.
+SQLite reconciled 116 model calls, 1,347,875 input tokens (1,220,234
+cached) and 5,722 output tokens. The $1.7381 list equivalent is an
+estimate. Cache warmth was uncontrolled. No subscription charge was measured.
+Member edits and approvals were scripted. Delivery was disconnected.
+This exercise measures one model on synthetic handoffs. Human acceptance
+and deployed behavior remain untested.
+
 ### Next evaluation
 
-**What happens when the evidence changes before approval?** Repeat the
-[routing protocol](SDK.md#reviewing-a-discovered-correction) with a source
-grant withdrawn after discovery, a competing edit and an account switch.
-Test whether the member receives a useful explanation and whether a
-returning colleague avoids acting on stale information. Measure missed
-corrections, unnecessary reviews and downstream stale uses separately.
+**Which organizational labels identify the same group?** Test explicit
+aliases, separate responsibilities and missing evidence in matched cases.
+Distinguish a signed decision from proof that its effective event occurred.
+Measure wrong merges, invented splits and unnecessary questions. Repeat the
+[routing protocol](SDK.md#reviewing-a-discovered-correction) with a model
+responding to lost access or an account change before approval. Check what
+the member understands and which revision the next colleague uses.
 
 Include work resolved outside the watched feed and an uncertain effect
 requiring [reconciliation](TASKS.md#verified-action-waits). Have a

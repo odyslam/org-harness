@@ -66,6 +66,11 @@ this path. PostgreSQL execution remains unverified.
 Shared memory uses nanocode SQL. The pinned MCP catalog keeps its immutable
 BM25 engine private to tool discovery. [Mutable note lookup](ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes)
 uses the same SQL transactions and dialect selection as note writes.
+Keep numbered SQLite parameters in first-use order. Native SQLite binds
+the named slots in occurrence order. The Worker adapter uses numbered
+positions. The [parity check](../apps/cloudflare/checks/pinned-memory.ts)
+compares stored terms as well as tool results so a compatibility scan
+cannot mask an empty index.
 The harness owns the audience, revision and evidence rules.
 Private history uses `SqlGates`, `GateLogIndex`
 and `LogQueryTools`. [Learning inputs](IDEAS.md#human-evidence) use
@@ -488,6 +493,18 @@ using subscription quota.
 5. Keep every attempt in the denominator. Reconcile calls with SQLite,
    including partial usage on errors. Report review judgment, approved
    changes and downstream use separately.
+
+### Testing weak labels and conflicting evidence
+
+For the [weak-label exercise](IDEAS.md#weak-labels-and-conflicting-evidence),
+repeat the handoff protocol with generic titles and summaries, a misleading
+training guide and a draft that names the old destination without revealing
+the guide ID. Require fresh reads by both actors. Check the private
+question when two signed instructions compete, and contrast that with an
+explicitly superseded memo. For the race, write a different revision after
+editing and before approval, restart and verify the conflict, refusal of
+a blind retry and use of the intervening revision. Test connector drift
+separately with the [portable source checks](../checks/correction-contract.rs).
 
 ## Changing a dependency
 

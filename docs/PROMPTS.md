@@ -302,7 +302,9 @@ bodies and provenance text. Relevant bodies and provenance require an authorized
 read. Explicitly selected pinned memories remain a separate host choice.
 
 The [SQL store](../crates/core/harness/src/memory/store.rs) projects out
-documents before returning discovery rows to Rust. Preference checks select
+documents for turn indexes, ordinary searches and indexed matches.
+[Preview lookup on older records](ORGANIZATION-MEMORY.md#index-integrity)
+can process a document inside Rust to recover missing terms. Preference checks select
 only active personal preferences. For a partial first page, `latest_off_page_edit`
 can point to the most recently modified active note beyond the cursor with a
 revision above one. Ties use ascending ID. This separate hint costs context

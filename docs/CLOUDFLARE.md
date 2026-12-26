@@ -1251,6 +1251,24 @@ and check the source before trying again. Discard a superseded proposal.
    Acknowledgment clears
    the review slot and leaves the approved note intact.
 
+### Recheck a private source correction
+
+To diagnose a refusal, read the private slot again. If it still holds the
+proposal, send its current revision to the same authenticated endpoint.
+
+```json
+{"op":"source_correction","control":{"op":"recheck","revision":2}}
+```
+
+| Result | What to do |
+| --- | --- |
+| `evidence.status = current` | Inspect the edited copy again. The source still matched at this read. |
+| `evidence.status = changed` | The content differs even though the issue key still matches. Review the new detail and discard a superseded proposal. |
+| `evidence.status = unavailable` | Follow `evidence.reason`. Access, account, issue identity or update time may have changed. Start a fresh list and detail read when appropriate. |
+| `status = blocked` | Follow `reason`. Check the note, membership, learning consent and bound account. The response withholds the private proof. |
+| HTTP 409 | The requested review cannot be checked. Read the current slot again before deciding. |
+
+The check returns no source text, saves no changes and grants no approval.
 Edit and approval each re-fetch the issue. A changed detail, denied read,
 stale membership, learning pause, catalog change or concurrent note edit
 prevents publication. The member supplies the public evidence wording.

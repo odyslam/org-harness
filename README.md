@@ -121,6 +121,8 @@ supplied a reviewed decision. The [routing trial](docs/IDEAS.md#routing-transfer
 left discovery to the model. The [memory review exercise](docs/IDEAS.md#semantic-memory-review)
 checks when the reviewer should [leave a note alone](docs/ORGANIZATION-MEMORY.md#finding-and-comparing-related-notes).
 The [handoff exercise](docs/IDEAS.md#memory-across-handoffs) follows a correction
-through review and restart into a colleague’s existing draft. All exercises
+through review and restart into a colleague’s existing draft.
+The [weak-label exercise](docs/IDEAS.md#weak-labels-and-conflicting-evidence)
+covers harder searches and a competing edit during approval. All exercises
 use synthetic organizations. Real workloads and production deployments
 need separate validation.
