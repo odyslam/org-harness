@@ -12,6 +12,17 @@ export async function request(input: Request) {
   const { query, variables } = await input.json() as { query: string; variables: Record<string, unknown> }
   if (variables.repo !== 'R_product' || !query.startsWith('query ') || query.includes('mutation') || !query.includes('viewer{id login}'))
     throw new Error('Wrong repository or query')
+  if (query.startsWith('query Assigned(')) {
+    if (variables.login !== 'operator' || !query.includes('filterBy:{assignee:$login,states:[OPEN]}') ||
+        !query.includes('UPDATED_AT,direction:DESC') || query.includes(' body') || ![1, 2].includes(Number(variables.first)))
+      throw new Error('Unexpected assignment sample')
+    const nodes = [
+      { ...issue, id: 'I_one', title: 'EARLY_CONTROL_A package review', body: 'BODY_LEAK' },
+      { ...issue, id: 'I_two', number: 10, url: 'https://github.com/example/product/issues/10', title: 'EARLY_CONTROL_B deadline review' },
+    ].slice(0, Number(variables.first))
+    const issues = { totalCount: 5, pageInfo: { hasNextPage: true, endCursor: 'STOP' }, nodes }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
+  }
   if (variables.first === 2) return new Response('DENIED_BODY_WITHHOLD', { status: 403 })
   if (variables.first === 4) {
     const interrupted = { ...issue, id: 'I_interrupted', number: 12, url: 'https://github.com/example/product/issues/12' }

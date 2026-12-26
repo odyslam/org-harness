@@ -1,5 +1,7 @@
 #[path = "attention-contract.rs"]
 mod attention_contract;
+#[path = "learning-contract.rs"]
+mod learning_contract;
 use nanocode_durability_core::Sql;
 use org_harness::{
     catalog::{Catalog, ExecutionProfile},
@@ -956,6 +958,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
+    Box::pin(learning_contract::verify(sql.clone())).await?;
     Box::pin(attention_contract::verify(sql.clone())).await?;
     Box::pin(import_coverage(sql.clone())).await?;
     Box::pin(task_quota_contract(sql.clone())).await?;

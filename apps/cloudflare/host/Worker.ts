@@ -68,6 +68,10 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   const organization = Host.organization(env)
   const desk = (request: unknown) => organization.desk({ policy, principal: who.principal, automatic: Host.taskMember, request })
   try {
+    if (op === 'connection_learning') {
+      if (!('control' in operation) || Object.keys(operation).length !== 2) return json(400, { error: 'Learning control required' })
+      return json(200, await Host.learning(env, who).learn(who.principal, operation.control))
+    }
     if (op === 'attention') {
       if (who.principal !== Host.taskMember) return json(403, { error: 'Owner required' })
       if (!('control' in operation) || Object.keys(operation).length !== 2) return json(400, { error: 'Attention control required' })
@@ -88,6 +92,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     }
     if (op === 'memory_review' || op === 'conversation' || op === 'conversation_page' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
   } catch (error) {
+    if (op === 'connection_learning') return json(409, { error: 'Connection learning refused. Check the reviewed account, source learning switch, policy and revision.' })
     if (op === 'attention') return json(409, { error: 'Attention unavailable or refused. Check the reviewed source, limits and current revision.' })
     if (op === 'memory_review') return json(409, { error: 'Memory review unavailable or refused. Read the current state before retrying.' })
     console.error('desk host operation failed:', op, error instanceof Error ? error.message.slice(0, 300) : 'error')

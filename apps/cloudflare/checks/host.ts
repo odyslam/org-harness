@@ -674,6 +674,72 @@ try {
     Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
     Assert.equal((await attention({ op: 'pause', revision: recovered.revision })).status, 'paused')
     console.log('PASS attention SIGKILL after dispatch: durable checkpoint, expired occurrence, no replay or new task')
+    const learn = (control: unknown, status = 200) => api({ op: 'connection_learning', control }, owner, status)
+    const pin = (await api(diagnostic)).catalog.pin
+    const start = { op: 'start', revision: 0, pin, account: 'release', configuration: 'v1',
+      policy: { items: 2, request_bytes: 500000, timeout_ms: 30000 } }
+    Assert.equal((await learn({ op: 'read' })).status, 'idle')
+    await learn({ op: 'page' }, 409)
+    await learn({ ...start, account: 'other' }, 409)
+    await api({ op: 'connection_learning', control: start }, member, 409)
+    const quiet = await learn({ ...start, policy: { ...start.policy, items: 1 } })
+    Assert.equal(quiet.status, 'quiet', JSON.stringify(quiet))
+    Assert.equal(quiet.sampled, 1)
+    Assert.equal(quiet.total, 5)
+    const pending = await learn({ ...start, revision: quiet.revision })
+    Assert.equal(pending.status, 'review', JSON.stringify(pending))
+    Assert.doesNotMatch(JSON.stringify(pending), /EARLY_CONTROL_|BODY_LEAK|PRIVATE_/)
+    Assert.equal(pending.review.sample.total, 5)
+    Assert.deepEqual(pending.review.proposal.sources, ['I_one', 'I_two'])
+    Assert.equal((await api({ op: 'connection_learning', control: { op: 'read' } }, member)).status, 'idle')
+    await stop()
+    proc = spawn()
+    base = await listen()
+    Assert.deepEqual(await learn({ op: 'read' }), pending)
+    const draft = pending.review.proposal
+    const copy = { ...draft.observation, kind: 'observation', audience: 'personal', target: null,
+      evidence: 'untrusted', uncertainty: draft.uncertainty }
+    await learn({ op: 'approve_memory', revision: pending.revision }, 409)
+    await learn({ op: 'approve_guide', revision: pending.revision }, 409)
+    await learn({ op: 'edit_memory', revision: pending.revision, copy: { ...copy, audience: 'organization' } }, 409)
+    const noteEdit = await learn({ op: 'edit_memory', revision: pending.revision, copy })
+    Assert.match(noteEdit.review.memory.copy.evidence, /issues\/10/)
+    Assert.doesNotMatch(noteEdit.review.memory.copy.evidence, /untrusted/)
+    const edit = await learn({ op: 'edit_guide', revision: noteEdit.revision, select: true,
+      copy: { ...draft.guide, instructions: 'REVIEWED_GUIDE ' + draft.guide.instructions } })
+    Assert.deepEqual((await api(diagnostic)).catalog.pin, pin)
+    await learn({ op: 'approve_memory', revision: noteEdit.revision }, 409)
+    const installed = await learn({ op: 'approve_guide', revision: edit.revision })
+    Assert.equal(installed.review.memory.status, 'editing')
+    Assert.equal(installed.review.guide.selected, true)
+    Assert.equal(installed.review.guide.pin.revision, pin.revision + 1)
+    Assert.deepEqual((await api(diagnostic)).catalog.pin, installed.review.guide.pin)
+    const saved = await learn({ op: 'approve_memory', revision: installed.revision })
+    Assert.equal(saved.review.memory.status, 'saved')
+    Assert.equal(saved.review.memory.receipt.revision, 1)
+    await learn({ op: 'approve_memory', revision: saved.revision }, 409)
+    const idle = await learn({ op: 'discard', revision: saved.revision })
+    Assert.equal(idle.status, 'idle')
+    const next = await learn({ ...start, revision: idle.revision, pin: installed.review.guide.pin })
+    Assert.deepEqual(next.review.previous, installed.review.guide.procedure)
+    for (const enabled of [false, true]) {
+      const workflows = (await api({ op: 'workflows' })).workflows
+      const toggle = workflows.find((item: { id: string }) => item.id === 'source-learning').control
+      await api({ op: 'workflow_set', id: 'source-learning', enabled, revision: toggle.revision })
+      Assert.deepEqual(await learn({ op: 'read' }), { revision: next.revision, status: 'blocked' })
+      await learn({ op: 'edit_memory', revision: next.revision, copy }, 409)
+    }
+    Assert.equal((await learn({ op: 'discard', revision: next.revision })).status, 'idle')
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
+    const guided = await api({ op: 'session_new', role: 'executive' })
+    await api({ op: 'session_create', session: guided.session, role: 'executive', digest: guided.digest })
+    await api({ op: 'conversation_send', session: guided.session, request: 'guide', prompt: 'Exercise the reviewed release guide' })
+    await completed(0, guided.session)
+    for (const name of await Fs.readdir(Path.join(dir, 'storage/host-org-check'))) {
+      const storage = await Fs.readFile(Path.join(dir, 'storage/host-org-check', name))
+      Assert.doesNotMatch(storage.toString(), /EARLY_CONTROL_|BODY_LEAK/)
+    }
+    console.log('PASS connection learning: scoped sample, quiet, restart, independent approvals, reviewed guide in fresh native session')
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')

@@ -164,6 +164,9 @@ impl DeskState {
                 learning_enabled,
                 attention_enabled,
             } => {
+                if self.learning_enabled && !learning_enabled {
+                    self.learning_epoch = increment(self.learning_epoch)?;
+                }
                 self.learning_enabled = learning_enabled;
                 if self.attention_enabled && !attention_enabled {
                     self.attention_epoch = increment(self.attention_epoch)?;

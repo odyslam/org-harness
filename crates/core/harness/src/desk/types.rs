@@ -13,6 +13,8 @@ pub struct DeskState {
     pub account: AccountId,
     pub revision: u64,
     pub learning_enabled: bool,
+    #[serde(default)]
+    pub learning_epoch: u64,
     pub attention_enabled: bool,
     #[serde(default)]
     pub attention_epoch: u64,
@@ -35,6 +37,7 @@ impl DeskState {
             account,
             revision: 0,
             learning_enabled: true,
+            learning_epoch: 0,
             attention_enabled: true,
             attention_epoch: 0,
             sources: BTreeMap::new(),

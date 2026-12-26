@@ -965,7 +965,7 @@ fields fail before transport. Use the returned argument guidance to correct
 the call. A permission failure leaves coverage incomplete. Report the gap,
 continue with authorized evidence and leave any access change to the member.
 
-The [transport](../apps/cloudflare/host/GitHub.ts) sends only the two Rust
+The [transport](../apps/cloudflare/host/GitHub.ts) sends only fixed Rust
 queries to `https://api.github.com/graphql` with redirects disabled. Tool calls
 use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).
 Each read checks the returned viewer and repository. The organization
@@ -976,6 +976,57 @@ history. An agent can copy evidence into a work product. Existing memory
 publication and action approval rules still apply. This integration has
 no issue mutation, comment or automatic retry. A separate, explicitly
 scheduled check can read listing metadata.
+
+## Connection learning
+
+The connected member can request **one sample** of their most recently
+updated open assignments in the reviewed repository. Connecting, repairing,
+scheduling attention or turning learning on never initiates this read.
+Change `configuration` on rebind and review the new catalog.
+
+1. Check `host_health.catalog.pin`, the account, configuration and
+   `source-learning` switch in [workflows](LOCAL-DESK.md#workflows).
+   Send `{"op":"connection_learning","control":{"op":"read"}}` to `POST /api`.
+2. After consent to read assignments and send titles to the chosen model,
+   use that revision and the exact reviewed pin. This example permits one
+   page of ten issues and one model request within a minute.
+
+```json
+{"op":"connection_learning","control":{"op":"start","revision":0,"account":"release","configuration":"v1","pin":{"revision":1,"digest":"replace-with-reviewed-digest"},"policy":{"items":10,"timeout_ms":60000,"request_bytes":500000}}}
+```
+
+3. Check the response or use `read` after a lost reply. `quiet` reports the
+   sample size and total. Fewer than two issues skip inference. A `review`
+   includes citations, uncertainty, an observation or guide or both, and
+   any previous guide. Check the cited issues before deciding.
+4. Submit each control below in the same envelope. Use the **latest review
+   revision** after every change. Each suggestion needs an edit and its own
+   approval. Approving one leaves the other untouched.
+
+| Control fields | Effect |
+| --- | --- |
+| `op: "edit_memory"`, `revision`, `copy` | Edit `review.proposal.observation`. Supply `title`, `summary`, `document`, `audience: "personal"`, `kind: "observation"` or `"reference"`, `uncertainty` and `evidence`. Rust replaces supplied evidence with the actual citations. Set `target` to `null` for a new note or the current same-kind personal note's `{id, revision}` for a correction. |
+| `op: "approve_memory"`, `revision` | Verify the saved note and return `review.memory.receipt`. Read and edit again on conflict. Sharing requires its own review. |
+| `op: "edit_guide"`, `revision`, `copy`, `select` | Edit `review.proposal.guide` as a complete `{title, description, instructions}`. Use `select: true` to include it in newly reviewed sessions. Inspect the resulting procedure and required tools. |
+| `op: "approve_guide"`, `revision` | Replace the exact [procedure](CATALOG.md#reviewed-connection-guides) and return `review.guide.pin`. Old session and task bindings go stale. |
+| `op: "discard"`, `revision` | Stop outstanding work or clear the private review before a new sample. Prior approvals remain effective. |
+
+The [query](../crates/runtime/harness/src/evidence/github/sample.rs) uses
+the [GitHub issue filter](https://raw.githubusercontent.com/octokit/graphql-schema/main/schema.graphql)
+and requests 1–100 entries. Viewer and repository must match. There is
+no claim of complete coverage. The model receives titles, identifiers,
+the count, read capability names and prior guidance. It gets no issue
+bodies, comments, tools, private history or memory. The provider and private
+source object can retain this exchange. Organization SQL stores a
+member-scoped review with references and suggestions. Rust rejects full
+title copies and foreign or duplicate citations. Review paraphrases for
+privacy and accuracy. Discard does not erase native model logs.
+
+`running` is a single attempt. An interrupted request is never resubmitted.
+Read after expiry for `incomplete`. A reserved request may already have
+reached the model. Changed membership, catalog, account or a learning pause
+can make a review `blocked`. Discard it and obtain fresh consent.
+Sampling cannot schedule checks, start tasks or authorize external actions.
 
 ## Scheduled attention
 

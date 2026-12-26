@@ -241,7 +241,10 @@ No integration exists for them, so they have no control, never run and refuse
 The [hosted attention series](CLOUDFLARE.md#scheduled-attention) also checks
 `source-attention` before each source read and model dispatch. Turning it
 off invalidates the series. Enabling it again leaves the previous grant
-invalid. The local desk has no connected-source alarm.
+invalid. The hosted [one-time sample](CLOUDFLARE.md#connection-learning)
+uses `source-learning` as a stop switch. Pausing invalidates outstanding
+samples and proposals. Enabling the switch grants no consent to sample.
+The local desk has no connected-source alarm or sampling transport.
 
 ## Activity
 

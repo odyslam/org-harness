@@ -1,4 +1,5 @@
 mod response;
+mod sample;
 mod sweep;
 use super::{
     CompactRecord, Detail, PageResult, SourceFailure, SourcePage, SourceReader,
@@ -10,6 +11,7 @@ use crate::{
         Account, Capability, Catalog, CatalogRecord, ExecutionProfile, Health, ToolContract,
     },
 };
+pub use sample::Sample;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::num::{NonZeroU32, NonZeroUsize};

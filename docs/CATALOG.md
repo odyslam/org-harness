@@ -68,6 +68,27 @@ account configuration fails. Review a new session after replacement. Never
 pass raw server output, credentials or unreviewed instructions through this
 path. Guidance cannot authorize actions or substitute for live evidence.
 
+## Reviewed connection guides
+
+The [connection review](CLOUDFLARE.md#connection-learning) can propose one
+procedure per account. Inspect the cited issues, uncertainty and previous
+procedure before editing a complete replacement. The reviewer chooses
+whether to select it. Saving without selection leaves it discoverable
+and removes any previous selection for this ID.
+
+Rust derives `org-connection-guide-v1.<account>` and the required tools from
+the installed read adapter. The revision covers the account, service,
+label, viewer identity, configuration, exact tool definitions and reviewed
+text. The catalog rejects mismatched revisions. Remove stale guidance and
+its selection before replacing a route. A digest detects drift and conveys
+no credential or permission.
+
+Approval compares the current catalog pin and previous procedure, preserves
+unrelated entries and returns the saved procedure and new pin. Use a new
+reviewed session to pick it up. Evidence references stay in the private
+review until discard. The procedure supplies instructions only. Verify
+current facts using the authorized source.
+
 ## Compose and refresh
 
 1. Read the current catalog for the authenticated scope/account.
@@ -259,6 +280,8 @@ usefulness, prompt-injection immunity, cloud deployment or comparative model
 quality. [Source checks](../checks/github-contract.rs) compare native and
 WASM requests, results and failures. [Worker checks](../apps/cloudflare/checks/host.ts)
 cover account preview, invalid inputs, unavailable tools, stale detail,
-refreshed evidence, denied reads without retry, private brief readback
-and catalog drift.
+refreshed evidence, denied reads without retry, private brief readback,
+catalog drift and approved guidance in a fresh conversation.
+[Connection checks](../checks/learning-contract.rs) cover private review,
+independent approvals, concurrent corrections and stale procedure revisions.
 Live access and human assessment remain separate gates in [the ledger](IDEAS.md).

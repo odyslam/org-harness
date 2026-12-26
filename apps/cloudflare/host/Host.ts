@@ -64,6 +64,11 @@ export function directory(env: Env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName(env.ORGANIZATION)) as unknown as DirectoryObject
 }
 
+export function learning(env: Env, who: Member) {
+  const name = ['learning', env.ORGANIZATION, who.principal, who.project].join('/')
+  return env.DIRECTORY.get(env.DIRECTORY.idFromName(name)) as unknown as DirectoryObject
+}
+
 export function attention(env: Env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName('attention/' + env.ORGANIZATION)) as unknown as DirectoryObject
 }

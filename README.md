@@ -12,7 +12,9 @@ Start with the [capability ledger](docs/IDEAS.md) for verified behavior and
 limits. The example Worker can [recover a private decision](docs/CLOUDFLARE.md#private-history)
 after restart and check a current issue through an optional
 [read-only GitHub account](docs/CLOUDFLARE.md#github-issues). This source
-requires a reviewed catalog. The owner can also [schedule private attention](docs/CLOUDFLARE.md#scheduled-attention).
+requires a reviewed catalog. With [one-time consent](docs/CLOUDFLARE.md#connection-learning),
+the connected member can sample recent assignments and separately approve
+a personal memory or a reusable procedure. The owner can also [schedule private attention](docs/CLOUDFLARE.md#scheduled-attention).
 It checks issue metadata, skips unchanged work and can propose a task.
 Starting the task and approving any external action remain separate decisions.
 See the [live comparison](docs/IDEAS.md#live-codex-comparison)

@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import * as SourceTurn from './SourceTurn.ts'
 import * as Attention from './Attention.ts'
 import * as Host from './Host.ts'
 import type { Admitted, Env, Member } from './Host.ts'
@@ -73,6 +74,11 @@ export class DirectoryObject extends DurableObject<Env> {
       await stub.settleTask(task, Host.taskUnconfirmed)
       return retry
     }
+  }
+  async learn(principal: string, control: unknown) {
+    const command = SourceTurn.bind(this.env, 'connection_learning', principal)
+    const reply = await command({ op: 'control', control })
+    return SourceTurn.run(this.ctx.storage, this.env, command, reply)
   }
   async attention(control: unknown) {
     return Attention.control(this.ctx.storage, this.env, control)

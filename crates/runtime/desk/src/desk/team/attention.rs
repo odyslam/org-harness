@@ -1,8 +1,7 @@
 mod context;
-mod store;
 use super::*;
 use org_harness_runtime::{
-    catalog::{CatalogPin, CatalogRecord, ExecutionProfile},
+    catalog::{CatalogPin, CatalogRecord},
     evidence::{
         CompactRecord,
         github::{Source, Sweep},
@@ -12,13 +11,8 @@ use org_harness_runtime::{
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Host {
-    source: Option<Source>,
-    execution: ExecutionProfile,
-    timeout_ms: NonZeroU32,
-}
+pub use super::source::Host;
+use super::source::{self, digest};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,12 +137,6 @@ struct State {
     handoff: Option<Value>,
 }
 
-fn digest(value: &impl Serialize) -> Result<String> {
-    Ok(nanocode_digest::blake3(&serde_json::to_vec(value)?)
-        .to_hex()
-        .to_string())
-}
-
 impl State {
     fn occurrence(&self) -> Option<Value> {
         let Phase::Running { attempt, stage, .. } = &self.phase else {
@@ -251,26 +239,7 @@ impl Team {
         scope: &Scope,
         host: &'a Host,
     ) -> Result<Authority<'a>> {
-        let source = host.source.as_ref().ok_or(Error::AccessDenied)?;
-        let record = self
-            .catalog(scope)
-            .await?
-            .read()
-            .await?
-            .ok_or(Error::NotFound)?;
-        if record.catalog.execution != host.execution {
-            return Err(Error::AccessDenied.into());
-        }
-        source.reviewed(&record)?;
-        let desk = desk::DeskStore::open(
-            self.sql.clone(),
-            scope.clone(),
-            record.account.clone(),
-            self.policy.workspace_bytes,
-        )
-        .await?
-        .load()
-        .await?;
+        let (source, record, desk) = self.reviewed_source(scope, host).await?;
         if !desk.attention_enabled {
             return Err(Error::AccessDenied.into());
         }
@@ -291,7 +260,7 @@ impl Team {
         command: Command,
     ) -> Result<Value> {
         let scope = self.scheduler_scope(principal).await?;
-        let mut state = State::load(self, &scope).await?;
+        let mut state: State = source::load(self, &scope).await?;
         let occurrence = state.occurrence();
         let mut work = None;
         match command {
@@ -539,7 +508,8 @@ impl Team {
                 state.handoff = Some(last.clone());
             }
         }
-        state.save(self, &scope).await?;
+        state.revision = state.revision.checked_add(1).ok_or(Error::InvalidRecord)?;
+        source::save(self, &scope, state.revision, &state).await?;
         let mut reply = state.status();
         reply["work"] = json!(work);
         Ok(reply)

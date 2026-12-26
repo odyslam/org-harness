@@ -96,6 +96,17 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
       throw new Error('Incorrect relay request')
     const body = await input.text()
     const payload = JSON.parse(body)
+    if (body.includes('Look for one useful recurring responsibility')) {
+      if (payload.store !== false || payload.tools?.length || !body.includes('EARLY_CONTROL_A') || !body.includes('EARLY_CONTROL_B') ||
+          /BODY_LEAK|PRIVATE_|history_query|memory_read|actions_prepare|SOURCE_ONLY_SENTINEL|CHECKED_ORGANIZATION_NOTE|Check dependencies before drafting/.test(body))
+        throw new Error('Assignment review scope')
+      return Provider.response(null, 'codex', JSON.stringify({
+        decision: 'propose', sources: ['I_one', 'I_two'], uncertainty: 'Only a sample',
+        observation: { title: 'Release coordination', summary: 'A recurring review', document: 'Check dependencies before drafting.' },
+        guide: { title: 'Prepare a release brief', description: 'When a milestone approaches',
+          instructions: 'Refresh the issues and verify blockers. Return a private draft for review.' },
+      }))
+    }
     if (body.includes('Triage this private work queue')) {
       if (body.includes('I_interrupted')) {
         await new Promise<void>(resolve => { release = resolve })
@@ -189,6 +200,11 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
     if (!history) throw new Error('Missing foreground history tools')
     const outputs = payload.input.filter((item: { type: string }) => item.type === 'function_call_output')
     if (body.includes('Reconcile the launch brief')) return GitHub.step(body, outputs)
+    if (body.includes('Exercise the reviewed release guide')) {
+      if (!body.includes('REVIEWED_GUIDE') || !body.includes('github_issues_list') || /EARLY_CONTROL_|BODY_LEAK/.test(body))
+        throw new Error('Incorrect procedure in the new session')
+      return Provider.response(null, 'codex')
+    }
     if (body.includes('github_issues_list')) throw new Error('Unreviewed source installed')
     if (body.includes('Find the prior decision')) {
       if (!outputs.length) return Provider.response({ name: 'history_sessions', input: { limit: 1 } }, 'codex')

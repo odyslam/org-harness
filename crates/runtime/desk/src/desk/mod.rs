@@ -8,7 +8,7 @@ mod spaces;
 mod team;
 
 pub use backend::Operation;
-pub use team::{Team, attention, token};
+pub use team::{Team, attention, learning, token};
 
 use crate::Result;
 use org_harness_runtime::{OrganizationId, PrincipalId, ProjectId, Scope};

@@ -62,6 +62,7 @@ pub(super) struct Decoded {
     pub inputs: Vec<Key>,
     pub total: Option<usize>,
     pub open: Vec<String>,
+    pub titles: Vec<String>,
 }
 
 impl Read {
@@ -145,6 +146,7 @@ impl Read {
         let mut numbers = std::collections::BTreeSet::new();
         let mut inputs = vec![];
         let mut open = vec![];
+        let mut titles = vec![];
         let mut records = vec![];
         for issue in issues {
             if !numbers.insert(issue.number)
@@ -189,6 +191,7 @@ impl Read {
                     Detail::Unavailable{reason:"Issue body included. Comments and linked content are outside this source.".into()}
                 }
             };
+            titles.push(issue.title);
             records.push(CompactRecord {
                 id: issue.id,
                 summary,
@@ -202,6 +205,7 @@ impl Read {
             inputs,
             total,
             open,
+            titles,
         })
     }
 }

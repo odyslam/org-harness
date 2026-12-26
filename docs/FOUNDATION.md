@@ -37,7 +37,10 @@ adapter still refuses space execution. A contributor's private account and
 transcript remain outside the space.
 
 Hosted foreground inference and private memory review have authenticated backend APIs.
-Neither service serves the optional preview client.
+[Connection learning](CLOUDFLARE.md#connection-learning) uses an independent
+one-time grant. Only the reviewed member can sample assignments and approve a
+personal note or a versioned procedure. [Scheduled attention](CLOUDFLARE.md#scheduled-attention)
+has separate consent, coverage and task handoff. The preview client runs separately.
 The workspace now prepares reviewed immutable sessions and returns verified bindings
 to the host's private-object provisioner. The full portable control RPC retains
 action/task commands and human answers; the narrower workspace/chat APIs do not

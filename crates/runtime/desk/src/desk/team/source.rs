@@ -1,0 +1,142 @@
+use super::*;
+use nanocode_durability_core::{SqlAccess, SqlStatement};
+use org_harness_runtime::{
+    catalog::{CatalogRecord, ExecutionProfile},
+    evidence::github::Source,
+};
+use serde::{Deserialize, Serialize};
+use std::num::NonZeroU32;
+
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS org_attention (scope TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT NOT NULL)";
+const READ: &str = "SELECT record FROM org_attention WHERE scope=$1";
+const WRITE: &str = "INSERT INTO org_attention(scope,revision,record) SELECT $1,$2,$3 WHERE $4='0' OR EXISTS (SELECT 1 FROM org_attention WHERE scope=$1 AND revision=$4) ON CONFLICT(scope) DO UPDATE SET revision=excluded.revision,record=excluded.record WHERE org_attention.revision=$4 RETURNING revision";
+
+pub(super) async fn load<T: serde::de::DeserializeOwned + Default>(
+    team: &Team,
+    scope: &impl Serialize,
+) -> Result<T> {
+    let scope = serde_json::to_string(scope)?;
+    team.sql
+        .run(
+            SqlAccess::Schema,
+            "attention.schema",
+            &[SqlStatement {
+                sql: SCHEMA,
+                params: vec![],
+            }],
+        )
+        .await?;
+    let rows = team
+        .sql
+        .run(
+            SqlAccess::Read,
+            "attention.read",
+            &[SqlStatement {
+                sql: READ,
+                params: vec![&scope],
+            }],
+        )
+        .await?;
+    match rows.first().ok_or(Error::InvalidRecord)?.as_slice() {
+        [] => Ok(T::default()),
+        [row] => {
+            let encoded = row
+                .first()
+                .and_then(Option::as_deref)
+                .ok_or(Error::InvalidRecord)?;
+            if encoded.len() > team.policy.workspace_bytes.get() {
+                return Err(Error::InvalidRecord.into());
+            }
+            Ok(serde_json::from_str(encoded)?)
+        }
+        _ => Err(Error::InvalidRecord.into()),
+    }
+}
+
+pub(super) async fn save(
+    team: &Team,
+    scope: &impl Serialize,
+    version: u64,
+    state: &impl Serialize,
+) -> Result<()> {
+    let key = serde_json::to_string(scope)?;
+    let prior = version
+        .checked_sub(1)
+        .ok_or(Error::InvalidRecord)?
+        .to_string();
+    let revision = version.to_string();
+    let record = serde_json::to_string(state)?;
+    let allowed = team.policy.workspace_bytes.get();
+    if record.len() > allowed {
+        return Err(Error::BudgetExceeded {
+            required: record.len(),
+            allowed,
+        }
+        .into());
+    }
+    let rows = team
+        .sql
+        .transaction(
+            "attention.write",
+            &[SqlStatement {
+                sql: WRITE,
+                params: vec![&key, &revision, &record, &prior],
+            }],
+        )
+        .await?;
+    if rows
+        .first()
+        .and_then(|r| r.first())
+        .and_then(|r| r.first())
+        .and_then(Option::as_deref)
+        != Some(&revision)
+    {
+        return Err(Error::RevisionConflict.into());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Host {
+    pub(super) source: Option<Source>,
+    pub(super) execution: ExecutionProfile,
+    pub(super) timeout_ms: NonZeroU32,
+}
+
+pub(super) fn digest(value: &impl Serialize) -> Result<String> {
+    Ok(nanocode_digest::blake3(&serde_json::to_vec(value)?)
+        .to_hex()
+        .to_string())
+}
+
+impl Team {
+    pub(super) async fn reviewed_source<'a>(
+        &self,
+        scope: &Scope,
+        host: &'a Host,
+    ) -> Result<(&'a Source, CatalogRecord, desk::DeskState)> {
+        let source = host.source.as_ref().ok_or(Error::AccessDenied)?;
+        let record = self
+            .catalog(scope)
+            .await?
+            .read()
+            .await?
+            .ok_or(Error::NotFound)?;
+        if record.catalog.execution != host.execution {
+            return Err(Error::AccessDenied.into());
+        }
+        source.reviewed(&record)?;
+        let desk = desk::DeskStore::open(
+            self.sql.clone(),
+            scope.clone(),
+            record.account.clone(),
+            self.policy.workspace_bytes,
+        )
+        .await?
+        .load()
+        .await?;
+
+        Ok((source, record, desk))
+    }
+}

@@ -166,6 +166,13 @@ file. Only build a capability here when these foundations cannot express it.
   The object relays the Rust deadline to a platform alarm and submits only
   the admitted attempt to `Session.run`. A disconnected object can settle
   an expired occurrence without recovering or replaying inference.
+- **[Connection learning](CLOUDFLARE.md#connection-learning)** reuses
+  [the source transport](../apps/cloudflare/host/SourceTurn.ts) and the SDK's
+  `Session.run` in a separate private directory object per member and project.
+  It has no alarm. The Rust Team command checks consent and evidence and
+  writes through the existing memory publication and catalog stores. Keep
+  the entire command in the organization object's SQL transaction so the
+  approval receipt and reviewed revision advance together.
 - **Session execution** shares one host binding for chat, tasks and review.
   The SDK's Cloudflare `Session.run` opens a private runtime, calls
   `Session.drive` for the admitted request ID and disposes the runtime.

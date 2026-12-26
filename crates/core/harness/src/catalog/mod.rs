@@ -1,4 +1,6 @@
+mod guide;
 mod server;
+pub use guide::Guide;
 pub use server::{ServerInstructions, admit_catalog};
 mod store;
 use crate::{
@@ -157,6 +159,7 @@ impl Catalog {
         for procedure in &self.procedures {
             ordered(&procedure.required)?;
             procedure.validate(&declared)?;
+            self.check_guide(procedure)?;
         }
         let registry = ProcedureRegistry::new(self.procedures.clone())?;
         for id in &self.selected {

@@ -1,0 +1,358 @@
+use super::*;
+use org_harness::evidence::github::Source;
+
+fn issue(id: &str, number: u32) -> Value {
+    json!({"id":id,"state":"OPEN","number":number,"title":format!("PRIVATE TITLE {number}"),"body":"NEVER_INCLUDE",
+        "updatedAt":"2026-01-01T12:00:00Z","url":format!("https://github.com/example/product/issues/{number}")})
+}
+
+fn page(work: &Value, items: Vec<Value>, count: usize, cursor: Option<&str>) -> Value {
+    let data = json!({"viewer":{"id":"U_owner","login":"operator"},
+        "node":{"id":"R_product","nameWithOwner":"example/product","issues":{"totalCount":count,
+        "pageInfo":{"hasNextPage":cursor.is_some(),"endCursor":cursor},"nodes":items}}});
+    json!({"op":"page","attempt":work["attempt"],"status":200,"body":json!({"data":data}).to_string()})
+}
+
+struct Fixture {
+    team: Team,
+    owner: PrincipalId,
+    host: Value,
+    pin: Value,
+}
+
+impl Fixture {
+    async fn run(&self, now: i64, cmd: Value) -> Result<Value> {
+        Box::pin(self.team.connection_learning(
+            &self.owner,
+            now,
+            serde_json::from_value(self.host.clone())?,
+            serde_json::from_value(cmd)?,
+        ))
+        .await
+    }
+
+    async fn read(&self) -> Result<Value> {
+        self.run(1, json!({"op":"control","control":{"op":"read"}}))
+            .await
+    }
+
+    async fn control(&self, control: Value) -> Result<Value> {
+        self.run(101, json!({"op":"control","control":control}))
+            .await
+    }
+    async fn start(&self) -> Result<Value> {
+        let control = json!({"op":"start","revision":self.read().await?["revision"],"pin":self.pin,
+            "account":"release","configuration":"v1",
+            "policy":{"items":2,"timeout_ms":5000,"request_bytes":4200}});
+        let started = self.control(control.clone()).await?;
+        assert!(self.control(control).await.is_err());
+        let work = &started["work"];
+        assert_eq!(work["kind"], "read");
+        assert_eq!(work["query"]["variables"]["login"], "operator");
+        assert!(!work["query"]["query"].as_str().unwrap().contains(" body"));
+        Ok(work.clone())
+    }
+    async fn infer(&self) -> Result<Value> {
+        let read = self.start().await?;
+        let cmd = page(
+            &read,
+            vec![issue("I_one", 9), issue("I_two", 10)],
+            6,
+            Some("next"),
+        );
+        let ready = self.run(102, cmd.clone()).await?;
+        assert!(self.run(102, cmd).await.is_err());
+        assert!(!self.read().await?.to_string().contains("PRIVATE TITLE"));
+        assert!(!ready.to_string().contains("NEVER_INCLUDE"));
+        let work = &ready["work"];
+        assert_eq!(work["kind"], "infer");
+        let attempt = &work["attempt"];
+        assert_eq!(
+            self.run(102, json!({"op":"check","attempt":attempt}))
+                .await?["authorized"],
+            true
+        );
+        assert!(
+            self.run(103, json!({"op":"dispatch","attempt":attempt,"bytes":4201}))
+                .await
+                .is_err()
+        );
+        let cmd = json!({"op":"dispatch","attempt":attempt,"bytes":4200});
+        self.run(103, cmd.clone()).await?;
+        assert!(self.run(103, cmd).await.is_err());
+        Ok(work.clone())
+    }
+    async fn discard(&self) -> Result<()> {
+        self.control(json!({"op":"discard","revision":self.read().await?["revision"]}))
+            .await?;
+        Ok(())
+    }
+}
+
+fn propose() -> Value {
+    json!({"decision":"propose","sources":["I_one","I_two"],"uncertainty":"Assignments are a sample.",
+      "observation":{"title":"Delivery review","summary":"Release dependencies","document":"Verify dates."},
+      "guide":{"title":"Release brief","description":"Prepare for a release",
+        "instructions":"Check fresh issues and prepare a draft for review."}})
+}
+
+fn finish(work: &Value, decision: Value) -> Value {
+    json!({"op":"finish","attempt":work["attempt"],"titles":work["titles"],"report":{"request_id":work["attempt"],"status":"completed","ok":{"message":decision.to_string()}}})
+}
+
+pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+    let mut policy = Policy::local()?;
+    let owner = PrincipalId::new("owner")?;
+    let scope = Scope::new(
+        OrganizationId::new("connection")?,
+        owner.clone(),
+        ProjectId::new("private")?,
+    );
+    policy.scope = scope.clone();
+    let team = Team::open_hosted(sql.clone(), policy.clone(), "initial".into()).await?;
+    let source: Source = serde_json::from_value(
+        json!({"scope":scope,"account":"release","configuration":"v1","login":"operator",
+        "viewer_id":"U_owner","repository":"example/product","repository_id":"R_product"}),
+    )?;
+    let execution = ExecutionProfile {
+        provider: "codex".into(),
+        model: "test-model".into(),
+    };
+    let account = AccountId::new("local-imports")?;
+    let store = catalog::CatalogStore::open(
+        sql.clone(),
+        scope.clone(),
+        account.clone(),
+        policy.workspace_bytes,
+    )
+    .await?;
+    let catalog = source.catalog(&scope, execution.clone())?;
+    let pin = json!(store.replace(None, catalog.clone()).await?.pin()?);
+    let host = json!({"source":source,"execution":execution,"timeout_ms":5000});
+    let mut f = Fixture {
+        team,
+        owner,
+        host,
+        pin,
+    };
+    assert_eq!(f.read().await?["status"], "idle");
+    let a = issue("I_one", 9);
+    let b = issue("I_two", 10);
+    let mut closed = b.clone();
+    closed["state"] = json!("CLOSED");
+    for duplicate_or_closed in [closed, issue("I_one", 10)] {
+        let read = f.start().await?;
+        assert_eq!(
+            f.run(
+                102,
+                page(&read, vec![a.clone(), duplicate_or_closed], 2, None)
+            )
+            .await?["status"],
+            "incomplete"
+        );
+    }
+    let read = f.start().await?;
+    let mut denied = page(&read, vec![a.clone()], 1, None);
+    denied["status"] = json!(403);
+    assert_eq!(f.run(102, denied).await?["status"], "incomplete");
+    let read = f.start().await?;
+    let quiet = f.run(102, page(&read, vec![a.clone()], 1, None)).await?;
+    assert_eq!(quiet["status"], "quiet");
+    assert!(quiet["work"].is_null());
+    assert!(!quiet.to_string().contains("I_one"));
+    let work = f.infer().await?;
+    let late = finish(&work, propose());
+    let timeout = f.run(5101, late.clone()).await?;
+    assert_eq!(timeout["status"], "incomplete");
+    assert_eq!(timeout["reserved"], true);
+    assert!(f.run(5102, late).await.is_err());
+    let work = f.infer().await?;
+    let result = finish(&work, propose());
+    f.host["source"]["viewer_id"] = json!("U_other");
+    assert_eq!(f.read().await?["status"], "blocked");
+    assert!(f.run(104, result.clone()).await.is_err());
+    f.host["source"]["viewer_id"] = json!("U_owner");
+    let desk =
+        desk::DeskStore::open(sql.clone(), scope.clone(), account, policy.workspace_bytes).await?;
+    for enabled in [false, true] {
+        let mut state = desk.load().await?;
+        state.apply(
+            desk::Command::Settings {
+                learning_enabled: enabled,
+                attention_enabled: true,
+            },
+            104,
+        )?;
+        desk.save(&state).await?;
+        assert_eq!(f.read().await?["status"], "blocked");
+        assert!(f.run(105, result.clone()).await.is_err());
+    }
+    f.discard().await?;
+    assert!(f.run(105, result).await.is_err());
+    let work = f.infer().await?;
+    let mut altered = finish(&work, propose());
+    altered["titles"] = json!([]);
+    assert!(f.run(104, altered).await.is_err());
+    for invalid in [
+        json!(["I_one"]),
+        json!(["I_one", "I_one"]),
+        json!(["I_one", "other"]),
+    ] {
+        let mut draft = propose();
+        draft["sources"] = invalid;
+        assert!(f.run(104, finish(&work, draft)).await.is_err());
+    }
+    let mut copied = propose();
+    copied["guide"]["instructions"] = json!("Resume private   TITLE 10 tomorrow.");
+    assert!(f.run(104, finish(&work, copied)).await.is_err());
+    assert_eq!(
+        f.run(104, finish(&work, json!({"decision":"quiet"})))
+            .await?["status"],
+        "quiet"
+    );
+
+    for (omitted, absent) in [("observation", "memory"), ("guide", "guide")] {
+        let work = f.infer().await?;
+        let mut single = propose();
+        single[omitted] = Value::Null;
+        let pending = f.run(104, finish(&work, single)).await?;
+        assert_eq!(pending["status"], "review");
+        assert!(pending["review"][absent].is_null());
+        f.discard().await?;
+    }
+    let mut target = Value::Null;
+    let mut previous = Value::Null;
+    for round in 1..=2 {
+        let work = f.infer().await?;
+        assert_eq!(
+            work["prompt"]
+                .as_str()
+                .unwrap()
+                .contains("Reviewed guidance"),
+            round == 2
+        );
+        let pending = f.run(104, finish(&work, propose())).await?;
+        assert_eq!(pending["status"], "review");
+        assert_eq!(pending["review"]["previous"], previous);
+        assert!(!pending.to_string().contains("PRIVATE TITLE"));
+        assert_eq!(f.read().await?, pending);
+        let rev = &pending["revision"];
+        let mut copy = json!({"audience":"organization","target":target,"kind":"observation","title":"Delivery",
+            "summary":"Dates","document":format!("Verify the dates {round}"),"evidence":"unverified","uncertainty":"sample"});
+        assert!(
+            f.control(json!({"op":"edit_memory","revision":rev,"copy":copy}))
+                .await
+                .is_err()
+        );
+        copy["audience"] = json!("personal");
+        if round == 2 {
+            let mut stale = copy.clone();
+            stale["target"]["revision"] = json!(2);
+            assert!(
+                f.control(json!({"op":"edit_memory","revision":rev,"copy":stale}))
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(
+            f.control(json!({"op":"approve_memory","revision":rev}))
+                .await
+                .is_err()
+        );
+        let edited = f
+            .control(json!({"op":"edit_memory","revision":rev,"copy":copy}))
+            .await?;
+        assert!(
+            edited["review"]["memory"]["copy"]["evidence"]
+                .as_str()
+                .unwrap()
+                .contains("issues/9")
+        );
+        assert!(
+            f.control(json!({"op":"approve_memory","revision":rev}))
+                .await
+                .is_err()
+        );
+        let saved = f
+            .control(json!({"op":"approve_memory","revision":edited["revision"]}))
+            .await?;
+        let receipt = &saved["review"]["memory"]["receipt"];
+        assert_eq!(receipt["revision"], round);
+        let personal = memory::MemorySpace::personal(&scope);
+        assert_eq!(receipt["space"], json!(personal));
+        let memory = memory::MemoryStore::open(sql.clone())
+            .await?
+            .scoped(memory::MemoryAccess::personal(scope.clone()));
+        let id = serde_json::from_value(receipt["id"].clone())?;
+        assert_eq!(
+            memory.read(&personal, &id).await?.note()?.document,
+            copy["document"]
+        );
+        target = json!({"id":id,"revision":round});
+        let mut guide = propose()["guide"].clone();
+        guide["instructions"] = json!(format!("Reviewed guidance {round}"));
+        let edit=f.control(json!({"op":"edit_guide","revision":saved["revision"],"copy":guide,"select":round==1})).await?;
+        assert_eq!(json!(store.read().await?.unwrap().pin()?), f.pin);
+        let approved = f
+            .control(json!({"op":"approve_guide","revision":edit["revision"]}))
+            .await?;
+        let updated = &approved["review"]["guide"];
+        assert_eq!(updated["status"], "saved");
+        assert_eq!(updated["selected"], round == 1);
+        assert_ne!(updated["procedure"]["revision"], previous["revision"]);
+        previous = updated["procedure"].clone();
+        let record = store.read().await?.unwrap();
+        f.pin = json!(record.pin()?);
+        assert_eq!(f.pin, updated["pin"]);
+        assert_eq!(record.catalog.selected.len(), usize::from(round == 1));
+        let mut changed = record.catalog.clone();
+        changed.accounts[0].configuration = Revision::new("v2")?;
+        assert!(changed.validate().is_err());
+        changed = record.catalog;
+        changed.procedures[0].instructions.push('!');
+        assert!(changed.validate().is_err());
+        f.discard().await?;
+    }
+    let work = f.infer().await?;
+    let proposal = f.run(104, finish(&work, propose())).await?;
+    let mut correction = json!({"audience":"personal","target":target,"kind":"observation",
+        "title":"Delivery","summary":"Dates","document":"Superseded","evidence":"source","uncertainty":"sample"});
+    let edited = f
+        .control(json!({"op":"edit_memory","revision":proposal["revision"],"copy":correction}))
+        .await?;
+    correction["document"] = json!("Newer personal correction");
+    let concurrent: memory::hosted::publication::ReviewedCopy = serde_json::from_value(correction)?;
+    let memory = memory::MemoryStore::open(sql.clone())
+        .await?
+        .scoped(memory::MemoryAccess::personal(scope.clone()));
+    let mutation = concurrent.mutation(&scope)?;
+    memory.commit(&mutation).await?;
+    let review = f
+        .control(json!({"op":"approve_memory","revision":edited["revision"]}))
+        .await?;
+    assert_eq!(review["review"]["memory"]["conflict"], true);
+    assert!(
+        f.control(json!({"op":"approve_memory","revision":review["revision"]}))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        memory
+            .read(&mutation.space, &mutation.id)
+            .await?
+            .note()?
+            .document,
+        "Newer personal correction"
+    );
+    let current = store.read().await?.unwrap();
+    store
+        .replace(Some(current.revision), current.catalog)
+        .await?;
+    let blocked = f.read().await?;
+    assert_eq!(blocked["status"], "blocked");
+    assert!(blocked["review"].is_null());
+    assert!(f.control(json!({"op":"edit_guide","revision":review["revision"],"copy":propose()["guide"],"select":true})).await.is_err());
+    f.discard().await?;
+    assert!(f.start().await.is_err());
+    Ok(())
+}

@@ -1,13 +1,14 @@
 # Capability ledger
 
-**The owner can [schedule private attention](CLOUDFLARE.md#scheduled-attention).**
-A complete issue listing can lead to one proposal. Starting that task
-requires a separate decision. See [scope decisions](#remaining-work) and
-[acceptance](#remaining-backend-acceptance) for the limits of offline checks.
+A connected member can [review a sample of assignments](CLOUDFLARE.md#connection-learning)
+and choose whether to save a personal note or install a procedure.
+[Scheduled attention](CLOUDFLARE.md#scheduled-attention) is independent.
+It can propose a task after a complete listing. Starting it requires a
+separate decision. See [acceptance](#remaining-backend-acceptance).
 
 | Scope | Checked | Partial | Open | SDK | Intentional | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundation | 84 | 0 | 10 | 3 | 6 | 103 |
+| Foundation | 86 | 0 | 8 | 3 | 6 | 103 |
 | Shared spaces | 7 | 0 | 0 | 0 | 1 | 8 |
 | Backend portability | 6 | 0 | 0 | 2 | 0 | 8 |
 | Optional CRM | 13 | 0 | 0 | 0 | 0 | 13 |
@@ -52,13 +53,9 @@ queues and local links. Status changes require evidence.
 
 ## Current open foundation gates
 
-No Partial items remain. Two Open items are planned for this backend.
-The other eight belong to optional adapters or excluded products.
-See [scope decisions](#adjacent-open-items-scope-decisions).
-
-| Decision | Count | IDs |
-| --- | ---: | --- |
-| Planned Open | 2 | M09, M18 |
+No Partial or planned Open items remain. Eight Open rows record optional
+adapters or excluded products. See [scope decisions](#adjacent-open-items-scope-decisions)
+for each and [remaining work](#remaining-work) for external acceptance.
 
 ## Architecture rule
 
@@ -129,7 +126,7 @@ account, source-day or business-destination requirement.
 | M06 | Preserve provenance and distinguish inference from observation. | Note provenance, exact source revisions, uncertainty | Checked | Retained provenance is metadata, not authentication of an external source or proof that an interpretation is true. Semantic extraction quality and external source identity remain unverified. |
 | M07 | Correct existing concepts, keep index consistent, verify persisted result. | Local typed revision-targeted proposals; hosted human-selected target inspection, saved edits, CAS correction, index/readback and receipt reconciliation | Checked | The member approves a separate copy at an exact revision. M13 covers suggested targets. M08 and M11 cover quality and consolidation. |
 | M08 | Allow abstention, require proposal evidence and separate publication approval. | Bounded reviewer, `org_learning_propose`, candidate review | Checked | [Review checks](../apps/cloudflare/checks/review.ts) cover a no-signal finish, private proposals and explicit publication. Precision, missed corrections and abstention quality require human labels. |
-| M09 | Learn narrowly on connection from the exact account. | Imported-source review foundation | Open | **Planned Open.** Require opt-in sampling from one authorized account. Reconnect must not renew consent or publish anything. |
+| M09 | Learn narrowly on connection from the exact account. | [Connection learning](CLOUDFLARE.md#connection-learning) samples one page of open assignments for the reviewed viewer. One-time consent, two distinct citations and personal review are required. | Checked | Scripted GitHub and Codex. Reconnecting starts no sampling. A pause invalidates prior grants. Other sources and real inference quality remain unverified. |
 | M10 | Learning and heartbeat activation are independent; opt-out stays disabled. | Independent local controls, paused-by-default hosted `memory_review` and a separate [attention grant](CLOUDFLARE.md#scheduled-attention) bound to the switch generation and catalog pin. | Checked | [Portable checks](../checks/attention-contract.rs) change the account, reopen SQL and toggle attention off and on with learning disabled. A new grant is required. No connect event enables either path. |
 | M11 | Periodic review consolidates corrections with a lock and incremental cursor. | [Rust coordination](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares pending corrections for one member, project and account. [Linked sessions](CLOUDFLARE.md#joint-correction-review) keep their own cursors. One coordinator checks current notes and source revisions on its review schedule. | Checked | [Worker checks](../apps/cloudflare/checks/review.ts) cover exclusive ownership, interruption, competing and stale proposals, pause before release and reviewed readback. Exact note IDs only. No automatic semantic merge or publication. M08 covers quality. |
 | M12 | Interrupted review is incomplete, not successfully empty. | A dispatched review needs source, memory, finish and completion receipts. A complete window with no eligible human input advances without a model attempt. Incomplete or unverified input cannot advance. | Checked | [Review checks](../checks/intent-contract.rs) cover generated-only and unverifiable windows. [Worker checks](../apps/cloudflare/checks/review.ts) cover interruption, timeout, pause and revocation. Production faults and monetary reconciliation remain open. |
@@ -138,7 +135,7 @@ account, source-day or business-destination requirement.
 | M15 | Sources may be incomplete, unavailable or checked-empty. | `evidence.rs`, source coverage and pagination checks | Checked | Apply same contract to every live adapter and sweep |
 | M16 | Retrieve authorized notes by relevance and check freshness at use. | Scoped index and body reads, current membership checks and pinned revision checks. | Checked | Evaluate relevance and hosted scaling on real work. The initial index is a bounded page. |
 | M17 | Contact lookup is separate from relationship/context learning. | No contact store | Open | Stable account-qualified identities, ambiguity and safe deduplication |
-| M18 | Connector-specific learning can improve a reusable guide. | Procedure notes, no connector-guide writer | Open | **Planned Open.** Require an evidence-backed procedure revision, human review and visible refresh. |
+| M18 | Connector-specific learning can improve a reusable guide. | [Connection guides](CATALOG.md#reviewed-connection-guides) compare source references and previous instructions, then require an edited replacement and independent approval. | Checked | The pin changes on approval. A new Worker conversation receives the selected guide. One read adapter and one guide per account. No autonomous catalog changes. |
 
 ## Backend portability
 
@@ -326,7 +323,6 @@ different command sets. Neither backend serves the optional preview client.
 
 ## Verification map
 
-For partial rows, the checks below cover the implemented part only.
 Rust integration tests live in [crates/org-harness/tests](../crates/org-harness/tests).
 The TypeScript fixtures below live in [apps/cloudflare/checks](../apps/cloudflare/checks).
 Run `scripts/check` for native and portable contracts, `scripts/check-cloudflare` for
@@ -335,6 +331,7 @@ workerd and `scripts/check-eval` for scripted model behavior.
 | Contracts | Maintained checks |
 | --- | --- |
 | Bounded CRM notes | `apps/local/src/crm/checks.rs`: source/context drift, schema/pagination/account checks, exact review, loopback HTTP, native inference, readback and no replay. `scripts/check-crm-parity`: native/WASM state and request contracts. |
+| M09, M18 | [Portable contract](../checks/learning-contract.rs) covers evidence, pause, expiry, concurrent corrections, independent approvals, guide revisions and account drift. [Worker check](../apps/cloudflare/checks/host.ts) exercises member isolation, restart and a fresh Codex turn. |
 | Hosted memory review and export | `scripts/check-review`: shared native/WASM privacy, input provenance, completion and budget contract; `apps/cloudflare/checks/review.ts`: all four native backends, real workerd alarms, atomic alarm rollback, no automatic replay after SIGKILL, private proposals, approval/readback reconciliation and mid-request revocation; `checks/review-contract.rs`: saved edits, exact correction targets, explicit audience and stale approvals; removed asset routes are refused. |
 | Headless host admission and credentials | `apps/cloudflare/checks/host.ts`: actual Access-authenticated Worker routes with synthetic identity/vault, no assets, owner-only JSON controls and unsupported setup rejection; `host-tasks.mjs`: mocked transport settlement-only retries, sent restart, exact acknowledgments and no replay (not native task inference); `host-controls.ts`: redacted state, explicit SDK sign-in, cancellation, post-injection authorization and no hidden retry. These are not deployed Access or provider acceptance. |
 | Shared session alarm | `checks/desk-contract.rs` exercises early delivery, ties, recovery and independent deadlines on native and WASM. `host-tasks.mjs` checks exact millisecond deadlines across the WASM bridge and preserves an older acknowledgment through review controls, failed delivery and restart. `host.ts --codex` checks restoration of the exact private review deadline after a seeded acknowledgment drains in the same workerd object, member and task-source refusals, and rejection of approval before editing. |
@@ -482,7 +479,7 @@ private services. Coverage of that bundle does not establish implementation here
 | E6 continuity/waits/repair | H01/C02/C05/P15: native resume and durable task questions | Explicit private handoffs end execution. Active turns keep total deadlines. Account recovery checks the reviewed catalog after host repair. |
 | E7 effective refresh | P04/P10/P14: immutable catalog/profile, exact schemas/model, guarded replacement, live memory and hand-policy review | Newly exposed effort/tool-mode settings need their own effective-change checks; no generic hot swap |
 | E8 usable workbench/product | F04/F06/B08/B10–B14/B19: bounded file computation and deliverables | Exact private revisions cross hand restarts. Binary hand calls require a byte-capable catalog. B12/B19 expose transport and catalog recovery before inference. Python/office/browser capabilities remain optional host adapters; isolation is required when enabled |
-| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 require separate opt-in account evidence and reviewed procedure updates. |
+| E9 distinct memory and learning | M01–M18: scoped stores, portable review controls, correction, exact-session conversational recall and incremental review | M14 checks private input. H07 commits per-session progress and M13 checks the revision a reviewer read before proposing a correction. M11 groups linked corrections by space and note ID. M09 and M18 check one-off assignment sampling and separately reviewed changes to personal memory and procedures. |
 | E10 external event levels | C01/C03/T05–T11: task inbox, durable answers and attempt records | Provider-specific transports and deployed recovery. A permit or enqueue receipt cannot prove an effect. |
 | E11 recurring attention | C06–C12 cover local reminders, independent pauses, owner-approved issue sweeps and separate task continuation | One metadata source with scripted upstream responses. No ambient monitoring or recurring delegation. |
 | E12 effective restored context | P11/P12/H06–H08: native recall, four-backend scripted automatic compaction, selected document and server context, next-turn task references | H06 covers private recall. H07 and H08 check bounded review and retention gaps. M14 checks same-window changes. Compaction crash recovery, hosted transient files, cross-window changes and unsupported formats remain open. |
@@ -619,13 +616,11 @@ different note IDs, reconstruct missing evidence or publish a winner.
 
 ## Adjacent open items: scope decisions
 
-M09 and M18 are the two planned foundation items. The other rows record adapter, SDK
-or product boundaries so they do not reappear as foundation work.
+These rows record adapter, SDK and product boundaries. The eight Open
+foundation items have no current implementation commitment.
 
 | IDs | Decision and ownership |
 | --- | --- |
-| M09 | **Planned.** Opt-in exact-account connection learning uses bounded read-only sampling and the existing private proposal/review path. Reconnect must not renew consent, republish data or start recurring work. |
-| M18 | **Planned.** Treat a learned connector guide as a proposed versioned procedure change, with source evidence, human approval and observable refresh. No autonomous self-modifying prompt files or separate guide-learning service. |
 | C04 | **Adapter-only.** Exact provider-message watch/match/cancel/expiry belongs to an installed source adapter using S4 events. A timer is not proof of a reply. No generic inbox watcher or automatic monitoring of every account. |
 | M17, B06 | **Do not build in the foundation.** Contact synchronization, person enrichment, deliverability and relationship graphs are optional domain integrations. Retain stable account-qualified references; do not implement heuristic name merging. |
 | B10, B11, B13 | **Reuse, do not rebuild.** Browser/computer and credential refresh come from nanocode/host adapters. Browser account/profile isolation and session ownership are mandatory admission checks if enabled; shared cookies must not be presented as isolation. |
@@ -698,9 +693,7 @@ Use these boundaries when evaluating a proposed addition.
 
 ### Planned Open
 
-M09 and M18 can reuse S1 account evidence and S3
-review. Reconnection must never renew consent. A learned procedure revision
-needs explicit approval and observable refresh.
+None. See [scope decisions](#adjacent-open-items-scope-decisions) for excluded work.
 
 ### First acceptance case
 
