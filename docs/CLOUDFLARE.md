@@ -976,7 +976,7 @@ Object class names are stable.
 | --- | --- |
 | [Worker.ts](../apps/cloudflare/host/Worker.ts) | Verify Access identity, enforce HTTP boundaries and route commands |
 | [Host.ts](../apps/cloudflare/host/Host.ts) | Select object names, host limits and owner scope |
-| [DirectoryObject.ts](../apps/cloudflare/host/DirectoryObject.ts) | Resolve owner membership and deliver organization task alarms |
+| [DirectoryObject.ts](../apps/cloudflare/host/DirectoryObject.ts) | Resolve owner membership, keep teammate sign-in days and deliver organization task alarms |
 | [SessionObject.ts](../apps/cloudflare/host/SessionObject.ts) | Bind one private session, connect chat and review, deliver alarms and acknowledge exact requests |
 | [Organization.ts](../apps/cloudflare/src/Organization.ts) | Bind the Rust organization and desk endpoints to the organization's SQL store |
 
@@ -987,6 +987,12 @@ Object class names are stable.
   in the settings maps other emails to a principal and a project; the Worker adds such
   a member once with a private project and read access to organization memory. A member that the owner revoked
   stays revoked. Every other email is refused.
+- **Teammate sign-ins:** owner-only `teammate_sign_ins` lists each configured
+  teammate with the first and last UTC day a request of theirs passed Access, and
+  the day recording began. `null` means no visit since then; earlier visits are
+  unknown. Configured is not the same as allowed by Access, and seen is not online.
+  The directory keeps only those days, never pages, operations, times or devices.
+  The owner opens it from the people button in the chat client's rail.
 - **Controls:** authenticated JSON POST `/api` runs the existing Rust handler
   through `Organization.desk()`.
 - **Chat client:** the build bundles the `apps/ui` files (`host/ui.mjs`). After

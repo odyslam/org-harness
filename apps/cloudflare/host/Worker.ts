@@ -51,10 +51,30 @@ function access(env: Env) {
   return verifier.value
 }
 
+// The UTC day each teammate's sign-in was last stored from this isolate, so the directory is written at most once a day per isolate.
+const signedInToday = new Map<string, string>()
+
 async function principal(request: Request, env: Env): Promise<Member | null> {
   const identity = await access(env).verify(request.headers.get('cf-access-jwt-assertion'))
   if (!identity) return null
-  return await Host.directory(env).member(identity.email) ?? configured(env, identity.email)
+  const directory = Host.directory(env)
+  const owner = await directory.member(identity.email)
+  if (owner) return owner
+  const teammate = configured(env, identity.email)
+  const day = new Date().toISOString().slice(0, 10)
+  if (teammate && signedInToday.get(identity.email) !== day) {
+    // A failed record leaves that day unobserved; it never blocks the teammate.
+    try { await directory.signedIn(identity.email); signedInToday.set(identity.email, day) }
+    catch (error) { console.error('sign-in record failed:', error instanceof Error ? error.message.slice(0, 200) : 'error') }
+  }
+  return teammate
+}
+
+function teammates(env: Env): [string, Member][] {
+  return Object.keys(JSON.parse(env.MEMBERS || '{}') as object).flatMap(email => {
+    const found = email === email.toLowerCase() ? configured(env, email) : null
+    return found ? [[email, found] as [string, Member]] : []
+  })
 }
 
 function configured(env: Env, email: string): Member | null {
@@ -122,6 +142,14 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
       const scope = { organization: env.ORGANIZATION, principal: who.principal, project: who.project }
       const execution = { provider: env.MODEL_PROVIDER, model: env.MODEL }
       return json(200, await organization.execute({ op, scope, source, execution }))
+    }
+    if (op === 'teammate_sign_ins') {
+      if (who.principal !== 'owner') return json(403, { error: 'Only the owner sees teammate sign-ins.' })
+      if (Object.keys(operation).length !== 1) return json(400, { error: 'Invalid operation or fields' })
+      const { since, days } = await Host.directory(env).signIns()
+      // Configured means this host admits the email; Access must also allow it. A visit is a request that passed Access.
+      return json(200, { observed_since: since, teammates: teammates(env).map(([email, { principal }]) =>
+        ({ email, principal, first_seen: days[email]?.first ?? null, last_seen: days[email]?.last ?? null })) })
     }
     if (op.startsWith('settings')) {
       if (who.principal !== 'owner') return json(403, { error: 'Only the owner manages model sign-in.' })

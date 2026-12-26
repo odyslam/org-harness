@@ -40,7 +40,7 @@ pub enum Status {
     On,
     /// Persistently switched off by a member.
     Paused,
-    /// Not started on this desk; the host decides at launch.
+    /// Off because the desk was started without it; the host decides at launch.
     Off,
     /// Enabled, but its last pass reported an error.
     Failing,
@@ -123,7 +123,10 @@ pub fn toggle(desk: &DeskState, id: &str, enabled: bool) -> Result<Command> {
 /// A host's periodic model review, which only the host can see.
 pub fn model_review(enabled: bool, reviews_remaining: u64, start_failed: bool) -> Workflow {
     let (status, detail) = match (enabled, start_failed, reviews_remaining) {
-        (false, _, _) => (Status::Off, "Not started on this desk.".to_owned()),
+        (false, _, _) => (
+            Status::Off,
+            "Off. This desk was started without it.".to_owned(),
+        ),
         (true, true, _) => (
             Status::Failing,
             "The reviewer did not start. Check the desk's log.".to_owned(),
@@ -209,7 +212,7 @@ fn source_learning(inputs: &Inputs) -> Workflow {
                     plural(receipt.new_candidates, "suggestion", "suggestions"),
                 )
             } else {
-                "Paused, so no source was read".to_owned()
+                "Off, so no source was read".to_owned()
             },
         })
         .collect();
@@ -219,7 +222,7 @@ fn source_learning(inputs: &Inputs) -> Workflow {
         source: "A source you import or update",
         action: "Proposes memory from each section; nothing is saved until you accept it",
         detail: error.unwrap_or_else(|| match status {
-            Status::Paused => "Paused. Imported sources are kept but not read.".to_owned(),
+            Status::Paused => "Off. Imported sources are kept but not read.".to_owned(),
             _ => format!(
                 "{waiting} {} waiting for review.",
                 plural(waiting, "suggestion", "suggestions")
@@ -263,7 +266,7 @@ fn source_attention(inputs: &Inputs) -> Workflow {
                     plural(receipt.new_attention, "follow-up", "follow-ups"),
                 )
             } else {
-                "Paused, so no source was read".to_owned()
+                "Off, so no source was read".to_owned()
             },
         })
         .collect();
@@ -273,7 +276,7 @@ fn source_attention(inputs: &Inputs) -> Workflow {
         source: "Open to-do lines in a source you import or update",
         action: "Adds each one to your attention list and withdraws it when the line is done or removed",
         detail: error.unwrap_or_else(|| match status {
-            Status::Paused => "Paused. New to-do lines are not added.".to_owned(),
+            Status::Paused => "Off. New to-do lines are not added.".to_owned(),
             _ => format!("{open} open {}.", plural(open, "follow-up", "follow-ups")),
         }),
         status,

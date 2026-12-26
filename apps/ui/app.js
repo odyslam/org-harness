@@ -19,6 +19,7 @@ const ICONS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   close: '<path d="M7 7l10 10M17 7 7 17"/>',
+  people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8"/>',
 };
 const setIcon = (e, name) => { e.replaceChildren(); e.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`); return e; };
 const button = (text, action) => { const b = node('button', undefined, text); b.type = 'button'; b.addEventListener('click', action); return b; };
@@ -414,6 +415,7 @@ function renderSidebar() {
   const count = chats.filter(c => ['needs', 'new'].includes(inboxGroup(c))).length;
   $('#unread').hidden = !count; $('#unread').textContent = count || '';
   $('#me').textContent = member.slice(0, 1).toUpperCase(); $('#me').title = member;
+  $('#view-team').hidden = !owner;
 }
 function openDialog(title, ...content) {
   const dialog = $('#dialog'), close = button('Close', () => dialog.close()); close.className = 'plain';
@@ -432,6 +434,30 @@ function dialogForm(fields, label, save) {
     catch (failure) { error.textContent = failure.message; submitButton.disabled = false; }
   });
   return form;
+}
+// Teammate sign-ins: owner only. The host keeps the first and last UTC day each configured teammate passed Access, nothing else,
+// and only since it began recording; earlier visits are unknown, not absent. Being configured or seen is not being online.
+const dayLabel = day => new Date(`${day}T00:00:00Z`).toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+async function showTeam() {
+  openDialog('Teammate sign-ins', working('Checking…'));
+  let result;
+  try { result = await api({op: 'teammate_sign_ins'}); }
+  catch (error) { openDialog('Teammate sign-ins', node('div', 'status error', error.message)); return; }
+  const since = dayLabel(result.observed_since), people = node('div', 'people');
+  for (const {email, principal, first_seen, last_seen} of result.teammates) {
+    const line = node('div', 'person'), who = node('span', 'who');
+    who.append(node('span', 'name', nameOf(principal)), node('span', 'hint', email));
+    const seen = last_seen
+      ? node('span', 'seen', `Signed in · last ${dayLabel(last_seen)}`)
+      : node('span', 'seen hint', `Not seen since ${since}`);
+    if (first_seen) seen.title = `First seen ${dayLabel(first_seen)} (UTC)`;
+    line.append(avatar(principal), who, seen); people.append(line);
+  }
+  if (!result.teammates.length) people.append(node('p', 'hint', 'No teammates are configured on this host.'));
+  openDialog('Teammate sign-ins',
+    node('p', 'hint', `Days each teammate opened this app after signing in, recorded since ${since} (UTC). Earlier sign-ins are unknown. This does not show who is online now.`),
+    people,
+    node('p', 'hint', 'Listed teammates are configured on this host; Cloudflare Access must also allow their email. Only the day is kept, never pages, messages, times or devices.'));
 }
 function newSpace() {
   openDialog('New space', node('p', 'hint', 'A shared chat for colleagues, like a channel. Members see its whole history. Mention @agent to ask the agent; it answers for everyone. Your private chats stay private.'),
@@ -709,6 +735,7 @@ setInterval(async () => {
 setInterval(() => { for (const [e, at] of times) e.textContent = ago(at); }, 30000);
 
 for (const e of document.querySelectorAll('[data-icon]')) setIcon(e, e.dataset.icon);
+$('#view-team').addEventListener('click', showTeam);
 // The activity view (activity.js) is separate; it reads through this API and opens chats here.
 window.chatApp = {api, markdown, titleOf, chats: () => chats, signedIn: () => !!token, open: openChat,
   where: () => ({session: current, space: chatOf(current)?.space || null})};

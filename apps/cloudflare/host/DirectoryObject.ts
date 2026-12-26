@@ -25,6 +25,26 @@ export class DirectoryObject extends DurableObject<Env> {
     sql.exec('INSERT INTO members (email, principal, project) VALUES (?, ?, ?)', email, 'owner', this.env.OWNER_PROJECT)
     return { principal: 'owner', project: this.env.OWNER_PROJECT }
   }
+  // Sign-in days: the first and last UTC day a configured teammate passed Access, and the day recording began.
+  // Nothing else about a visit is kept: no time of day, page, operation, address or device.
+  #signIns() {
+    const sql = this.ctx.storage.sql
+    sql.exec('CREATE TABLE IF NOT EXISTS sign_ins (email TEXT PRIMARY KEY, first_day TEXT NOT NULL, last_day TEXT NOT NULL)')
+    sql.exec('CREATE TABLE IF NOT EXISTS sign_ins_since (day TEXT NOT NULL)')
+    sql.exec('INSERT INTO sign_ins_since (day) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM sign_ins_since)', new Date().toISOString().slice(0, 10))
+    return sql
+  }
+  signedIn(email: string): void {
+    const day = new Date().toISOString().slice(0, 10)
+    this.#signIns().exec('INSERT INTO sign_ins (email, first_day, last_day) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET last_day = excluded.last_day', email, day, day)
+  }
+  signIns(): { since: string; days: Record<string, { first: string; last: string }> } {
+    const sql = this.#signIns()
+    const days: Record<string, { first: string; last: string }> = {}
+    for (const row of sql.exec<{ email: string; first_day: string; last_day: string }>('SELECT email, first_day, last_day FROM sign_ins'))
+      days[row.email] = { first: row.first_day, last: row.last_day }
+    return { since: sql.exec<{ day: string }>('SELECT day FROM sign_ins_since').one().day, days }
+  }
   async wake(): Promise<void> {
     await this.ctx.storage.transaction(async transaction => {
       const current = await transaction.getAlarm(), soon = Date.now() + 1_000
