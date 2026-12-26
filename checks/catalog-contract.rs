@@ -1,3 +1,5 @@
+#[path = "action-page-contract.rs"]
+mod action_page_contract;
 #[path = "hosted-desk-contract.rs"]
 mod hosted_desk_contract;
 #[path = "planning-contract.rs"]
@@ -191,6 +193,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         PrincipalId::new("owner")?,
         ProjectId::new("work")?,
     );
+    Box::pin(action_page_contract::verify(sql.clone())).await?;
     Box::pin(followups(sql.clone(), limits)).await?;
     let account = AccountId::new("bound-account")?;
     let base = ContextSnapshot::new(

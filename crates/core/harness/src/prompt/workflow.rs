@@ -72,7 +72,11 @@ fn guidance(names: &[&str], catalog: bool) -> String {
         ),
         (
             &["actions_list", "actions_read"][..],
-            "For a known ID use actions_read directly before edits or outcome claims. Check actions_list by account, task and destination before preparing new work. Keep review, approval, dispatch, uncertainty, provider acceptance and verified readback distinct. Never repeat an executing or uncertain action.",
+            if names.contains(&"actions_page") {
+                "Use actions_read for known IDs before edits or outcome claims. For discovery check the bound account index and follow next with actions_page(after) across sessions. Match task and destination before preparing new work. Review, approval, dispatch, uncertainty, acceptance and verified readback differ. Never repeat an executing or uncertain action."
+            } else {
+                "For a known ID use actions_read directly before edits or outcome claims. Check actions_list by account, task and destination before preparing new work. Keep review, approval, dispatch, uncertainty, provider acceptance and verified readback distinct. Never repeat an executing or uncertain action."
+            },
         ),
         (
             &[

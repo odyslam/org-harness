@@ -182,7 +182,9 @@ impl Brain {
             self.directory.clone(),
         )?);
         tools.extend(
-            ActionTools::new(binding.clone(), &self.actions, limits.result_bytes).into_tools(),
+            ActionTools::new(binding.clone(), &self.actions, limits.result_bytes)
+                .with_pages(limits.page_items)
+                .into_tools(),
         );
         tools.extend(
             ArtifactTools::new(

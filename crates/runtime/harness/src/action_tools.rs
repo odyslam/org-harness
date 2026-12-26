@@ -2,9 +2,13 @@ use crate::{ActionId, Error, SessionBinding, actions::*};
 use nanocode_tool_host::{FunctionHandler, FunctionTool, ToolContext, embedded::HostFuture};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{num::NonZeroUsize, sync::Arc};
+use std::{
+    num::{NonZeroU32, NonZeroUsize},
+    sync::Arc,
+};
 
 pub struct ActionTools {
+    page_items: Option<NonZeroU32>,
     binding: SessionBinding,
     actions: ScopedActions,
     max_bytes: NonZeroUsize,
@@ -13,20 +17,30 @@ pub struct ActionTools {
 impl ActionTools {
     pub fn new(binding: SessionBinding, store: &ActionStore, max_bytes: NonZeroUsize) -> Self {
         Self {
+            page_items: None,
             actions: store.scoped(binding.context().scope().clone()),
             binding,
             max_bytes,
         }
     }
+    pub fn with_pages(mut self, page_items: NonZeroU32) -> Self {
+        self.page_items = Some(page_items);
+        self
+    }
+
     pub fn into_tools(self) -> Vec<FunctionTool> {
         let this = Arc::new(self);
-        vec![
+        let mut tools = vec![
             FunctionTool::new("actions_prepare","Create a durable editable message proposal for the host-bound account and task. This does not send. Reuse the same action ID when revising; after an uncertain result read that ID rather than creating a duplicate. Approval and dispatch are not model tools.",json!({"type":"object","properties":{"id":{"type":"string"},"destination":{"oneOf":[{"type":"object","properties":{"kind":{"const":"new_message"},"recipient":{"type":"string"}},"required":["kind","recipient"],"additionalProperties":false},{"type":"object","properties":{"kind":{"const":"reply"},"conversation":{"type":"string"},"parent_message":{"type":"string"}},"required":["kind","conversation","parent_message"],"additionalProperties":false}]},"body":{"type":"string"}},"required":["id","destination","body"],"additionalProperties":false}),this.clone()),
             FunctionTool::new("actions_read","Read the canonical action, revision, reviewed payload, and current outcome. Provider acceptance and verified readback are separate. An executing or unknown action must be reconciled, never blindly resent.",json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}),this.clone()).parallel_tool_calls(true),
-            FunctionTool::new("actions_list","List canonical actions in the authorized principal/project scope across sessions, not just this session. Use this before proposing repeated follow-up. Oversized results fail explicitly; no hidden truncation.",json!({"type":"object","properties":{},"additionalProperties":false}),this.clone()),
+            FunctionTool::new("actions_list","List full actions across authorized accounts and sessions in this project. This can expose bodies and exceed the result budget. Prefer bounded metadata for discovery when available.",json!({"type":"object","properties":{},"additionalProperties":false}),this.clone()),
             FunctionTool::new("actions_revise","Revise the body of an existing unexecuted proposal at its exact current revision. Read it first. This invalidates prior approval and requires a new host review. The account and destination stay unchanged; dispatched or uncertain work cannot be revised.",json!({"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"body":{"type":"string"}},"required":["id","revision","body"],"additionalProperties":false}),this.clone()),
-            FunctionTool::new("actions_dismiss","Withdraw an unexecuted draft only when the user explicitly abandons it or authorizes replacing a wrong-destination draft. Read the exact current revision first. Keep unclear intent pending, not dismissed for tidiness. Dismissal is terminal; it neither unsends nor cancels dispatched or uncertain work. After an uncertain call read the same ID instead of repeating it.",json!({"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"reason":{"type":"string","minLength":1}},"required":["id","revision","reason"],"additionalProperties":false}),this),
-        ]
+            FunctionTool::new("actions_dismiss","Withdraw an unexecuted draft only when the user explicitly abandons it or authorizes replacing a wrong-destination draft. Read the exact current revision first. Keep unclear intent pending, not dismissed for tidiness. Dismissal is terminal; it neither unsends nor cancels dispatched or uncertain work. After an uncertain call read the same ID instead of repeating it.",json!({"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"reason":{"type":"string","minLength":1}},"required":["id","revision","reason"],"additionalProperties":false}),this.clone()),
+        ];
+        if this.page_items.is_some() {
+            tools.push(FunctionTool::new("actions_page","Discover draft and action metadata on the bound account across sessions. Omit after for the first page or pass next as after. Continue until next is absent. Read the canonical action by ID before relying on its contents, destination or status. Pages can change between calls.",json!({"type":"object","properties":{"after":{"type":"string"}},"additionalProperties":false}),this));
+        }
+        tools
     }
     async fn execute(
         &self,
@@ -89,6 +103,19 @@ impl ActionTools {
                 serde_json::to_value(
                     self.actions
                         .revise(&args.id, args.revision, preview.message)
+                        .await?,
+                )?
+            }
+            "actions_page" => {
+                let args: Page = serde_json::from_value(input)?;
+                serde_json::to_value(
+                    self.actions
+                        .account_page(
+                            &self.binding,
+                            args.after.as_ref(),
+                            self.page_items.ok_or(Error::AccessDenied)?,
+                            self.max_bytes,
+                        )
                         .await?,
                 )?
             }
@@ -165,6 +192,11 @@ struct Dismiss {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Empty {}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    after: Option<ActionId>,
+}
 
 impl FunctionHandler for ActionTools {
     fn call<'a>(

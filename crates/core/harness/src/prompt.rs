@@ -1,7 +1,7 @@
 use crate::spaces::SpaceTurn;
 use crate::{
-    AccountId, ActionId, Error, MemoryId, Revision, Scope, SessionBinding, SessionId, TaskId,
-    actions::{Action, Destination},
+    AccountId, Error, MemoryId, Revision, Scope, SessionBinding, SessionId, TaskId,
+    actions::{AccountActions, Action},
     memory::{
         Access, MemoryEntry, MemoryKind, MemoryPage, MemoryRecord, MemorySpace, NoteRevision,
         NoteState,
@@ -14,22 +14,6 @@ mod workflow;
 pub use workflow::tool_guidance;
 pub const TASK_PROMPT_V1: &str = include_str!("prompt/task_v1.md");
 pub const TASK_PROMPT: &str = TASK_PROMPT_V1;
-
-#[derive(Clone, Debug, Serialize)]
-struct ActionHint {
-    id: ActionId,
-    revision: u64,
-    origin: SessionId,
-    task: TaskId,
-    destination: Destination,
-    status: &'static str,
-}
-
-#[derive(Clone, Debug, Serialize)]
-struct AccountActions {
-    account: AccountId,
-    entries: Vec<ActionHint>,
-}
 
 #[derive(Clone, Debug, Serialize)]
 struct MemoryHint {
@@ -317,36 +301,22 @@ impl TurnContext {
     }
 
     pub fn with_account_actions(
-        mut self,
+        self,
         binding: &SessionBinding,
         actions: Vec<Action>,
     ) -> Result<Self, Error> {
+        let page = AccountActions::from_actions(binding, actions)?;
+        self.with_action_page(binding, page)
+    }
+
+    pub fn with_action_page(
+        mut self,
+        binding: &SessionBinding,
+        page: AccountActions,
+    ) -> Result<Self, Error> {
         self.authorize(binding)?;
-        if actions.windows(2).any(|pair| pair[0].id >= pair[1].id) {
-            return Err(Error::InvalidRecord);
-        }
-        let mut entries = Vec::new();
-        for action in actions {
-            if action.format != 1 || action.revision == 0 {
-                return Err(Error::InvalidRecord);
-            }
-            binding.authorize(&action.scope)?;
-            action.message.validate()?;
-            if action.message.account == self.read_account {
-                entries.push(ActionHint {
-                    id: action.id,
-                    revision: action.revision,
-                    origin: action.origin,
-                    task: action.task,
-                    destination: action.message.destination,
-                    status: action.state.label(),
-                });
-            }
-        }
-        self.account_actions = Some(AccountActions {
-            account: self.read_account.clone(),
-            entries,
-        });
+        page.authorize(binding)?;
+        self.account_actions = Some(page);
         Ok(self)
     }
 
@@ -391,7 +361,13 @@ impl TurnContext {
         if self.preference_drift == Some(true) {
             notes.push("Preferences changed. Ask for review and an explicit new session to apply the updated profile. Never silently adopt it.");
         }
-        if self.account_actions.is_some() {
+        if self
+            .account_actions
+            .as_ref()
+            .is_some_and(|page| page.next().is_some())
+        {
+            notes.push("account_actions is incomplete. Use actions_page with after=next until next is absent before concluding a draft is missing. Read the canonical action by ID before editing or reporting an outcome.");
+        } else if self.account_actions.is_some() {
             notes.push("account_actions covers this account across scoped sessions. Read canonical state before edits or outcome claims. Reuse matching IDs.");
         }
         if !self.attachments.is_empty() {

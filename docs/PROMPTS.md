@@ -367,28 +367,32 @@ the operator's workspace-data authorization.
 
 ## Draft awareness
 
-The local operator supplies canonical actions to its turn-context source.
-`TurnContext::with_account_actions` validates their scope and selects the bound
-account. The index contains every selected action's ID, revision, originating
-session, task, structured destination and status, including terminal states.
-It does not inject bodies, dismissal reasons, approval proofs or provider receipts.
+On each admitted turn the Rust brain loads the first page of `account_actions`
+for the bound account across sessions and tasks in this member’s project.
+The store filters by scope and account before applying the page limit.
+Each entry gives the ID, revision, originating session, task, structured
+destination and status. Terminal actions remain discoverable. Bodies,
+dismissal reasons, approval proofs and provider receipts stay out of the index.
 
-This index spans sessions and tasks within the authorized principal/project
-scope, not other members' drafts. It supplies discovery, not current user intent.
-An absent index means no source was supplied; an empty supplied index means no
-matching account actions at that snapshot. Other accounts remain outside this
-injected index, even when authorized action tools can list them.
+For a known ID, call `actions_read`. For discovery, check the task and
+destination and follow `next` with `actions_page({"after":"<next>"})`.
+Call `actions_page({})` to start again. Results are ordered by ID. An absent
+index means no source was supplied. An empty first page means no matches
+at that read. A page with `next` cannot establish that a draft is missing.
+A later insert may sort before the cursor. Restart discovery if concurrent
+edits matter and read the canonical revision before editing or reporting
+an outcome. No page grants approval.
 
-The host bounds source loading with `workspace_bytes`, then bounds the complete
-rendered turn context with `request_bytes`. Oversized context fails before
-inference rather than silently omitting drafts. Destinations and index metadata
-remain in native session history. Action reads and edits can disclose full bodies
-through their authorized tool results.
+The item limit and stored record bytes both bound a page. Loading the index
+uses the brain state budget and a tool call uses its result budget. A single
+record too large to fit fails explicitly, as does an oversized rendered
+request or tool result. Destinations and metadata may persist in session
+history. A full action read can disclose its body to the authorized model.
 
-Each admitted user turn loads a new snapshot, not each inference round. Current
-tool observations supersede that snapshot during the turn. There is no atomic
-transaction across actions, membership, desk and memory stores. Tools recheck
-record state and revision; an injected pending status never authorizes a write.
+Hosts supplying a complete list can still use `TurnContext::with_account_actions`.
+The older `actions_list` tool and full desk snapshots can span other accounts
+within the authorized scope. Those reads can exceed their budgets independently
+of the paged index.
 
 `actions_dismiss` exposes the existing canonical withdrawal operation to the
 operator. It checks the bound session, scope, account, exact revision, lifecycle

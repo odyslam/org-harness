@@ -217,9 +217,9 @@ export async function verifyDecision({ api, owner, member, editor, legal, accoun
   Assert.equal(customerWork.task_attempts.length, 0)
   Assert.equal((await api({ op: 'space_history', space }, accounts)).sessions.length, 0)
   await api(pendingCustomer, legal, 409)
-  Assert.deepEqual(await inspect([...forbidden, peer, returning]), { requests: 4, leaked: false })
-  Assert.deepEqual(await inspect([signoff]), { requests: 4, leaked: true })
-  console.log('PASS decision: engineering shared reviewed text, legal withheld approval, accounts prepared a separate private draft without sending')
+  Assert.deepEqual(await inspect([...forbidden, peer, returning]), { requests: 5, leaked: false })
+  Assert.deepEqual(await inspect([signoff]), { requests: 5, leaked: true })
+  console.log('PASS decision: engineering shared reviewed text, legal withheld approval, accounts found and read a separate private draft without sending')
 
   const denied = await create()
   Assert.match(await ask(denied, 'unavailable', 'Check the release plan again. Report any access gap.'), /unavailable/)

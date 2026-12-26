@@ -5,6 +5,8 @@ use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod page;
+pub use page::AccountActions;
 mod writer;
 pub use writer::{WriterPreview, WriterRoute, WriterSchema};
 
@@ -224,6 +226,10 @@ impl ActionStore {
             &[
                 SqlStatement {
                     sql: SCHEMA,
+                    params: vec![],
+                },
+                SqlStatement {
+                    sql: sql.dialect().pick(&page::BY_ACCOUNT),
                     params: vec![],
                 },
                 SqlStatement {

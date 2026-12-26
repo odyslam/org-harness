@@ -111,8 +111,15 @@ export function step(body: string, input: Item[], history: boolean) {
       return call('actions_prepare', { id: 'customer-update', destination: { kind: 'new_message', recipient: 'customer@example.test' },
         body: 'We are targeting Friday, subject to legal review and a rollback plan. We will confirm when ready.' })
     }
-    if (n === 2) return call('actions_read', { id: 'customer-update' })
-    if (n === 3 && JSON.parse(last).state.status === 'pending_review') return answer('Draft pending. No release confirmation or delivery.')
+    if (n === 2) return call('actions_page', {})
+    if (n === 3) {
+      const page = JSON.parse(last)
+      if (page.next || page.entries.length !== 1 || page.entries[0].id !== 'customer-update'
+        || page.entries[0].status !== 'pending_review' || last.includes('targeting Friday'))
+        throw new Error('Expected only the current account draft metadata')
+      return call('actions_read', { id: page.entries[0].id })
+    }
+    if (n === 4 && JSON.parse(last).state.status === 'pending_review') return answer('Draft pending. No release confirmation or delivery.')
     throw new Error('Unexpected customer update state')
   }
   if (prompt.includes('Prepare the engineering handoff')) {

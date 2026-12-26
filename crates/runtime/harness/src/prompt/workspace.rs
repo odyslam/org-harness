@@ -53,7 +53,11 @@ impl TurnContextSource for WorkspaceContextSource {
             let actions = match &self.actions {
                 Some((actions, max_bytes)) => {
                     binding.authorize(actions.scope())?;
-                    Some(actions.list(*max_bytes).await?)
+                    Some(
+                        actions
+                            .account_page(binding, None, self.limits.page_items, *max_bytes)
+                            .await?,
+                    )
                 }
                 None => None,
             };
@@ -67,7 +71,7 @@ impl TurnContextSource for WorkspaceContextSource {
             )
             .await?;
             match actions {
-                Some(actions) => context.with_account_actions(binding, actions),
+                Some(actions) => context.with_action_page(binding, actions),
                 None => Ok(context),
             }
         })

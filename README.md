@@ -126,6 +126,10 @@ depend on execution, a trusted writer can supply [verified readback](docs/TASKS.
 for the exact draft. The waiting task resumes once. The example ships without
 a message sender. Copy endorsement never triggers this wake.
 
+A new session can [find existing drafts](docs/PROMPTS.md#draft-awareness)
+on the bound account by paging through metadata. Read the current draft by
+ID before revising it. This keeps earlier copies and their approvals distinct.
+
 [Source-backed proposals](docs/TASKS.md#source-backed-proposals)
 check a current import and existing tasks before recording a private follow-up.
 [Morning planning](docs/LOCAL-DESK.md#quiet-unchanged-work) can snooze or dismiss

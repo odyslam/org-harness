@@ -196,7 +196,7 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 | ID | Capability | Owner / existing implementation | State | Remaining gate |
 | --- | --- | --- | --- | --- |
 | A01 | Prepare a typed durable work product before human approval. | `actions.rs`, `ActionTools`, local desk | Checked | Real platform/account/destination adapters |
-| A02 | Discover canonical actions across sessions before creating another. | Scoped action list/read and metadata index | Checked | The [index](PROMPTS.md#draft-awareness) is account-specific. Loading and listing use the full scoped history before filtering. Oversized histories can block a turn. No semantic deduplication or team-wide discovery. |
+| A02 | Discover canonical actions across sessions before creating another. | [Bound account index](PROMPTS.md#draft-awareness), `actions_page` and exact `actions_read` | Checked | [Native and WASM](../checks/action-page-contract.rs) find a pending draft beyond dismissed work with both item and byte limits. Full desk snapshots and `actions_list` can still exceed budget. No semantic deduplication or team-wide discovery. |
 | A03 | Revise the same ID at the exact revision. Edits invalidate review. | Action revision CAS and shared Team edit commands | Checked | [Across a restart](#first-acceptance-case), the same private draft ID and destination survive revision. A stale endorsement fails. Check account and attachments per writer. |
 | A04 | Reply requires structured conversation and parent-message identifiers. | Typed `Destination`; nonempty identifier validation | Checked | An adapter must ground those identifiers in an observed account-bound thread and preview, then verify actual provider threading semantics. Stored strings alone are not an observation receipt. |
 | A05 | Human sees current copy and context. Copy approval cannot send. | Rust Team `copy_preview`, `draft`, `revise`, `endorse`, `dismiss_action` and `snapshot`. Authenticated local and Worker HTTP checks cover exact revision and copy changes. Worker checks also cover peer denial, restart, invalidation and dismissal. | Checked | The member sees the account, destination, task, origin and payload digest. An endorsement leaves the action pending with `send_authorized: false`. Provider execution needs a separate connected approval. |
@@ -357,7 +357,7 @@ workerd and `scripts/check-eval` for scripted model behavior.
 | H01–H05 | [Scoped history](../crates/org-harness/tests/support/history.rs), [conversation receipts](../crates/org-harness/tests/contracts.rs) and [hosted inference](../apps/cloudflare/checks/inference.ts). |
 | M07 | [Native and WASM](../checks/correction-contract.rs) compare exact source and note versions. [Worker release](../apps/cloudflare/checks/decision.ts) distinguishes a human target decision from a discovered procedural correction. |
 | C01 | [Owner signal](../scripts/check-tasks), [native and WASM recovery](../checks/action-wait-contract.rs), [local automatic execution](../apps/local/src/task_worker/checks.rs) and [workerd](../apps/cloudflare/checks/decision.ts) cover admission, revocation, cancellation, a failed or busy turn, redelivery after enqueue and a settled reviewable result. The Worker fixture seeds provider acceptance. |
-| A01–A10, C02–C03 | [Action authority and outcomes](../crates/org-harness/tests/actions.rs), [Team commands](../checks/desk-contract.rs), `scripts/check-desk` and `scripts/check-team`. A dispatch ticket does not establish delivery. |
+| A01–A10, C02–C03 | [Action authority and outcomes](../crates/org-harness/tests/actions.rs), [account pages](../checks/action-page-contract.rs), [Team commands](../checks/desk-contract.rs), `scripts/check-desk` and `scripts/check-team`. A dispatch ticket does not establish delivery. |
 | T01–T11, C05, C10 | [Lifecycle](../crates/org-harness/tests/tasks.rs), [catalog refusals](../crates/org-harness/tests/task_catalog.rs), [attempts](../checks/task-attempts-contract.rs), [local worker](../apps/local/src/task_worker/checks.rs) and hosted task checks above. |
 | C06–C09, C11 | [Local suppression and pause](../crates/org-harness/tests/desk.rs), [workflow controls](../crates/runtime/desk/src/workflows.rs), [shared alarm](../checks/desk-contract.rs), [connected coverage and recovery](../checks/attention-contract.rs) and [Worker proposal through task review](../apps/cloudflare/checks/host.ts). |
 | B03, B07, B18, B20, W01–W13 | [Evidence](../crates/org-harness/tests/evidence.rs), [helper limits](../apps/local/src/crm/semantic/checks.rs), [media](../apps/local/src/crm/media_checks.rs), [dependency boundary](../scripts/check-foundation) and CRM parity above. |
@@ -704,9 +704,11 @@ The S1–S5 workstreams and S01–S08 space contracts are separate numbering sys
 The mechanical queue is empty. Run the [release exercise](#first-acceptance-case)
 and inspect the handoff, including the [action evidence](TASKS.md#verified-action-waits).
 Measure whether a colleague can use it without reconstructing the original conversation.
-Include a long history of terminal actions. Check that a matching pending draft
-can still be located and revised within the actual host budgets. The current
-full-history read can fail that case.
+Include a long history of terminal actions. The brain now loads a
+[bounded page](PROMPTS.md#draft-awareness) for the bound account. Check
+whether an unaided model follows the cursor, locates the right pending draft
+and revises it within the actual host budgets. Measure full desk snapshot
+limits separately.
 
 #### Scope of these checks
 
