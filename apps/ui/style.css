@@ -175,7 +175,10 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
     display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto;
     padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left);
   }
-  .sidebar::after { content: ""; position: fixed; inset: 0 0 0 min(calc(100% - 56px), 400px); background: rgba(30,32,32,0.25); }
+  .sidebar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; background: rgba(30,32,32,0.25); opacity: var(--shade, 1); }
+  /* A swipe moves the drawer with the finger, then it settles open or closed. */
+  .sidebar.dragging, .sidebar.settling { transform: translateX(var(--shift, 0px)); }
+  .sidebar.settling, .sidebar.settling::after { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s; }
   .side-head { grid-area: 1 / 1; padding: 0 4px 0 18px; }
   #hide-side { display: none; }
   #me { grid-area: 1 / 2; align-self: center; margin-right: 14px; }
@@ -203,7 +206,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 body:has(#update:not([hidden])) #chats { padding-bottom: 72px; }
 body:has(#update:not([hidden])):has(#sidebar[hidden]) .foot { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 @media (max-width: 640px) { #update { left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } .sidebar.settling, .sidebar.settling::after { transition: none; } }
 
 /* Condensed replies: a pick is one line, and a stopped reply's partial text folds away. */
 .picked { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }

@@ -276,7 +276,7 @@ test('an expired token and a refused load show their errors', async ({ page, des
 })
 
 test.describe('on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   const width = page => page.evaluate(() => document.documentElement.scrollWidth)
 
   test('one drawer holds the lists and views, and nothing is wider than the screen', async ({ page, open }) => {
@@ -298,6 +298,42 @@ test.describe('on a phone', () => {
     await expect(page.locator('#workflows')).toBeHidden()
     await expect(page.locator('#sidebar')).toBeHidden()
     await expect(page.locator('#title')).toHaveText('Board prep')
+  })
+
+  test('swipes open and close the drawer, following the finger', async ({ page, open }) => {
+    // Real touch input through the DevTools protocol, so the browser scrolls and cancels as it would on a phone.
+    const cdp = await page.context().newCDPSession(page), side = page.locator('#sidebar')
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    const swipe = async ([x0, y0], [x1, y1], { ms = 160, steps = 8, end = true } = {}) => {
+      await touch('touchStart', x0, y0)
+      for (let i = 1; i <= steps; i++) { await touch('touchMove', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await page.waitForTimeout(ms / steps) }
+      if (end) await touch('touchEnd')
+    }
+    const right = async () => (await side.boundingBox()).x + (await side.boundingBox()).width
+    await open('/?space=launch-7f3a21')
+    await expect(side).toBeHidden()
+    // Mid-swipe the drawer has moved as far as the finger.
+    await swipe([10, 400], [150, 400], { ms: 400, end: false })
+    expect(Math.abs(await right() - 140)).toBeLessThan(4)
+    await page.waitForTimeout(150); await touch('touchEnd')
+    await expect(side).toBeHidden() // paused and short of halfway: it settles closed
+    await swipe([10, 400], [120, 400], { ms: 0, steps: 3 }) // a short flick is fast enough to open
+    await expect(side).toBeVisible()
+    await expect(side).not.toHaveClass(/settling/)
+    expect(await right()).toBeGreaterThan(300)
+    await swipe([370, 400], [180, 400], { ms: 600 }) // a slow drag left from the dimmed strip past halfway closes
+    await expect(side).toBeHidden()
+    await swipe([120, 400], [380, 400]) // away from the edge a swipe leaves the chat alone
+    await swipe([10, 300], [30, 600]) // so does scrolling down from the edge
+    await expect(side).toBeHidden()
+    // Sideways scrolling inside a message stays with the message: even from the edge, no move is claimed.
+    await page.locator('#thread').evaluate(t => {
+      t.insertAdjacentHTML('afterbegin', '<pre id="wide" style="position:fixed;z-index:1;left:0;right:0;top:300px;margin:0;overflow-x:auto">' + 'x'.repeat(400) + '</pre>')
+      addEventListener('touchmove', e => { if (e.defaultPrevented) window.claimed = true })
+    })
+    await swipe([10, 308], [200, 308])
+    await expect(side).toBeHidden()
+    expect(await page.evaluate(() => window.claimed)).toBeUndefined()
   })
 })
 

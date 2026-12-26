@@ -194,6 +194,8 @@ member's imports. Do not use this route for one-time or binary inputs.
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 On screens up to 640px wide the rail and sidebar become one drawer over the open
 page, with the views at its foot; choosing a chat, page or the dimmed edge closes it.
+A swipe right from the left edge opens it and a swipe left closes it; it follows the
+finger and settles by speed, else by distance, and leaves sideways-scrolling content alone.
 The app fills the visible viewport and never scrolls or widens as a page.
 A click or tap outside a dialog closes it the same way Escape does.
 Both hosts serve these files uncached, so an open page rereads `index.html` and the

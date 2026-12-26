@@ -885,6 +885,47 @@ phone.addEventListener('change', placeRail);
 $('.rail').addEventListener('click', e => { if (phone.matches && e.target.closest('#view-workflows, #view-memories, #view-activity')) showSidebar(false); }, true);
 // The dimmed strip beside the open drawer closes it.
 $('#sidebar').addEventListener('click', e => { if (phone.matches && e.clientX > $('#sidebar').getBoundingClientRect().right) showSidebar(false); });
+// On a phone a swipe right from the left edge opens the drawer, and a swipe left on it or its strip closes it. The drawer
+// follows the finger and settles by speed, else by distance. Only the first 24px open it, so Safari's back swipe, which
+// takes the outermost pixels, keeps the rest, and a touch on anything that scrolls sideways stays with that element.
+{
+  const side = $('#sidebar'), EDGE = 24;
+  let drag = null;
+  const sideways = node => { for (let e = node; e && e !== document.body; e = e.parentElement) { const x = getComputedStyle(e).overflowX; if ((x === 'auto' || x === 'scroll') && e.scrollWidth > e.clientWidth) return true; } return false; };
+  const place = shift => { side.style.setProperty('--shift', `${shift}px`); side.style.setProperty('--shade', String(1 + shift / drag.width)); };
+  addEventListener('touchstart', e => {
+    drag = null;
+    if (!phone.matches || e.touches.length !== 1 || $('#dialog').open || side.classList.contains('settling')) return;
+    const t = e.touches[0], open = !side.hidden;
+    if (open ? !side.contains(e.target) : t.clientX > EDGE || sideways(e.target)) return;
+    drag = {open, x: t.clientX, y: t.clientY, axis: null, samples: [[t.clientX, e.timeStamp]]};
+  }, {passive: true});
+  addEventListener('touchmove', e => {
+    if (!drag || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) && (drag.open ? dx < 0 : dx > 0) ? 'x' : 'y';
+      if (drag.axis === 'y') { drag = null; return; }
+      side.hidden = false; side.classList.add('dragging'); drag.width = side.getBoundingClientRect().width;
+    }
+    e.preventDefault();
+    place(Math.min(0, Math.max(-drag.width, drag.open ? dx : dx - drag.width)));
+    drag.samples.push([t.clientX, e.timeStamp]); while (drag.samples.length > 2 && e.timeStamp - drag.samples[0][1] > 100) drag.samples.shift();
+  }, {passive: false});
+  const end = e => {
+    if (!drag?.axis) { drag = null; return; }
+    // Speed over the last 100ms before release, so a finger that stops before lifting settles by distance.
+    const recent = drag.samples.filter(([, t]) => e.timeStamp - t <= 100), speed = recent.length < 2 ? 0 : (recent.at(-1)[0] - recent[0][0]) / Math.max(1, e.timeStamp - recent[0][1]);
+    const shift = parseFloat(side.style.getPropertyValue('--shift'));
+    // A cancel means the browser took the touch, so the drawer goes back to where it was.
+    const open = e.type === 'touchcancel' ? drag.open : speed > 0.3 ? true : speed < -0.3 ? false : shift > -drag.width / 2;
+    side.classList.replace('dragging', 'settling'); place(open ? 0 : -drag.width); drag = null;
+    const done = () => { side.classList.remove('settling'); side.style.removeProperty('--shift'); side.style.removeProperty('--shade'); showSidebar(open); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 220);
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+}
 
 // Follow replies while they are written, including in chats that are not open.
 let polling = false, ticks = 0;
