@@ -213,14 +213,10 @@ and Pi instructions. It does not replace the upstream system prompt. Changing th
 policy requires a new local operator session. The public session binding and
 SDK persisted formats are unchanged; optional catalog pins are application context fields.
 
-New local sessions pin a [stored role revision](../crates/runtime/desk/src/roles.rs)
-as `role.<revision>.<id>` and select a preference profile. [Role seeds](LOCAL-DESK.md#roles)
-come from `packs/`. The shared memory guidance and workspace frame also
-participate in verification. Keep a reader for old bindings before changing
-the frame. Existing `desk-v1`, `desk-v2`, `desk-v3` and `task-v1` bindings
-still resolve against compiled guidance, including [legacy packs](../packs/legacy).
-Resume and history import preserve the pinned policy. Unknown versions
-and same-version drift fail validation.
+[Role pins](LOCAL-DESK.md#roles) select the stored role revision and
+shared policy version. The [verifier](../crates/runtime/desk/src/roles.rs)
+reconstructs both exactly. Treat [legacy packs](../packs/legacy) as
+compatibility inputs. Never concatenate old and new role instructions.
 
 ## Effective catalogs
 
@@ -236,31 +232,22 @@ secret management, a role-to-tool matrix or approval for any external action.
 
 ## Operating behavior
 
-Department policy asks the operator to advance the underlying job, investigate
-dependencies before drafting, and finish safe tool-supported work rather than
-delegating it back. It calls for recommendations with tradeoffs, brief progress
-at meaningful phase changes, and a self-contained evidence-backed handoff.
-These are model instructions, not a deterministic business-success verifier.
+The role sets the outcome, judgment and handoff standard. Shared guidance
+covers memory, audience and authority. The [installed workflow](../crates/core/harness/src/prompt/workflow.rs)
+selects operations by tool name and catalog pin. A missing integration cannot
+be inferred from the import account. The host must install the actual
+implementation behind each advertised name.
 
-`compose_harness` and the compatible `compose_claude_with_prompt` derive workflow guidance from the actual registered
-organizational tool names. A section appears only when its required tools exist.
-Read-only workers receive no draft, dismissal or correction-write instructions
-unless those tools are installed. Tool names identify host-provided contracts;
-the embedder remains responsible for installing their authentic implementations.
+For example, a read-only worker gets no draft preparation or correction
+write instructions. A task catalog can record work without starting it.
+Only [attached execution](#attached-tasks) requires a durable stop condition.
+Approval, dispatch and [verified readback](ACTIONS.md#writer-lifecycle)
+remain separate host operations.
 
-The workflow also selects task-catalog guidance only when its actual tools are
-installed: inspect existing tasks, record source-grounded work without starting
-it, revise the same unstarted task, and withdraw only on explicit abandonment or
-authorized supersession. A stable create request ID prevents retry duplication,
-not semantic duplicates across unrelated requests. Task descriptions remain
-historical data, not new human instructions or approval. The catalog does not
-advertise model start, scheduling, acceptance or browser capability.
-
-The workflow covers scoped memory retrieval, structured local source reads,
-canonical draft discovery, real reply identities, same-ID revision, explicit
-withdrawal, uncertain-outcome reconciliation, and source-grounded learning review.
-It distinguishes a learning proposal from a saved memory revision. Outside explicitly attached task mode, it advertises no browser, external sender,
-scheduler or automatic continuation.
+The optional `org_context` read returns the same [bound data](../crates/core/harness/src/context.rs)
+as the stable prompt, including selected preferences and procedures. It omits
+the policy and attachment digests. Use it only for missing binding details.
+Refresh mutable records through their own tools.
 
 For direct builder composition, `HarnessPolicy::tools(&names)` and the compatible
 `ClaudePrompt::tools(&names)` select the same
@@ -522,8 +509,18 @@ Task mode adds a separate application policy only when the host attaches a task
 store and installs every required task tool. Ordinary foreground sessions retain
 their existing policy. The immutable binding selects the task, account and member.
 
-`TurnStart` adds fresh `task_start` data including the task, revision,
-stop condition and resolved input. `TurnStop` checks durable state. A
+`TurnStart` adds a [`TaskSummary`](../crates/core/harness/src/tasks/mod.rs)
+in `task_start` with the ID, session, account, details, revision and state.
+[Current-task tools](../crates/runtime/harness/src/tasks/tools.rs) return
+details, revision and state with `binding.session` and the bound scope,
+task, read account and context revision. Neither projection repeats the
+operating policy, note bodies or procedures. The store still verifies the
+complete binding before use. Consumers of these tools should read identity
+from `binding` and treat the result as a projection, never a restorable task.
+
+Foreground handoff markers appear once even if a builder selects foreground
+mode twice. Attaching a task takes precedence regardless of builder order.
+`TurnStop` checks durable state. A
 running task must record a question, wait or reviewable outcome before
 a normal stop. A store failure cannot approve completion. The native driver
 owns the response to a blocked stop. Do not assume a common retry count

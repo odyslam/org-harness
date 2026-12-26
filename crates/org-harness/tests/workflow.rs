@@ -252,6 +252,11 @@ fn binding_guidance_keeps_discovery_scoped_without_changing_the_record() -> Resu
         serde_json::from_str::<serde_json::Value>(rendered.lines().last().unwrap())?,
         serde_json::to_value(context)?
     );
+    let data = binding.context().bound_data()?;
+    assert!(data.get("operating_policy").is_none());
+    assert_eq!(data["scope"], original["context"]["scope"]);
+    assert_eq!(data["read_account"], original["context"]["read_account"]);
+    assert!(instructions.contains(&data.to_string()));
     assert_eq!(original, serde_json::to_value(binding)?);
     Ok(())
 }

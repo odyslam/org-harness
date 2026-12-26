@@ -25,7 +25,10 @@ impl FunctionHandler for ReadContext {
                 .map_err(|error| error.to_string())?;
             serde_json::from_value::<Empty>(input)
                 .map_err(|error| format!("invalid context arguments: {error}"))?;
-            serde_json::to_value(self.0.context()).map_err(|error| error.to_string())
+            self.0
+                .context()
+                .bound_data()
+                .map_err(|error| error.to_string())
         })
     }
 }
@@ -33,7 +36,7 @@ impl FunctionHandler for ReadContext {
 pub fn context_tool(binding: SessionBinding) -> FunctionTool {
     FunctionTool::new(
         CONTEXT_TOOL,
-        "Read the current task's host-bound scope, preferences, read-only account and context revision. Accepts no identity overrides. This snapshot does not certify current business facts or grant write permission.",
+        "Recover missing pinned scope, preferences, procedures and read account. No identity overrides. This snapshot grants no authority or current-source coverage.",
         json!({"type":"object","properties":{},"additionalProperties":false}),
         Arc::new(ReadContext(binding)),
     ).parallel_tool_calls(true)

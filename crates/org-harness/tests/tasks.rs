@@ -429,7 +429,30 @@ fn task_prompt_requires_real_tools_and_fails_closed_at_native_hooks() -> Result 
         };
         let outcome = attached.lifecycle(&invocation).await?;
         assert_eq!(outcome.additional_context.len(), 1);
-        assert!(outcome.additional_context[0].contains("<task_start>"));
+        let start = outcome.additional_context[0]
+            .strip_prefix("<task_start>\n")
+            .unwrap()
+            .split_once("\n</task_start>")
+            .unwrap()
+            .0;
+        let summary: serde_json::Value = serde_json::from_str(start)?;
+        assert_eq!(
+            summary,
+            serde_json::to_value(tasks.read(binding.context().task()).await?.summary())?
+        );
+        assert!(summary.get("binding").is_none());
+        let foreground = org_harness::prompt::HarnessPolicy::new(&binding)?.foreground();
+        assert_eq!(
+            foreground.project_instructions(),
+            foreground.clone().foreground().project_instructions()
+        );
+        let task_policy = foreground.task(tasks.clone(), limit())?.foreground();
+        assert!(task_policy.required_hooks().turn_stop);
+        assert!(
+            !task_policy
+                .project_instructions()
+                .contains("[waiting:human]")
+        );
         assert!(!outcome.additional_context[0].contains("human text stays untouched"));
         invocation.root_session_id = "foreign".into();
         assert!(attached.lifecycle(&invocation).await.is_err());

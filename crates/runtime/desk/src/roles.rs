@@ -13,7 +13,7 @@ use org_harness_runtime::{
 };
 use std::sync::Arc;
 
-const FRAME: &str = "This workspace contains only imported documents, scoped memory and reviewable local drafts. Search relevant memory and read the relevant notes before acting; check current imported source evidence where possible. Use available tools, not guesses. The account is local-imports, not a connected provider. There is no send, external account, arbitrary shell or connected-app capability. Never claim an import is a live source or a proposal was sent. If a capability is missing, say so. Preparing a draft is not approval or sending.";
+const LEGACY_FRAME: &str = "This workspace contains only imported documents, scoped memory and reviewable local drafts. Search relevant memory and read the relevant notes before acting; check current imported source evidence where possible. Use available tools, not guesses. The account is local-imports, not a connected provider. There is no send, external account, arbitrary shell or connected-app capability. Never claim an import is a live source or a proposal was sent. If a capability is missing, say so. Preparing a draft is not approval or sending.";
 
 /// Roles every new organization starts with. Owners can edit or add roles.
 const SEEDS: [(&str, &str, &str); 2] = [
@@ -47,11 +47,19 @@ impl BoundRole {
     }
 }
 
-/// The operating policy for role instructions: the role text, the shared
-/// memory guidance and the local workspace frame.
 fn compose(instructions: &str) -> String {
     let memory = include_str!("../../../../packs/executive/memory.md");
-    format!("{instructions}\n{memory}\n\n{FRAME}")
+    format!("{instructions}\n{memory}")
+}
+
+fn legacy_policy(instructions: &str, version: PromptVersion) -> String {
+    let memory = match version {
+        PromptVersion::V1 => include_str!("../../../../packs/legacy/memory-desk-v1.md"),
+        PromptVersion::V2 | PromptVersion::V3 => {
+            include_str!("../../../../packs/legacy/memory-desk-v2.md")
+        }
+    };
+    format!("{instructions}\n{memory}\n\n{LEGACY_FRAME}")
 }
 
 /// Opens the organization's roles, seeding each missing built-in role without replacing existing revisions.
@@ -114,7 +122,16 @@ pub async fn for_binding(store: &RoleStore, binding: &SessionBinding) -> Result<
     let Some((id, revision)) = parse_pin(context.revision()) else {
         return LegacyRole::for_binding(binding);
     };
-    let role = BoundRole::pinned(&store.read(&id, Some(revision)).await?)?;
+    let stored = store.read(&id, Some(revision)).await?;
+    let role = if stored.pin()? == *context.revision() {
+        BoundRole::pinned(&stored)?
+    } else {
+        BoundRole {
+            id,
+            revision: context.revision().clone(),
+            policy: legacy_policy(&stored.instructions, PromptVersion::V3),
+        }
+    };
     // A space's session reads only that space's own account.
     let account = match context.scope().principal().as_str().strip_prefix("space:") {
         Some(space) => format!("space-{space}"),
@@ -238,15 +255,13 @@ impl LegacyRole {
             (Self::BusinessDevelopment, PromptVersion::V1) => {
                 include_str!("../../../../packs/legacy/business-development-desk-v1.md")
             }
-            (Self::Executive, PromptVersion::V2 | PromptVersion::V3) => SEEDS[0].2,
-            (Self::BusinessDevelopment, PromptVersion::V2 | PromptVersion::V3) => SEEDS[1].2,
+            (Self::Executive, PromptVersion::V2 | PromptVersion::V3) => {
+                include_str!("../../../../packs/legacy/executive-desk-v2.md")
+            }
+            (Self::BusinessDevelopment, PromptVersion::V2 | PromptVersion::V3) => {
+                include_str!("../../../../packs/legacy/business-development-desk-v2.md")
+            }
         };
-        match version {
-            PromptVersion::V1 => format!(
-                "{role}\n{}\n\n{FRAME}",
-                include_str!("../../../../packs/legacy/memory-desk-v1.md")
-            ),
-            PromptVersion::V2 | PromptVersion::V3 => compose(role),
-        }
+        legacy_policy(role, version)
     }
 }

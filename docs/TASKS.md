@@ -1,7 +1,7 @@
 # Attached tasks
 
 Tasks keep work attached to one organizational scope, account, session and pinned
-operating policy. A new task pins one stored role revision (`role.<revision>.<id>`).
+operating policy. A new task pins one [stored role revision](LOCAL-DESK.md#roles).
 Tasks created from a stored-role binding inherit its exact role revision.
 Catalog-bound children retain the parent context, including procedures and
 personal preference pins. Legacy bindings without a catalog select their role's

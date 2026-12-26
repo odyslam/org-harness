@@ -1,65 +1,46 @@
 # Organizational harness
 
 Start with the [principles](docs/FOUNDATION.md#engineering-principles),
-[crate map](crates/README.md) and [SDK reuse map](docs/SDK.md). Inspect
-the actual consumer, license and installed pin before adding a primitive.
+[crate map](crates/README.md) and [SDK reuse map](docs/SDK.md). Check the
+installed pin, license and an actual consumer before adding a primitive.
 
 ## Place the change
 
-- Generic execution, durability, hands, credentials and hosting belong upstream.
-  Add a generic primitive there only when its existing APIs cannot express it.
-- Memory, reviewed learning, context, task outcomes and explicit approvals stay
-  in the Rust harness. Keep native/WASM behavior aligned. TypeScript owns host
-  authentication, routing and marshaling. Keep one inference loop in nanocode.
-- Keep the desk and Worker headless. The optional `apps/ui` preview is a separate
-  client. It consumes authenticated commands and canonical receipts.
-- Preserve public APIs, native provider prompts/tool shapes and existing work.
-  Use explicit lifecycle states, caller policy bounds and SDK ownership/actor
-  primitives. Surface unsupported, incomplete and uncertain results. Never silently
-  expand authority, change account/model, truncate evidence or replay dispatched
-  effects. Shared memory grants no access to private transcripts or hands.
+- Reuse nanocode for inference, durability, hands, credentials and hosting.
+  Put missing generic primitives upstream. Keep one inference loop.
+- Keep memory, context, learning, tasks and approvals in portable Rust.
+  TypeScript authenticates, routes and marshals. Keep the desk and Worker
+  headless. The separate preview consumes authenticated commands and receipts.
+- Preserve APIs, native prompts, tool shapes, existing work and pinned sessions.
+  Use explicit lifecycle states, caller bounds and SDK ownership primitives.
+  Never silently change accounts or models, widen scope, truncate evidence
+  or replay uncertain effects. Shared memory grants no transcript or hand access.
 
-## Verify and document
+## Verify
 
-- Verify changes with affected [credential-free checks](README.md#verify). `scripts/check` is the
-  native/portable gate. `scripts/check-cloudflare` exercises local workerd and the
-  supported backends. Keep artifact/pin integrity checks. Live credentials, paid
-  calls, deployments and business actions require separate authorization.
-- Keep research, fixtures with personal data and generated artifacts in ignored
-  `output/`. Docs describe current behavior. Update capability IDs and
-  acceptance gates in place. Leave change history in Git.
-  Keep each capability ID in one place. Map a Checked contract once to
-  maintained checks or record its SDK owner or excluded behavior under
-  [scope decisions](docs/IDEAS.md#scope-decisions). Keep live acceptance
-  requirements separate. Run `scripts/check-ledger` after edits. It checks
-  guide navigation, local links, JSON examples, SDK references and the
-  [dependency diagrams](crates/README.md#workspace-dependencies) against
-  workspace manifests. Keep one direct dependency per arrow. Render changed
-  Mermaid blocks locally and exercise the documented path with isolated state.
-  The [release exercise](docs/CLOUDFLARE.md#release-decision-check) verifies
-  integration. Keep [outcome targets](docs/IDEAS.md#organizational-week)
-  separate from measured scores.
-- When a capability changes, update the owning guide, README entry point and
-  [ledger](docs/IDEAS.md#navigate-the-ledger). Distinguish local Team commands,
-  Worker routes, private RPC, optional adapters and the preview. Preserve
-  prompt packs, task guidance and evaluation prompts as executable inputs.
+- Run [affected checks](README.md#verify). Preserve artifact and pin checks.
+  Exercise the actual path with isolated state. Live calls, credentials,
+  deployments and business actions require separate authorization.
+- Update the owning guide, README entry point and [ledger](docs/IDEAS.md).
+  Keep each capability in one place with a check or [scope decision](docs/IDEAS.md#scope-decisions).
+  Run `scripts/check-ledger`. Render changed Mermaid blocks. Keep one
+  direct dependency per arrow. Describe what ships and where it runs.
+- Packs, task guidance and evaluation prompts are executable inputs. Verify
+  changes on native and WASM. Preserve exact [legacy bindings](docs/LOCAL-DESK.md#roles).
+  Keep personal data, research and generated artifacts in ignored `output/`.
 
 ## Evaluate
 
-- Count every attempted measurement row and failure. Freeze evaluators
-  independently. Reruns replace whole cells. Mechanical, semantic, live
-  and production acceptance are different claims.
-- Use [Nanoeval](docs/SDK.md#offline-nanoeval) for behavioral checks. The
-  default `scripts/check-eval` uses scripted transports. Only explicit user
-  authorization for live synthetic evaluation permits `scripts/eval-codex`.
-  Never point an evaluation at a real workspace or put credentials in a Worker,
-  grader, report or commit. Read the [comparison protocol](docs/SDK.md#live-codex-comparison)
-  before changing an adapter. Preserve tasks, graders and the attempted-row
-  denominator. Keep raw observations in ignored output. Publish aggregates only.
-  Check the final native and WASM prompts before spending quota. Repeat complete
-  paired matrices on a clean build and verify task checksums and usage against
-  SQLite. Keep proposed graders in separate review and report their results
-  independently of frozen scores.
+Use [scripted Nanoeval](docs/SDK.md#offline-nanoeval) and the [release exercise](docs/CLOUDFLARE.md#release-decision-check).
+Read the [comparison protocol](docs/SDK.md#live-codex-comparison) before changing
+adapters. Run `scripts/eval-codex` only with explicit authorization, in a
+synthetic workspace. Never put credentials in a Worker, grader, report or commit.
+
+Freeze tasks and graders separately. Inspect final requests. Compare complete
+paired runs on one clean build, counting every attempt and failure. Verify
+checksums and usage against SQLite. Publish aggregates only. Keep scripted
+checks, model results, human acceptance and [targets](docs/IDEAS.md#organizational-week)
+distinct.
 
 ## Deliver
 

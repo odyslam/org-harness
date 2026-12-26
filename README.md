@@ -7,7 +7,8 @@ private conversation stays with its owner. A customer message stays pending
 until someone makes a separate decision about it.
 
 [Architecture and principles](docs/FOUNDATION.md) · [Crate map](crates/README.md) ·
-[Capability ledger](docs/IDEAS.md) · [Contributor guide](AGENTS.md)
+[Capability ledger](docs/IDEAS.md) · [Evidence and limits](docs/IDEAS.md#what-the-evidence-supports) ·
+[Contributor guide](AGENTS.md)
 
 ## Try it without credentials
 
@@ -43,6 +44,7 @@ The desk serves a headless JSON API on loopback. Keep its printed URL and
 In a second terminal, [read a snapshot](docs/LOCAL-DESK.md#connect-without-a-ui).
 Use a dedicated directory, reuse it on restart and back it up with the process
 stopped. Local state is unencrypted. The machine operator can access it.
+Before upgrading existing state, check [role pin compatibility](docs/LOCAL-DESK.md#roles).
 
 The command above enables no model worker. To use OpenAI locally, choose
 Codex and a ChatGPT login or API key in [backend setup](docs/BACKENDS.md#local-setup).

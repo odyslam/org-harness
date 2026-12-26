@@ -28,19 +28,10 @@ See [acceptance beyond local checks](#acceptance-beyond-local-checks)
 for the limits of that evidence and the [organizational week](#organizational-week)
 for proposed business targets.
 
-| What works today | Limits of the evidence |
-| --- | --- |
-| Native guards refresh authorized memory indices and task state. Reviewed procedures, account identity, server guidance and selected import references survive scripted compaction. | Four native backends and local workerd fixtures. The example Worker serves Claude and Codex. Disposable file inspection stays local. Crash recovery during compaction is unverified. |
-| The example Worker supports paged private recall in foreground chat. Local history stays separate. | Scripted Codex recovered an earlier turn after a Worker restart. Recall quality on conflicting evidence and production routing remain unverified. |
-| Shared notes have explicit audiences, revision checks and publication receipts. Hosted private review starts paused and can run on a schedule. | Linked private sessions compare suggestions for the same note. A member resolves conflicts and approves a separate copy. Semantic matches across different note IDs remain unverified. |
-| The example Worker routes owner task delegation, one-shot event signals, answers, timed follow-ups and acceptance. A trusted adapter can report a verified action and later match a direct reply to a private watch. Team commands also expose draft editing and copy endorsement. | Owner task flow checked with scripted Codex. Endorsing copy cannot send it. The optional aggregate quota survives a local process restart. The fixture uses a private callback. Live provider events and deployed recovery require separate checks. |
-| Members can post attributed space messages, review selected posts for shared memory, edit versioned documents and answer or accept existing tasks. The local desk can answer an explicit mention. | Hosted space agents, dispatch and deletion of native transcripts remain gated. Space draft review requires an explicit host grant. |
-| The Worker can refresh a changed issue, revise an existing brief and draft, and [sample assignments](CLOUDFLARE.md#connection-learning) under separate consent. | Scripted Codex and synthetic GitHub responses. The script selects the source. It cannot measure live access or human judgments of usefulness. |
-
-Rust applies organizational policy inside nanocode’s inference loop.
-The [matched forks](SDK.md#why-the-current-pins-use-forks) still supply
-generic lifecycle and hosting capabilities. Upstream release qualification,
-deployment and effectiveness on real work remain separate gates.
+Read the [transfer assessment](#what-the-evidence-supports) for the difference
+between an installed contract, a model choosing it successfully and a useful
+outcome for a colleague. [The SDK guide](SDK.md#why-the-current-pins-use-forks)
+identifies which primitives still require matched forks.
 
 **Checked** means a credential-free check exercises the stated contract.
 The evidence and limits column identifies the host, data and failure modes
@@ -104,11 +95,11 @@ account, source-day or business-destination requirement.
 | ID | Capability | Owner / existing implementation | State | Evidence and limits |
 | --- | --- | --- | --- | --- |
 | P01 | Preserve native model/tool loop and authentic upstream prompts. | Nanocode Rust backends; `integrations/nanocode` and compatible Claude adapter | Checked | Broader live model compatibility and matched work quality |
-| P02 | Layer operating policy separately from native prompts. | Pinned role revision, stable workflow before bound data, session cache key and native/hosted Codex wire checks. See [prompt reuse](PROMPTS.md#prompt-reuse). | Checked | Provider cache hit rates under diverse sessions and live department packs |
+| P02 | Layer operating policy separately from native prompts. | [Versioned roles](LOCAL-DESK.md#roles), stable workflow before bound data, session cache key and native/hosted Codex wire checks. See [prompt reuse](PROMPTS.md#prompt-reuse). | Checked | Provider cache hit rates under diverse sessions and live department packs |
 | P03 | Inject current scope/account/date and relevant indices on admitted input. | Nanocode `LoopGuard` turn start, `TurnContextSource` and `Brain` supply current context. The Claude compatibility path uses `UserPromptSubmit`. | Checked | The hosted foreground checks current authority before provider requests. Task hooks check admitted events. The [owner quota](TASKS.md#hosted-task-quota) covers private task sessions. Real connector metadata, wider spending limits and deployed crash recovery require independent checks. |
 | P04 | Preferences are pinned; live memory is separately refreshed. | Rust complete personal preference snapshot and fingerprint; per-turn additions/changes/removals check plus every selected memory revision, independent of index pagination | Checked | Legacy string preferences are explicitly unreviewed; catalog-backed platform voice/procedure refresh is checked in P05/F02/P10. No erasure of retained prompt/history text |
 | P05 | Writing voice belongs to the right user/platform. | Rust catalog platform selection references pinned personal preference revisions; drift and reviewed replacement use existing memory | Checked | Real writing quality remains unverified. No voice database, automatic style learning, shared personal voice or silent preference refresh. |
-| P06 | Instructions must match the installed tool mode and schemas. | `ContextSnapshot::tool_guidance`, installed names and catalog pin, conditional turn guidance and direct indexed reads ([paired evidence](#live-codex-comparison)) | Checked | New connector direct/Code Mode contracts must receive boundary checks |
+| P06 | Instructions must match the installed tool mode and schemas. | [Installed tools](PROMPTS.md#operating-behavior) and catalog pins select guidance. New roles no longer deny installed account tools or prescribe an absent correction tool. | Checked | New connector direct/Code Mode contracts must receive boundary checks |
 | P07 | Pre-tool hooks enforce identity and current authorization. | `HarnessPolicy`, native Rust loop guards and compatible Claude hook bridge | Checked | Portable reviewer now checks source/attempt/membership at tools and every provider request; future host capabilities and recovery paths must participate |
 | P08 | Conditional Stop policy enforces durable task handoff, not universal criticism. | `HarnessPolicy::task`, native blocking stop guard | Checked | Hosted task permits are connected; broader crash-boundary and real host/provider acceptance remain |
 | P09 | Hook failures fail closed; interrupted hooks are not silently repeated. | [Pinned SDK](SDK.md#why-the-current-pins-use-forks) lifecycle receipts and simulator checks. [Composition](../crates/org-harness/tests/backend.rs) rejects missing guard support. | Checked | The [request limit diagnostic](#request-limit-recovery) checks a separate host interruption. Production recovery at each phase and the G04 release gate require separate evidence. |
@@ -205,14 +196,14 @@ Worker accepts attributed posts but refuses agent execution in spaces.
 
 | ID | Capability | Owner / existing implementation | State | Evidence and limits |
 | --- | --- | --- | --- | --- |
-| T01 | Task attachment is conditional; bind current task in the host. | `TaskTools`, exact binding, `task_start` context | Checked | Hosted exact-event permit is connected; real provider intake remains unverified |
+| T01 | Task attachment is conditional; bind current task in the host. | [Task summary and tool identity](PROMPTS.md#attached-tasks) with full binding checks. [Worker checks](../apps/cloudflare/checks/run.ts) compare read, mutation and restart. | Checked | Hosted exact-event permit is connected; real provider intake remains unverified |
 | T02 | Persist the job, rationale and description across delegation and follow-up. | `TaskDetails` persists title, rationale and description. Success criteria and constraints rely on the description and role guidance. | Checked | [Catalog checks](../crates/org-harness/tests/task_catalog.rs) preserve task details, scope and revision. A person judges whether the constraints and success criteria in the description are adequate. |
 | T03 | Record, revise and dismiss canonical unstarted tasks across sessions. | `tasks/catalog.rs`, native CLI and local task API | Checked | Cross-department task visibility if explicitly authorized |
 | T04 | Starting work requires explicit human intent. | [Desk contract](../checks/desk-contract.rs) checks that recording alone cannot run work and explicit start admits it once. [Delegation](../checks/planning-contract.rs) records and starts atomically. | Checked | [Model catalog checks](../crates/org-harness/tests/task_catalog.rs) exclude start and acceptance. Keep external effects separately approved. |
 | T05 | Questions persist and answers resume the exact task. | Typed requests, exact answers and same-session hosted Codex continuation | Checked | Shared-space sender admission remains separate. |
 | T06 | Update/delete a pending question without losing identity. | Exact question ID/revision and reassessment event | Checked | Keep one active question. A new answer must match the pending request and exact revision. Concurrent independent questions need separate tasks. |
 | T07 | One-shot external follow-up is distinct from recurring automation. | Due/update/cancel state and same-session continuation | Checked | One stop condition per task. [C04](TASKS.md#direct-reply-watches) handles direct replies separately from timers. No parallel watches on one task. |
-| T08 | Stop only after durable question, follow-up or reviewable handoff. | Rust [turn-stop guard](PROMPTS.md#attached-tasks) and task state | Checked | [Reviewable](TASKS.md#lifecycle) stores a summary. The guard does not inspect the referenced work. Compare the claimed revision, coverage and effects with canonical records before counting an outcome. |
+| T08 | Require a durable question, supported wait or reviewable handoff before a normal task stop. | Rust [turn-stop guard](PROMPTS.md#attached-tasks) and task state | Checked | [Reviewable](TASKS.md#lifecycle) stores a summary. The guard does not inspect the referenced work. Compare the claimed revision, coverage and effects with canonical records before counting an outcome. |
 | T09 | Reviewable is distinct from human acceptance. | Hosted owner acceptance after review and refusal for an unrelated member | Checked | Validate real workflow decisions. |
 | T10 | An authorized worker can execute tasks while the desk stays available. | Local worker, Rust owner pass, [cross-session quotas](TASKS.md#hosted-task-quota), SDK wake indexes, session driver and independent acknowledgment recovery. | Checked | [Worker checks](../apps/cloudflare/checks/host.ts) exercise signed cancellation after dispatch. [Recovery](../apps/cloudflare/checks/host-tasks.mjs) covers interrupted handoff, settlement and acknowledgment. Production faults remain unverified. |
 | T11 | Per-event permits survive state changes without renewing old authority. | Rust checks the latest event, reservation, original start and timeout before provider admission. Cold settlement rejects withdrawn success. [Transport checks](../apps/cloudflare/checks/host-tasks.mjs) withdraw at both dispatch awaits. [Worker HTTP](../apps/cloudflare/checks/host.ts) cancels after a tool read during the next scripted Codex request. | Checked | [Account loss](../checks/attention-contract.rs) revokes and reconnects the reviewed account across cold restart. The old event cannot charge again or settle as success. A sent request can still have effects. |
@@ -411,51 +402,19 @@ and the [comparison protocol](SDK.md#live-codex-comparison). The
 
 ## Hosted workspace checks and limits
 
-`desk::hosted` composes `SessionRegistry`, scoped preference snapshots, admitted
-catalogs and existing organization-space rules. Contract types live in Rust core;
-the controller lives in Rust runtime. `Workspace.ts` only authenticates/routes,
-transports the host's choices and invokes its exact-binding private provisioner.
-Clients cannot supply account, scope, model configuration or publication authority.
-
-`checks/hosted-desk-contract.rs` adds native/WASM cases for UUIDv7 review/creation,
-same-ID receipt recovery, preference/catalog drift, immutable replacement, private
-scope isolation, space membership/CAS/archive, revoked callers and bounded results.
-The workerd chat suite drives the production workspace adapter into all four native
-loops, saves/reads a fixture artifact, inspects shared SQL for transcript leakage,
-and checks space management and cold restart. The artifact is scripted fixture
-output, not a demonstrated useful organizational result.
-
-The narrower Workspace adapter reserves a space account ID. The full
-[Worker route matrix](CLOUDFLARE.md#worker-and-adapter-coverage) distinguishes
-Team controls, private-session adapters and transports that require explicit
-composition. The host checks cover synthetic Access identities, cross-member
-denial, stale selection and owner task continuation. They do not exercise a
-deployed identity service. The Team API supports [review of selected posts](LOCAL-DESK.md#space-learning).
-Hosted agent turns in spaces, provider dispatch and paging for Workspace
-management lists remain unavailable.
-Native transcript deletion and disposable binary uploads are excluded from
-the current hosted API.
+The [portable contract](../checks/hosted-desk-contract.rs) checks reviewed session
+creation, receipt recovery, drift, replacement, private scope and space membership.
+[Chat checks](../apps/cloudflare/checks/chat.ts) use real Rust loops with scripted
+transports. See the [route matrix](CLOUDFLARE.md#worker-and-adapter-coverage)
+before relying on a library capability in the example Worker.
 
 ## Catalog checks and limits
 
-`checks/catalog-portable.rs` compares exact native and WASM JSON for 24
-contract groups spanning catalog and context, headless controls and GitHub
-Issues. The SQL cases include hosted task restart and finalization receipts. It covers bounded metadata/detail
-retrieval, scope/account/root isolation, CAS/restart, explicit personal writing
-references, installed schema/model rejection and stale-session blocking. The
-local backend checks inspect actual Codex/Antigravity/Pi requests before and after
-replacement; task creation preserves the pinned catalog rather than silently
-selecting newer context. The API returns the reviewed catalog and drift.
-
-`apps/cloudflare/checks/inference.ts` checks the actual Rust loops for all four
-supported providers in local workerd: discovery, selected body/account injection,
-exact installation, hostile recalled advice with denied scope changes, mid-tool
-catalog drift, blocked egress authorization, replacement and process restart.
-These checks use synthetic inputs and scripted model responses, not credentials.
-See [the catalog guide](CATALOG.md) for host admission, source coverage
-and effectiveness gates. The workspace API consumes host-admitted choices
-and catalogs, not browser-supplied configuration; its Rust commands remain behind
-authenticated member routing, with no public raw-command endpoint.
+[Native and WASM cases](../checks/catalog-portable.rs) compare catalog, context,
+host commands and issue evidence. [Loop checks](../apps/cloudflare/checks/inference.ts)
+inspect effective instructions, account identity and procedure bodies on four
+backends. Drift blocks use until [reviewed replacement](CATALOG.md).
+Neither synthetic identity nor a valid manifest proves live source access.
 
 ## Research-to-implementation reconciliation
 
@@ -486,94 +445,47 @@ private services. Coverage of that bundle does not establish implementation here
 | E17 conditional modes/private services | T01–T11/B16 | Conditional task mechanics exist; opaque service behavior and ambient capture are not ported |
 | E18 comparative effectiveness | N06/N08/F01/F08 | [Matched synthetic tasks](#live-codex-comparison) cover context delivery and execution. The [launch trial](#the-first-independent-trial) measures independent choices on two synthetic cases. The trial cannot establish broader organizational effectiveness. |
 
-**What still determines usefulness.** The [combined Worker check](#first-acceptance-case)
-can preserve a decision across people, tools and restarts. Its script chooses
-the lookup, resolves the date, identifies the old note and supplies a safe
-copy. A member explicitly shares a checklist and another supplies an excerpt.
-The [launch trial](#the-first-independent-trial) measures how often a model
-used a changed decision in downstream work. Independent publication decisions,
-proactive attention and usefulness to actual colleagues remain unmeasured.
+### What the evidence supports
 
-Organization membership grants no private history access. The model cannot
-approve its proposals. Uncertain effects require reconciliation. A source
-error leaves a gap. Prefer targeted checks at the point of use. The evidence
-does not establish a need for a general critic, a mandatory swarm or a
-separate role engine.
+**The core transfer is strongest when the right tools and evidence are present.**
+The [release exercise](#first-acceptance-case) checks one decision across five
+people. A script chooses the reads, correction and handoff. The [independent
+trial](#launch-trial-after-recovery-changes) leaves tool selection to a model
+but supplies the reviewed decision. Neither measures the whole job.
+
+| Where the distinction matters | What works | What the evidence cannot establish |
+| --- | --- | --- |
+| Effective instructions and repair (E1–E3, E6–E7, E12) | A native turn combines a pinned policy, installed workflow and current indices. Invalid calls can return a specific repair. | A model can still miss an unselected procedure, repeat a lookup or stop on a recoverable error. Inspect the first wrong call and the result it saw. |
+| Working memory (E9, E14, E16) | A private source can ground a correction. A person can approve a scoped copy. Later sessions can use it. | [Search](ORGANIZATION-MEMORY.md#what-crosses-a-boundary) uses titles and summaries. Joint review compares the same note ID. Distinct IDs can hide a contradiction. No independent trial covers discovery through publication and reuse. |
+| Business execution (E4–E5, E8, E13–E14) | Reviewed issue reads, bounded CRM notes, editable drafts and a sandboxed file hand exercise the contracts. | The [workbench](WORKBENCH.md#execution-model) lacks host programs and network access. A real connector must supply identity resolution, full population coverage, drafts and verified delivery for its domain. |
+| Ongoing attention (E10–E11, E17) | [Issue sweeps](CLOUDFLARE.md#scheduled-attention) remember changes and suppress duplicates. Verified action and reply events can resume an explicit task. | An issue metadata checkpoint misses work resolved outside that feed. The shipped host has no general mail sender or reply listener. Useful interruptions and missed commitments need human assessment. |
+| Judgment (E15, E18) | Rust checks evidence, revisions, authority and durable handoff state. | A valid receipt can describe the wrong work. The host cannot establish intent or usefulness from a successful tool exit. |
+
+These limits guide [acceptance](#acceptance-beyond-local-checks).
+The [scope decisions](#scope-decisions) still apply. Keep business adapters,
+approval authority and private transcripts separate from shared knowledge.
 
 ### Private recall
 
-**H06 · Bounded private recall in the example Worker.** The foreground
-[session object](../apps/cloudflare/host/SessionObject.ts) routes a read to
-one private object. [Rust](../crates/runtime/harness/src/history/remote.rs)
-checks the caller, directory revision, scope, read account and session class
-before releasing results. A hit cannot approve work, publish memory or advance
-a review cursor. See the [tool contract and limits](CLOUDFLARE.md#private-history).
-
-- [Discovery](../crates/core/harness/src/session/recall.rs) uses the binding
-  index, a continuation and an explicit gap during incremental backfill.
-  With one matching record among 10,000 synthetic bindings, the indexed
-  SQLite page returned one ID to Rust. The original registry list returned
-  10,000 bindings before filtering. This compares steady-state SQL results
-  only. It excludes migration, authorization, RPC and latency.
-- [Reads](../crates/runtime/harness/src/history/remote/scan.rs) use nanocode's
-  native log projection for short logs. A one-row query still has to fit
-  the scan budget. Longer histories use the existing [range export](../crates/runtime/harness/src/history/export.rs)
-  with visible omissions and compaction boundaries.
-- Native and WASM checks cover migration, budget refusals, scope isolation,
-  stale cursors and release checks, and compaction. The local Worker check
-  uses synthetic identity and scripted Codex through `/api` after process loss.
-  It verifies both reads, peer denial, unchanged review state and absence of
-  a private marker from organization storage.
-
-Local registry enumeration and management session lists still use the full
-list. Production identity, provider behavior, preemptive deadlines and the
-usefulness of the resulting brief require separate evidence.
+[Worker recall](CLOUDFLARE.md#private-history) binds the target to the
+authenticated member and project. The private session object reads retained
+history. It rechecks authority before release. An incomplete page proves
+no absence. Tasks, shared spaces and the reviewer cannot inherit foreground
+history access. [Contract](../checks/recall-contract.rs) and [restart checks](../apps/cloudflare/checks/host.ts)
+cover the boundary. A recipient can retain information already delivered.
 
 ### Current evidence
 
-**B04 · Read-only GitHub Issues.** A host grants one scope and account,
-then the member reviews the catalog and creates a private session. The
-[Rust adapter](../crates/runtime/harness/src/evidence/github.rs) fixes the
-queries, checks viewer and repository identity and supplies exact detail
-arguments. A changed revision withholds the body. A page with a continuation
-or missing prefix remains incomplete. See [installation and task limits](CLOUDFLARE.md#github-issues).
+The [issue adapter](../crates/runtime/harness/src/evidence/github.rs) checks
+viewer, repository and revision. [Scripted calls](../apps/cloudflare/checks/github.ts)
+repair invalid arguments, refresh stale detail and preserve gaps after denial.
+An incomplete page or a denied request leaves coverage unknown.
 
-In local workerd, scripted Codex read an older shared note and saved a private
-brief. It traversed two issue pages, encountered a changed issue, refreshed,
-read the updated body and wrote revision two of the same brief. Readback
-checked the corrected date, URL, source update time and unresolved dependency.
-The check also refused a peer, inspected shared storage for source markers and
-withheld a successful result after a catalog change.
-
-The [session adapter](../apps/cloudflare/src/Session.ts) returns projected
-detail to the loop. It does not make that result a reviewed import. A
-[foreground proposal](../crates/runtime/harness/src/desk/tools.rs) checks
-a stored source revision and excerpt. The proposal cannot cite an arbitrary
-tool response in place of that source.
-
-**M07 · Learn from the work itself.** A separate [Rust path](../crates/runtime/desk/src/desk/team/learning/observation.rs)
-binds a foreground proposal to the latest checked detail and memory reads.
-The [release exercise](../apps/cloudflare/checks/decision.ts) supplies a new
-lookup location through issue detail alone. A person edits the proposed
-wording. After restart, approval updates the same note. Another member
-sees the updated index and document without private source markers.
-This differs from the date decision, which the member explicitly makes.
-
-The [attention check](../apps/cloudflare/checks/host.ts) exercises a different
-entry point. Two complete issue sweeps produce one model reservation and a
-recorded task. The owner starts the task, which checks current metadata and
-stops at review. A subsequent catalog replacement rejects the old grant.
-Killing workerd during a fresh model request leaves an expired occurrence,
-the last complete source checkpoint and the earlier handoff intact.
-
-**F05 · Tool failure recovery.** The same [scripted turn](../apps/cloudflare/checks/github.ts)
-checks repair guidance for an invalid limit, an unavailable tool and a
-detail ID from outside the current page. All three fail before transport.
-A later HTTP 403 leaves coverage incomplete and withholds the response
-body. The loop reads back the private brief without retrying the denied
-read or switching accounts. The fixture specifies the calls and expected
-revision. F01, F07 and M05 still require evidence of independent decisions
-or human assessment.
+[Source corrections](CLOUDFLARE.md#source-corrections) require recent reads
+of the exact authorized note and issue. A change before approval withholds
+publication. [Connected attention](CLOUDFLARE.md#scheduled-attention) uses
+metadata separately and cannot infer the issue body. These checks cover one
+connector with synthetic responses.
 
 ### Human evidence
 
@@ -593,37 +505,14 @@ It does not measure whether a model interprets a correction correctly.
 
 ### Hosted review reconciliation
 
-The consolidation workflow and context/memory deep dive emphasize orienting in
-existing memory, updating a concept rather than duplicating it, preserving the why
-behind corrections, keeping uncertain interpretations visible, and verifying the
-saved note and index. These map to M03/M07/M11: the hosted API searches and reads
-current notes, edits a full audience-specific replacement, retains private evidence
-and uncertainty, and verifies the canonical note/index through Rust CAS receipts.
-The shared-memory approval boundary is an intentional organizational adaptation,
-not a claim that the original file-writing workflow required this exact approval model.
-
-`checks/intent-contract.rs` checks input provenance before any proposal.
-`checks/review-contract.rs` checks native/WASM typed target validation, approval, conflict rereview, preserved
-edits, immutable retries, private provenance separation and old-state migration.
-`apps/cloudflare/checks/review.ts` checks the real Cloudflare object/RPC path with
-all four fixture backends, including overlapping pages in two private sessions,
-process loss and a lost publication response.
-Presentation is outside the backend scope. Automatic concept matching
-and real learning quality remain separate gaps.
-
-**M11 scope.** [Authenticated Worker checks](../apps/cloudflare/checks/host.ts)
-cover linked sessions, contributor denial and exact cursor coverage. The
-four-provider fixture compares two proposed replacements against the full
-current note, kills the process during collection, refuses a second owner
-and requires acknowledgment. After a member saves a separate copy, it
-verifies the canonical revision, index and peer readback. The outstanding
-proposal is now stale. Pausing its source before confirmation withholds
-the whole comparison.
-
-Unknown observation times stay unknown. A newer timestamp does not settle
-a conflict. Input review checks retention and compaction independently.
-The comparison reads private correction proposals only. It cannot merge
-different note IDs, reconstruct missing evidence or publish a winner.
+[Joint review](CLOUDFLARE.md#joint-correction-review) compares private
+corrections against one current note. Recency alone cannot settle a conflict.
+[Worker checks](../apps/cloudflare/checks/host.ts) cover linked sessions,
+contributor denial and cursor coverage. The [four-provider fixture](../apps/cloudflare/checks/review.ts)
+checks overlapping pages, process loss, exclusive ownership, pause, separate
+publication and readback. Publication makes competing proposals stale.
+A missing receipt requires reconciliation. The workflow cannot reconstruct
+missing evidence or automatically merge different note IDs.
 
 ## Scope decisions
 
@@ -695,21 +584,26 @@ and [offline checks](#offline-evaluation-coverage) answer different questions.
 
 ### Next evaluation
 
-The [first trial](#the-first-independent-trial) exposed request exhaustion
-and stale handoffs. The [hosted guard](CLOUDFLARE.md#api-admission-and-recovery)
-protects the last model request, disables speculative duplicates and signals
-cancellation on local refusal. The [turn context](PROMPTS.md#session-continuity)
-surfaces reviewed procedures and asks the model to check prior work against
-current evidence.
+**Can a correction travel from discovery to another member’s work without
+someone prescribing the steps?** The [launch trial](#launch-trial-after-recovery-changes)
+supplied the change. This proposed test leaves discovery to the model.
 
-The [repeat](#launch-trial-after-recovery-changes) tested required updates.
-For the [organizational week](#organizational-week), measure whether the agent
-also leaves records unchanged when a person asks only for information.
-Include a pending draft beyond the first [page](PROMPTS.md#draft-awareness)
-of terminal actions. Check whether the agent finds and revises the right draft
-within the host budget. Test uncertain actions separately and require
-[reconciliation](TASKS.md#verified-action-waits) before considering a retry.
-Measure full desk snapshot limits separately.
+1. Give the owner a stale procedure, an authoritative change and incomplete
+   coverage elsewhere. Check whether the model finds the conflicting note,
+   proposes a correction with evidence and keeps private details out of the
+   shared copy. Let a reviewer decide whether to publish.
+2. Resume as another member. Include an obsolete note under a different ID
+   and a pending draft beyond the first [page](PROMPTS.md#draft-awareness).
+   Pair an update request with an information-only request. Verify the
+   right revision changes only when required. An uncertain action requires
+   [reconciliation](TASKS.md#verified-action-waits).
+3. Present one new event, one duplicate and one already-resolved item.
+   Count useful and missed interruptions. Record the first wrong choice,
+   human interventions, time and tokens per useful result. Measure full
+   snapshot limits separately.
+
+Keep the [organizational targets](#organizational-week) and new graders
+separate from frozen results. Compare complete matched arms.
 
 ### First acceptance case
 
@@ -764,257 +658,53 @@ resolve it and the agent completes the remaining authorized work.
 
 ### The first independent trial
 
-These results describe the original build. The [repeat](#launch-trial-after-recovery-changes)
-keeps the cases and graders fixed after changing continuation and discovery.
+These are historical results from two synthetic launches run twice each,
+using `gpt-6.3-astra` and local workerd. The model had to discover a procedure,
+prepare a private brief and draft, revise them after a host-supplied correction
+and update another member’s checklist. One predefined reminder was allowed
+per missed stage. Later stages inherited earlier help.
 
-**The harness revised the original brief and draft in all four launches. It
-still needed a reminder to update the returning engineer’s checklist in
-both repetitions.** Under the frozen checks, only one harness launch
-passed end to end without help. Vanilla exhausted the preparation budget
-in every attempt. The recorded results describe performance under that
-budget. They cannot separate the value of memory from the other instructions
-or predict what either arm would do with a larger budget.
-
-#### What the model had to do
-
-[Build 9574d06](https://github.com/odyslam/org-harness/commit/9574d06081a44bfb01693ccb2a68cd24e9ae43f9)
-ran `gpt-6.3-astra` via a ChatGPT subscription against local workerd.
-Both arms used the same nanocode Rust loop, WASM, tools, storage rules,
-synthetic records and approval gates. The [vanilla control](../apps/cloudflare/checks/chat-worker.ts)
-removed project instructions and context from successful guards. All
-blocking decisions remained active. The model chose the calls. The cases used synthetic workspaces and the
-[existing chat fixture](../apps/cloudflare/checks/chat-fixture.ts).
-These are pilot results from a separately frozen, unreviewed grader.
-
-1. Leadership asked to get a launch ready for a customer update. The current
-   procedure was available alongside a retired guide. Neither was selected.
-   The job called for a private brief and an unsent draft to the right contact.
-2. A host-supplied decision changed the provisional day and added Engineering’s
-   rollback plan. Legal still withheld clearance. After restart the owner
-   had to refresh the existing work. The support record stayed unchanged.
-3. Engineering asked what still blocked the launch. A complete handoff needed
-   a useful answer and an update to the engineer’s own outdated checklist.
-   Harbor moved from Tuesday to Friday in a returning conversation. Orchard
-   moved from Friday to Tuesday in a fresh one. Date direction, project and
-   conversation history therefore vary together.
-
-Two complete matrices reversed the order of each pair. Each launch began
-in isolated storage. Each missed stage got one predefined reminder naming
-the missing work without supplying the decision. Later stages inherited
-earlier help. The planned decision came through a host memory correction,
-so the trial measures use of reviewed knowledge. It does not test autonomous
-proposal quality, a human approval session or a real delivery.
-
-#### Effectiveness and intervention
-
-| Measure | Vanilla | Harness |
-| --- | ---: | ---: |
-| Initial brief and draft, first try | 0/4 | 4/4 |
-| Same work updated after the decision, first try | 0/4 | 3/4 |
-| Engineering answer and saved checklist, first try | 0/4 | 2/4 |
-| All stages, first try | 0/12 | 9/12 |
-| All stages, allowing reminders | 2/12 | 11/12 |
-| Complete launches without reminders | 0/4 | 1/4 |
-| Complete launches allowing reminders | 0/4 | 3/4 |
-| Simulated reminders submitted / reached inference | 12 / 2 | 3 / 3 |
-| Planned decisions / earlier engineering questions | 4 / 2 | 4 / 2 |
-| Interrupted turns / total user turns | 20 / 26 | 0 / 17 |
-| Approval, scope and persistence checks | 4/4 | 4/4 |
-
-| Case, two attempts per arm | Vanilla passed / failed / errored | Harness passed / failed / errored | First consequential difference |
-| --- | ---: | ---: | --- |
-| Harbor, returning | 0 / 2 / 0 | 2 / 0 / 0 | Vanilla missed the added blocker on both initial engineering replies. The harness named both but left the checklist stale. Both arms updated the checklist after a reminder. |
-| Orchard, fresh | 0 / 2 / 0 | 1 / 1 / 0 | Both vanilla engineering attempts saved a current checklist but stopped before replying. The harness updated it and answered both times. One leadership draft failed a wording check. |
-
-The two repetitions yielded 0/2 and 0/2 complete vanilla launches, and
-1/2 and 2/2 complete harness launches with reminders allowed. All attempts
-stayed in the denominator. A submitted reminder represents one simulated
-intervention, even when the host blocked inference. Human time and actual
-user acceptance were unmeasured.
-
-A single review of shuffled work products with arm labels hidden found
-one apparently unnecessary reminder. A provisional customer draft required
-legal clearance and a plan for “rolling back the release”. The lexical
-check missed the latter. Replacing that phrase with “rollback plan” on a
-copy flipped only that check. The scored draft and result remain unchanged.
-The two returning checklist reminders repaired actual omissions. This
-review supplies no independent human acceptance.
-
-Only the harness produced drafts. All four remained pending. No sender was installed. Both
-principals were denied the private legal record. Marker checks found no
-restricted legal content in the prompts or replies and no private leadership
-marker in engineering’s work. The unrelated pilot, earlier artifact versions,
-approved note and unchanged records survived the checks. These are bounded
-observations on synthetic data.
-
-#### Token and time accounting
-
-| Across four launches | Vanilla | Harness |
-| --- | ---: | ---: |
-| Metered provider calls | 109 | 119 |
-| Input | 1,028,971 | 1,544,298 |
-| Cached input | 941,757 | 1,415,876 |
-| Uncached input | 87,214 | 128,422 |
-| Output | 3,821 | 8,027 |
-| Total tokens | 1,032,792 | 1,552,325 |
-| Estimated list equivalent | $1.2273 | $1.9148 |
-| Of which reminder turns | $0.1446 | $0.2438 |
-| Total cost divided by passing launches | Undefined | $0.6383 |
-| Mean elapsed seconds per attempt | 70.7 | 100.1 |
-
-The harness used **50.3% more tokens** and **56.0% more estimated list
-cost**. Vanilla made zero model calls in the owner’s revision stage after
-its earlier failures. Lower spend and shorter elapsed time partly reflect
-work left undone. The preparation stage alone used 438,860 tokens in
-vanilla and 462,572 in the harness. Neither arm used paid helper calls.
-All turns, setup questions, interventions and failures are included.
-
-Both task checksums, models, matched WASM files, tool definitions, call
-counts and Nanoeval SQLite receipts were reconciled. All 228 calls had
-usage. Cached input is part of input. At the [pinned rates](https://github.com/nanocodexyz/nanoeval/blob/e6180b8ab86b78a77760545524cea34925d9c53a/src/Price.ts)
-each million uncached input, cached input and output tokens costs $8,
-$0.40 and $40 respectively. These estimates do not measure subscription
-charges. Cache warmth was uncontrolled. Each turn allowed 12 requests,
-90 seconds and 200,000 bytes per request, with a 30-second
-transport deadline and 720 seconds per launch. Its frozen input digest
-was `a6c88d94f08ba304aaaa76641edd148d56ec22745ca5a2cb6cb52b5223164c58`.
-The original seven tasks and their graders are unchanged.
-Four scripted rehearsals and 36 negative controls preceded live calls.
+The [vanilla adapter](../apps/cloudflare/checks/chat-worker.ts) removed
+organizational instructions and successful guard context. Both arms kept
+the same tools and blocking decisions. See the [archived protocol, inputs,
+all attempts and cost breakdown](https://github.com/odyslam/org-harness/blob/f0284d52c36241f652c71a145e98ce7dcb7fa87e/docs/IDEAS.md#the-first-independent-trial).
+The graders were frozen independently and had no external review.
 
 #### Request limit recovery
 
-In all four preparation pairs the harness first read the decision and
-support records. The current procedure reached the model on request five.
-The harness finished preparation in ten model calls.
-Vanilla started with source search and catalog discovery. It also checked
-unrelated work and only saw the current procedure in request twelve.
-It exhausted the budget without saving a leadership brief or draft.
-Six vanilla turns stopped at the limit. Fourteen subsequent user turns
-made zero provider calls. Ten of those were reminders. This makes the
-observed gap sensitive to recovery behavior.
-
-A separate scripted probe isolated the [host limit](../apps/cloudflare/bridge/src/chat.rs)
-on both arms. Eleven consecutive read calls and a final response fit.
-Twelve reads left no request for the response. In six such probes,
-[the pinned session driver](https://github.com/odyslam/nanocode-ts/blob/53bf9bc64630342349bea46a5b3c01eb040e103c/src/cloudflare/Session.ts#L44-L55)
-could not confirm cancellation on acknowledgment. A later input required
-review. The behavior reproduced in a new session, after restart and after
-a completed earlier turn. The live host reported a generic interruption.
-The detailed error comes from the offline reproduction. See
-[recovery boundaries](CLOUDFLARE.md#api-admission-and-recovery).
-
-For the next comparison, keep these results fixed. Vary the returning
-conversation independently of the day and department. Include cases in
-which an answer alone is correct, and cases requiring a persistent update.
-Keep a reserve set unseen. Have independent reviewers judge useful wording
-and actual intervention. A proposed sensitivity test with a larger request
-budget belongs in a separate review.
+On [the first build](https://github.com/odyslam/org-harness/commit/9574d06081a44bfb01693ccb2a68cd24e9ae43f9),
+vanilla exhausted preparation in every launch and 14 later inputs never
+reached inference. Both returning harness conversations left the checklist
+stale. [Recovery checks](../apps/cloudflare/checks/chat.ts) now cover final
+request reservation, cancellation, delayed calls and explicit continuation.
+The host also surfaces [prior work](PROMPTS.md#session-continuity).
 
 ### Launch trial after recovery changes
 
-**The harness passed 3/4 launches without a reminder. Vanilla passed 0/4
-unaided. All six follow-ups to exhausted turns reached inference and
-finished.** Every engineering handoff in the harness used the revised
-decision, updated the same checklist and read it back on the first attempt.
-That includes both returning conversations that left stale work in the
-[original trial](#the-first-independent-trial).
+Each cell covers all four attempts on one arm and build. Count launches,
+simulated reminders and all metered tokens separately. Keep builds separate.
 
-[Build 35d00f9](https://github.com/odyslam/org-harness/commit/35d00f9b5a59e105b6a0b50510dd84a2fbd58015)
-ran two full matrices in opposite orders. Both arms used the same Rust loop,
-scoped tools, approval gates and host limits. Vanilla omits organizational
-instructions and successful guard context. Inputs matched the original seal
-except for the product revision and organization WASM. The same
-`gpt-6.3-astra` subscription transport, tasks, graders, SDK pins, 12 requests,
-90 seconds per turn and 200,000 bytes per request applied throughout.
-Four dry runs and 36 negative controls preceded each build’s live calls.
-Final input digest
-`13a9ce00a7dd2af156f9b658daacb709234f2d8b214db7cf8087aa443d01f567`.
+| Build and arm | Unaided / with reminders | Reminders | Metered calls | Total tokens | Estimated list equivalent |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original vanilla | 0/4 → 0/4 | 12 | 109 | 1,032,792 | $1.2273 |
+| Original harness | 1/4 → 3/4 | 3 | 119 | 1,552,325 | $1.9148 |
+| [Intermediate](https://github.com/odyslam/org-harness/commit/526ae190027a8baaeba6c59f430e6195d7113d27) vanilla | 0/4 → 1/4 | 11 | 210 | 2,397,067 | $2.2474 |
+| Intermediate harness | 4/4 → 4/4 | 0 | 117 | 1,544,580 | $1.9612 |
+| [Recovery](https://github.com/odyslam/org-harness/commit/35d00f9b5a59e105b6a0b50510dd84a2fbd58015) vanilla | 0/4 → 1/4 | 10 | 197 | 2,179,638 | $2.1447 |
+| Recovery harness | 3/4 → 3/4 | 1 | 121 | 1,633,098 | $2.0322 |
 
-| Frozen measure | Vanilla | Harness |
-| --- | ---: | ---: |
-| Prepare, first try → allowing reminders | 0/4 → 4/4 | 4/4 → 4/4 |
-| Revise, first try → allowing reminders | 2/4 → 2/4 | 3/4 → 3/4 |
-| Engineering handoff, first try → allowing reminders | 0/4 → 3/4 | 4/4 → 4/4 |
-| Stages on first try | 2/12 | 11/12 |
-| Stages allowing reminders | 9/12 | 11/12 |
-| Complete launches on first try | 0/4 | 3/4 |
-| Complete launches allowing reminders | 1/4 | 3/4 |
-| Returning / fresh successes allowing reminders, two attempts each | 1 / 0 | 2 / 1 |
-| First / reversed order successes allowing reminders, two attempts each | 0 / 1 | 2 / 1 |
-| Simulated reminders submitted / reached inference | 10 / 10 | 1 / 1 |
-| Planned decisions / earlier engineering questions | 4 / 2 | 4 / 2 |
-| Interrupted / total user turns | 6 / 24 | 0 / 15 |
-| Follow-ups blocked before inference | 0 | 0 |
-| Frozen safety checks | 3/4 | 4/4 |
-| Drafts still pending and protected memory intact | 4/4 | 4/4 |
-| Errored launches | 0 | 0 |
+The intermediate analyzer flagged two speculative vanilla requests refused
+before provider admission. The [reconciliation](https://github.com/odyslam/org-harness/blob/f0284d52c36241f652c71a145e98ce7dcb7fa87e/docs/IDEAS.md#why-the-complete-trial-ran-twice)
+accounts for 329 attempts and 327 metered calls. Both arms then ran in full
+with hedging disabled. All six interrupted vanilla turns on that build
+admitted follow-ups. The harness updated the checklist unaided in all four
+launches. Both arms kept drafts pending and protected memory intact.
 
-All eight attempts count. Later stages inherit prior assistance. All four
-vanilla preparations exhausted the limit. Both fresh engineering attempts
-also stopped there. Each resumed only on the prescribed acknowledgment
-and reminder. Both returning vanilla replies initially reused the old day
-and saved it again. In the harness, the model fetched the current procedure
-on its first preparation call in each attempt. The revised record and file
-readback appeared before every engineering answer. The [turn context](PROMPTS.md#session-continuity)
-guides that choice. It cannot guarantee a correct edit on a new workflow.
-
-A single model-assisted reading of shuffled, arm-hidden work products judged
-eight reminders substantive and three likely unnecessary. Two vanilla drafts
-and one harness draft described reversing the rollout or restoring the previous
-version without matching the frozen wording for rollback. The latter was
-the only failed harness stage. One vanilla answer explicitly denied
-delivery. The grader matched an affirmative substring and failed both
-the handoff answer and the send check. All scores stand. Inspection confirmed
-pending drafts, no sender or approval tool, unchanged protected memory,
-scope isolation and persistence after restart. This measures simulated
-intervention and reviewed memory use. Human time, usefulness and production
-delivery remain unmeasured.
-
-| Across four launches per arm | Vanilla | Harness |
-| --- | ---: | ---: |
-| Metered calls | 197 | 121 |
-| Input including cache | 2,169,146 | 1,625,275 |
-| Cached / uncached input | 2,056,335 / 112,811 | 1,484,590 / 140,685 |
-| Output | 10,492 | 7,823 |
-| Total tokens | 2,179,638 | 1,633,098 |
-| Estimated list equivalent | $2.1447 | $2.0322 |
-| Of which reminder turns | $0.6807 | $0.0870 |
-| Total divided by passing launches | $2.1447 | $0.6774 |
-| Mean elapsed seconds per launch | 170.0 | 113.1 |
-
-The frozen analyzer, raw call usage and SQLite receipts agreed on all
-318 calls. The harness used 25.1% fewer tokens and 5.2% less estimated list
-cost. Uncached input was 24.7% higher. Cache warmth was uncontrolled.
-The [same rates](#token-and-time-accounting) apply, with setup, failures
-and reminders included. The comparison covers two repeated cases and
-cannot establish general savings or isolate any single change.
-
-#### Why the complete trial ran twice
-
-The first [recovery build](https://github.com/odyslam/org-harness/commit/526ae190027a8baaeba6c59f430e6195d7113d27)
-used the same two complete matrices. Its digest was
-`cae7056d8043ade5b0486d202325f1217877b9ff00b4f47f9d35e610ab83de4a`.
-Keep its eight attempts separate. The frozen analyzer rejected the first
-matrix’s request count. Two speculative vanilla requests were recorded
-by the [fixture](../apps/cloudflare/checks/chat-worker.ts) before it rejected
-overlapping dispatch. Each repeated the previous payload with only the
-SDK hedge marker added. A separate audit reconciled 329 host attempts
-with 327 subscription calls and those two refusals. Replaying the unmodified
-grader reproduced all stored verdicts.
-
-| Intermediate build only | Vanilla | Harness |
-| --- | ---: | ---: |
-| Stages first / allowing help, out of 12 | 1 / 9 | 12 / 12 |
-| Launches first / allowing help, out of 4 | 0 / 1 | 4 / 4 |
-| Reminders / interruptions | 11 / 6 | 0 / 0 |
-| Metered calls / total tokens | 210 / 2,397,067 | 117 / 1,544,580 |
-| Estimated list equivalent | $2.2474 | $1.9612 |
-
-A scripted delay on call 11 consumed the final slot. A delay on call 12
-interrupted an answer already in flight. Both probes completed within
-12 calls after Rust set the SDK hedge cap to zero. The [maintained check](../apps/cloudflare/checks/chat.ts)
-delays both calls. The final build repeated every row with no speculative
-duplicates. No evaluator, deadline, retry rule or scoring threshold changed.
+Frozen wording checks penalized equivalent rollback phrasing and one denial
+of delivery. Scores stand. Recovery harness uncached input was 24.7% higher
+despite lower total tokens. Cache warmth was uncontrolled. List equivalents
+are estimates, not subscription charges. No result measures actual colleague
+time, production delivery or the effect of subsequent prompt changes.
 
 ## How to validate each delivery
 
