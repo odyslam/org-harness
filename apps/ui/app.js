@@ -662,13 +662,13 @@ function render(jump = false) {
 
   const thread = $('#thread'); thread.replaceChildren();
   // Compact rows: one header per run of messages from the same sender within five minutes; later rows show their time on hover.
-  // The signed-in member's own messages sit on the right, with only their time.
+  // The signed-in member's own messages mirror the others: avatar on the right, then their time.
   let previous = null;
   const row = (who, at, content, copy) => {
     const more = previous?.who === who && at && previous.at && at - previous.at < 300000, own = who === me;
     const line = node('div', `msg${more ? ' more' : ''}${own ? ' own' : ''}`), body = node('div', 'msg-body');
     if (more) line.append(clock(at, 'msg-gutter', true));
-    else if (own) { if (at) { const head = node('div', 'msg-head'); head.append(clock(at)); body.append(head); } }
+    else if (own) { line.append(avatar(who)); if (at) { const head = node('div', 'msg-head'); head.append(clock(at)); body.append(head); } }
     else {
       const head = node('div', 'msg-head'); head.append(node('span', 'msg-name', who === 'agent' ? 'Agent' : nameOf(who)));
       if (at) head.append(clock(at)); line.append(avatar(who)); body.append(head);

@@ -95,7 +95,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .msg .reply > :last-child { margin-bottom: 0; }
 .msg .status { margin: 2px 0 0; }
 .msg.own { flex-direction: row-reverse; text-align: right; } .msg.own .msg-body { flex: 0 1 auto; max-width: 80%; } .msg.own .msg-head { justify-content: flex-end; }
-.msg.own .msg-gutter { order: 1; margin-right: auto; text-align: left; } .msg.own .picked { justify-content: flex-end; } .msg.own .copy { right: auto; left: 6px; }
+.msg.own .msg-gutter { text-align: left; } .msg.own .picked { justify-content: flex-end; } .msg.own .copy { right: auto; left: 6px; }
 .avatar.agent { background: var(--text); } .avatar.agent svg { width: 17px; height: 17px; stroke-width: 1.6; }
 .reply { overflow-wrap: anywhere; }
 .reply > :first-child { margin-top: 0; } .reply > :last-child { margin-bottom: 0; }
