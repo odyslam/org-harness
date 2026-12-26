@@ -88,6 +88,12 @@ pub enum Command {
         process: String,
         request: RequestId,
     },
+    TaskInput {
+        process: String,
+        request: RequestId,
+        status: u16,
+        body: Value,
+    },
     Dispatch {
         process: String,
         request: RequestId,
@@ -419,6 +425,34 @@ pub async fn execute(
                 json!({"authorized":true,"budget":{"remaining":remaining,"recovering":run.recovering}}),
             )
         }
+        Command::TaskInput {
+            process,
+            request,
+            status,
+            body,
+        } => {
+            let run = active(&state, &log, &process, &request, true).await?;
+            let event = run.event.as_deref().ok_or(Error::AccessDenied)?;
+            if run.requests == 0 || run.refusal.is_some() {
+                return Err(Error::AccessDenied);
+            }
+            let scope = state.binding.context().scope();
+            let (expected, prompt) = task_event_turn(scope, event)?;
+            if expected != request {
+                return Err(Error::RequestConflict);
+            }
+            if !org_harness::tasks::confirms_task_input(
+                state.selection.provider.name(),
+                status,
+                &body,
+                &prompt,
+            ) {
+                return Ok(Value::Null);
+            }
+            Ok(
+                json!({"op":"session","scope":scope,"session":event.session,"command":{"op":"task_input","revision":event.revision,"request":request}}),
+            )
+        }
         Command::Dispatch {
             process,
             request,
@@ -586,12 +620,18 @@ pub(crate) async fn history_provider(
     if state.binding != *binding || state.execution.is_some_and(|e| e.event.is_some()) {
         return Err(Error::BindingConflict);
     }
-    Ok(match state.selection.provider {
-        Provider::Claude => "claude",
-        Provider::Codex => "codex",
-        Provider::Antigravity => "antigravity",
-        Provider::Pi => "pi",
-    })
+    Ok(state.selection.provider.name())
+}
+
+impl Provider {
+    fn name(&self) -> &'static str {
+        match self {
+            Provider::Claude => "claude",
+            Provider::Codex => "codex",
+            Provider::Antigravity => "antigravity",
+            Provider::Pi => "pi",
+        }
+    }
 }
 
 async fn load(sql: &dyn Sql) -> Result<Option<State>, Error> {

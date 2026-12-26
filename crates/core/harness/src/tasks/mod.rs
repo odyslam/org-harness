@@ -3,7 +3,7 @@ pub use execution::{AttemptState, TaskAttempt, TaskAttempts};
 mod store;
 use crate::{AccountId, Error, PrincipalId, RequestId, SessionBinding, SessionId, TaskId};
 use serde::{Deserialize, Serialize};
-pub use store::ScopedTasks;
+pub use store::{ModelInput, ScopedTasks, task_event_turn};
 mod reply;
 pub use reply::{ReplyObservation, ReplyWait};
 

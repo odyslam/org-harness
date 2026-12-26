@@ -554,9 +554,12 @@ The full Rust control RPC supports canonical action/task operations; the narrowe
 workspace/chat routes do not compose human answers or binary attachments.
 Task-attached sessions are refused by foreground admission unless the host presents
 the exact admitted task event (see [hosted execution](TASKS.md#hosted-execution)).
-The example Worker coordinates task and review alarms. Live acceptance remains open.
-Space scopes stay rejected until authenticated sender admission and space-owned
-grants are composed. No presentation is bundled.
+The session checks the outgoing task request in Rust. Only the event revision
+and request ID travel back to the organization for the
+[receipt](TASKS.md#task-event-receipts) after a match. Reading a receipt
+does not schedule a turn. [Space replies](#hosted-workspace-api) cannot
+record private task input. The example Worker coordinates task and review
+alarms. Live acceptance remains open.
 
 ### Private scheduled memory review
 
@@ -1009,7 +1012,10 @@ Object class names are stable.
 - **Chat client:** the build bundles the `apps/ui` files (`host/ui.mjs`). After
   Access sign-in, GET `/` and each file name return them with `no-store` and a
   same-origin content policy. The page carries the edge-session marker, so it
-  holds no token. Other pages and old model-form routes return 404.
+  holds no token. Chat links such as `/?chat=ID`, `/?space=ID` and `/?view=spaces` return
+  the same page, which opens only what the member's own lists hold
+  ([chat links](LOCAL-DESK.md#preview-the-chat-ui)). Other pages and old
+  model-form routes return 404.
 - **Conversations:** a desk session runs in its own session object, with the binding
   that the desk registered.
 - **Tasks** — the directory routes a single owner alarm to Rust

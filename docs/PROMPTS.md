@@ -548,6 +548,14 @@ a normal stop. A store failure cannot approve completion. The native driver
 owns the response to a blocked stop. Do not assume a common retry count
 across providers or install another critic loop.
 
+The host submits one resolved event per task turn. At the provider boundary,
+the [Rust matcher](../crates/runtime/harness/src/tasks/input.rs) checks the
+current user message against the complete canonical event prompt. It skips
+provider context wrappers. A copy in history, tool output or `task_start`
+cannot establish input. A successful HTTP response records the match.
+`BeforeTool` or `TurnStop` advances the [event receipt](TASKS.md#task-event-receipts)
+only for that same root turn. Neither hook changes the approval rule.
+
 Tool receipts supersede the turn-start snapshot. Questions and resolved
 events supply evidence. Neither grants external approval. A host may
 explicitly install [task source reads](CLOUDFLARE.md#github-issues) or a

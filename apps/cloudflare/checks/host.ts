@@ -416,17 +416,19 @@ async function verify() {
   await api({ op: 'settings' }, token('owner@example.test', { exp: 1 }), 403)
   await api({ op: 'settings' }, token('stranger@example.test'), 403)
   // A signed-in member gets the chat client, marked as an edge session. Strangers and unsigned requests get no page.
-  for (const path of ['/', '/index.html', '/app.js', '/style.css']) {
+  // Chat and space links reload the same page; the client resolves the ID against the member's own lists.
+  const links = ['/?chat=0190a3f4-0000-7000-8000-000000000001', '/?space=room']
+  for (const path of ['/', '/index.html', '/app.js', '/style.css', ...links]) {
     const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': owner } })
     Assert.equal(response.status, 200, path)
     Assert.equal(response.headers.get('cache-control'), 'no-store')
     Assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self'/)
     const body = await response.text()
-    if (path === '/' || path === '/index.html') Assert.match(body, /<html data-session="edge"/)
+    if (path === '/' || path === '/index.html' || links.includes(path)) Assert.match(body, /<html data-session="edge"/)
     else Assert.doesNotMatch(body, /<html/i)
   }
-  for (const identity of ['', token('stranger@example.test')]) {
-    const response = await fetch(base + '/', { headers: { 'cf-access-jwt-assertion': identity } })
+  for (const identity of ['', token('stranger@example.test')]) for (const path of ['/', ...links]) {
+    const response = await fetch(base + path, { headers: { 'cf-access-jwt-assertion': identity } })
     Assert.equal(response.status, 403)
     Assert.doesNotMatch(await response.text(), /<html|<script|<!doctype/i)
   }
@@ -554,6 +556,10 @@ async function verify() {
         if (!page.task_worker.active && page.tasks[0]?.state.status === status) {
           Assert.equal(attempt.state.status, 'finished')
           Assert.equal(attempt.session, delegated.binding.session)
+          const receipt = await task({ command: 'event_receipt', revision: attempt.revision })
+          Assert.equal(receipt.model_input, 'model_responded')
+          Assert.equal(receipt.worker, 'finished')
+          Assert.equal(JSON.stringify(receipt).includes('Release A'), false)
           return page.tasks[0]
         }
         if (Date.now() >= deadline) throw new Error('Hosted task timeout ' + JSON.stringify([attempt, page.tasks[0]?.state]))
@@ -664,6 +670,7 @@ async function verify() {
     await api({ op: 'tasks', command: { ...notice, event: 'wrong' } }, owner, 409)
     const delivered = await task(notice)
     Assert.equal(delivered.worker, 'persisted')
+    Assert.equal(delivered.model_input, 'unconfirmed')
     Assert.equal(delivered.duplicate, false)
     Assert.equal(delivered.outbox_acknowledged, false)
     const until = Date.now() + 30000
@@ -673,6 +680,13 @@ async function verify() {
       Assert.equal(check.request, delivered.request)
       if (check.worker === 'finished') {
         Assert.equal(check.outbox_acknowledged, true)
+        Assert.equal(check.model_input, 'model_responded')
+        const receipt = { command: 'event_receipt', id: 'watch', revision: delivered.revision }
+        await api({ op: 'tasks', command: receipt }, member, 409)
+        await api({ op: 'tasks', command: { ...receipt, model_input: 'model_responded' } }, owner, 409)
+        const observed = await task(receipt)
+        Assert.equal(observed.request, delivered.request)
+        Assert.equal(observed.model_input, 'model_responded')
         break
       }
       if (Date.now() > until || !['persisted', 'reserved'].includes(check.worker)) throw new Error(JSON.stringify(check))
@@ -781,6 +795,9 @@ async function verify() {
         await new Promise(resolve => setTimeout(resolve, 50))
       }
       Assert.equal((await task({ id, command: 'read' })).state.status, 'cancelled')
+      const receipt = await task({ id, command: 'event_receipt', revision: active.revision })
+      Assert.equal(receipt.worker, 'failed')
+      Assert.equal(receipt.model_input, 'model_responded')
       console.log('PASS signed cancellation after physical dispatch and tool read rejects late task outcome')
     }
     await api({ op: 'github_catalog' }, member, 409)
@@ -895,6 +912,9 @@ async function verify() {
     await stop()
     proc = spawn()
     base = await listen()
+    const savedInput = await task({ command: 'event_receipt', id: 'watch', revision: delivered.revision })
+    Assert.equal(savedInput.request, delivered.request)
+    Assert.equal(savedInput.model_input, 'model_responded')
     let recovered = await attention(readAttention)
     while (recovered.status === 'running' && Date.now() < recoveryDeadline) {
       await new Promise(resolve => setTimeout(resolve, 100))

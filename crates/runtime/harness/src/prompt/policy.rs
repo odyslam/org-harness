@@ -370,6 +370,21 @@ impl nanocode_agent_core::loop_guard::LoopGuard for HarnessPolicy {
                     }),
             }
             .map_err(nanocode_agent_core::NanocodeError::InvalidRequest)?;
+            if let Mode::Task(tasks, _) = &self.mode
+                && matches!(
+                    invocation.event,
+                    GuardEvent::BeforeTool { .. } | GuardEvent::TurnStop { .. }
+                )
+                && invocation.session_id == self.binding.session().as_str()
+                && invocation.root_session_id == invocation.session_id
+            {
+                tasks
+                    .observe_response(&self.binding, &invocation.turn_id)
+                    .await
+                    .map_err(|error| {
+                        nanocode_agent_core::NanocodeError::InvalidRequest(error.to_string())
+                    })?;
+            }
             Ok(match result.decision {
                 PolicyDecision::Continue => GuardDecision::Continue {
                     context: result.additional_context,

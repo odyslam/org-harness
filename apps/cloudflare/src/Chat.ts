@@ -39,6 +39,22 @@ export async function create(options: create.Options) {
       return (command('check') as { budget: unknown }).budget
     }
     const check = async () => { await budget() }
+    let inputRecorded = false
+    const send: Turn.ProviderDispatch = async (request, signal, timing, before) => {
+      if (!input.event || inputRecorded || request.subagent) return options.dispatch(request, signal, timing, before)
+      const bytes = request.body instanceof Uint8Array ? request.body : new Uint8Array(await new Response(request.body).arrayBuffer())
+      const response = await options.dispatch({ ...request, body: bytes }, signal, timing, before)
+      try {
+        const body = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
+        const receipt = command('task_input', { status: response.status, body })
+        if (receipt !== null) {
+          const result = await options.organization.execute(receipt) as { recorded?: boolean }
+          if (!result.recorded) throw new Error('Task input receipt unconfirmed')
+          inputRecorded = true
+        }
+        return response
+      } catch (error) { await response.body?.cancel(); throw error }
+    }
     let report: Contracts.TurnReport | null = null
     const timer = setTimeout(() => job.abort.abort(), input.deadline_ms - Date.now())
     try {
@@ -66,7 +82,7 @@ export async function create(options: create.Options) {
             await check()
             return result
           } },
-          dispatch: Turn.dispatch({ send: options.dispatch, signal: job.abort.signal, check,
+          dispatch: Turn.dispatch({ send, signal: job.abort.signal, check,
             charge(bytes) {
               const result = command('dispatch', { bytes, terminal: true }) as { authorized: true } | { authorized: false; reason: string }
               if (result.authorized === true) return

@@ -194,6 +194,22 @@ member's imports. Do not use this route for one-time or binary inputs.
 forwards `POST /api` to the running desk. It prints a private URL with the token.
 A click or tap outside a dialog closes it the same way Escape does.
 
+The address follows the open chat: `?chat=ID` for a private chat or thread and
+`?space=ID` for a space's chat, with no token, title or text. Copying, reloading,
+opening in a new tab, back and forward all reopen it, and on the hosted Worker the
+link survives Access sign-in, which keeps the query but not a `#fragment`. A link
+grants nothing. The client opens it only when the chat or space is already in the
+member's own `sessions` or `snapshot` lists, without asking the desk about other
+IDs. Otherwise it says the chat is not available, the same way for a deleted chat
+and someone else's, and opens no other chat. Losing access to an open space shows
+the same message in place. Locally, the token stays per tab, so a new tab needs
+the private URL first.
+
+Each breadcrumb above the current page is a real link: a thread's main chat,
+Spaces (`?view=spaces`) or Private (`?view=chats`). The two list pages show those
+chats as link cards. A plain click navigates in place; a modified or middle click
+opens a new tab.
+
 Turns carry only reply text, so when a completed reply ends with a question and a
 numbered list of two to six options, the client shows them as a dismissible card
 above the box. In a private chat its owner answers; in a space any contributor
@@ -848,7 +864,8 @@ effectiveness; presentation acceptance belongs to a separate UI project.
 ## Task controls
 
 The task API records work, answers durable questions, edits timed follow-ups,
-accepts [one-shot event signals](TASKS.md#one-shot-event-waits) and reviews outcomes. Task data remains private to the authenticated member.
+accepts [one-shot event signals](TASKS.md#one-shot-event-waits), reads
+[task event receipts](TASKS.md#task-event-receipts) and reviews outcomes. Task data remains private to the authenticated member.
 The ordinary server's sweep admits due work but never invokes a task model.
 An explicitly authorized task-worker mode executes queued work for one selected
 member, while the HTTP desk stays usable. Questions and outcomes remain human

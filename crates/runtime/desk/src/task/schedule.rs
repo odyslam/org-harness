@@ -47,7 +47,9 @@ async fn reserve(
         Err(error) => return Err(error.into()),
     };
     for pending in tasks.pending_events(task.binding()).await? {
-        tasks.acknowledge_event(task.binding(), &pending).await?;
+        if pending.revision <= event.revision {
+            tasks.acknowledge_event(task.binding(), &pending).await?;
+        }
     }
     Ok(Some(Handoff::new(task, event, attempt)?))
 }

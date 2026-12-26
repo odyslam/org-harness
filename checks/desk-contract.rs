@@ -1,3 +1,5 @@
+#[path = "task-input-contract.rs"]
+mod task_input_contract;
 #[path = "guidance-contract.rs"]
 mod guidance_contract;
 #[path = "space-learning-contract.rs"]
@@ -360,7 +362,7 @@ async fn missed_schedule_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<()>
     Ok(())
 }
 
-async fn external_event_contract(sql:Arc<dyn Sql+Send+Sync>)->Result<()>{
+async fn external_event_contract(sql:Arc<dyn Sql+Send+Sync>)->Result<Value>{
     let mut policy=Policy::local()?;
     policy.scope=Scope::new(OrganizationId::new("event-contract")?,PrincipalId::new("owner")?,ProjectId::new("private")?);
     let owner=policy.scope.principal().clone();
@@ -377,21 +379,32 @@ async fn external_event_contract(sql:Arc<dyn Sql+Send+Sync>)->Result<()>{
     assert!(team.task_admit(&owner).await?["task"].is_null());
     let persisted=call(&mut team,&owner,notification.clone()).await?;
     assert_eq!(persisted["worker"],"persisted");
+    assert_eq!(persisted["outbox_acknowledged"],false);
+    assert_eq!(persisted["model_input"],"unconfirmed");
     assert_eq!(persisted["duplicate"],false);
     drop(team);
-    let mut team=Team::open_hosted(sql,policy,"restart".into()).await?;
+    let mut team=Team::open_hosted(sql.clone(),policy.clone(),"restart".into()).await?;
     let replay=call(&mut team,&owner,notification.clone()).await?;
     assert_eq!(replay["request"],persisted["request"]);
     assert_eq!(replay["duplicate"],true);
     let admitted=team.task_admit(&owner).await?["task"].clone();
     assert_eq!(admitted["event"]["cause"]["kind"],"external_event");
     assert_eq!(admitted["request"],persisted["request"]);
-    assert_eq!(call(&mut team,&owner,notification.clone()).await?["worker"],"reserved");
+    let receipt=json!({"op":"tasks","command":{"command":"event_receipt","id":"watch","revision":persisted["revision"]}});
+    let reserved=call(&mut team,&owner,receipt.clone()).await?;
+    assert_eq!(reserved["worker"],"reserved");
+    assert_eq!(reserved["outbox_acknowledged"],true);
+    assert_eq!(reserved["model_input"],"unconfirmed");
+    let states=Box::pin(task_input_contract::verify(sql,&policy,&admitted)).await?;
     assert!(team.task_admit(&owner).await?["task"].is_null());
     team.task_finish(&owner,&serde_json::from_value(admitted["binding"].clone())?,&serde_json::from_value(admitted["attempt"].clone())?,Some("No confirmed response".into())).await?;
     assert_eq!(call(&mut team,&owner,notification).await?["worker"],"failed");
     assert!(team.task_admit(&owner).await?["task"].is_null());
-    Ok(())
+    let failed=call(&mut team,&owner,receipt).await?;
+    assert_eq!(failed["model_input"],"model_responded");
+    assert_eq!(failed["worker"],"failed");
+    assert_eq!(failed["request"],persisted["request"]);
+    Ok(states)
 }
 
 async fn task_host_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
@@ -975,7 +988,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     Box::pin(import_coverage(sql.clone())).await?;
     Box::pin(task_quota_contract(sql.clone())).await?;
     Box::pin(missed_schedule_contract(sql.clone())).await?;
-    Box::pin(external_event_contract(sql.clone())).await?;
+    let inputs = Box::pin(external_event_contract(sql.clone())).await?;
     let hosted_tasks = task_host_contract(sql.clone()).await?;
     let mut policy = Policy::local()?;
     policy.scope = Scope::new(
@@ -1285,7 +1298,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         serde_json::from_value::<Operation>(json!({"op":"snapshot","principal":"owner"})).is_err()
     );
     Ok(
-        json!({"guidance":guidance,"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
+        json!({"task_inputs":inputs,"guidance":guidance,"writer_preview":writer,"session_alarms":alarms,"hostless_refuses_native_effects":true,"admission_before_host":true,"host_recovery_and_revoke":true,"scope_drift_withholds_result":true,"revocation_withholds_result":true,"private_memory_and_sessions":true,"shared_publication_requires_review":true,"offline_endorsement_not_send":true,"immutable_binding_restart":true,"strict_operation":true,"failed_cleanup_cannot_keep_links":true,"attempt_finalization":attempts,"hosted_tasks":hosted_tasks}),
     )
 }
 #[path = "task-attempts-contract.rs"]

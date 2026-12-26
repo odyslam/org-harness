@@ -73,6 +73,7 @@ const check=()=>run({op:'check',process:'host-one',request:'first'})
 Assert.deepEqual(check().budget,{remaining:1,recovering:false})
 run({op:'dispatch',process:'host-one',request:'first',bytes:1025},false)
 run({op:'dispatch',process:'host-one',request:'first',bytes:1024})
+run({op:'task_input',process:'host-one',request:'first',status:200,body:{}},false)
 Assert.equal(check().budget.remaining,0)
 run({op:'dispatch',process:'host-one',request:'first',bytes:1},false)
 const reserve={op:'dispatch',process:'host-one',request:'first',bytes:1,terminal:true}

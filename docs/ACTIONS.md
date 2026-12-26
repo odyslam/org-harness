@@ -81,7 +81,9 @@ automatically.
 a stable request ID to nanocode's durable SQL `SessionLog`, flushes, and only then
 acknowledges the application outbox. `enqueue_action_event` exposes the pre-ack
 step for recovery-aware hosts. Repeated delivery reuses the admitted native turn.
-Provider execution and turn completion require separate evidence.
+Admission alone cannot establish provider input. For a verified action wait or
+reply watch, inspect the [task event receipt](TASKS.md#task-event-receipts)
+for the resulting task revision. The generic action outbox has no such proof.
 The host owns pumping `TurnInbox`, surfacing failed/cancelled turns, and reconnecting
 the hand. It must not replace this receiver with an in-memory notification and
 retain the same acknowledgment rule.
