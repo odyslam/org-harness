@@ -208,6 +208,21 @@ For a human follow-up after inspecting an outcome or failed turn:
 operations exposed by the desk. Identities come from the authenticated member and
 stored binding, never from model-supplied task or account overrides.
 
+## Space task decisions
+
+Use `activity` for the accessible task ID and revision. A current contributor
+can answer an existing question through the authenticated local or hosted Team API.
+
+```json
+{"op":"space_task_change","space":"planning","id":"plan","revision":3,"change":{"command":"answer","request":"date","answer":"Tuesday"}}
+```
+
+Other changes are `accept` for a submitted result, `edit` with `details` and
+`cancel` with a `reason`. Each command must match the current revision, space
+account and task state. The task records who answered or accepted. The response
+contains the task summary and `worker_admitted: false`. These controls cannot
+start execution, submit a worker outcome, grant an account or authorize a send.
+
 ## Boundaries
 
 Tasks and their answers remain private to the bound member/project scope, except

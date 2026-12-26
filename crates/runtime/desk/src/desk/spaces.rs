@@ -94,6 +94,163 @@ pub async fn member(
     Ok(json!({"ok":true,"revision":saved.revision}))
 }
 
+pub struct TaskDecision {
+    pub space: SpaceId,
+    pub id: org_harness_runtime::TaskId,
+    pub revision: u64,
+    pub change: org_harness_runtime::tasks::TaskChange,
+}
+
+impl TaskDecision {
+    pub async fn apply(
+        self,
+        sql: Arc<dyn Sql + Send + Sync>,
+        policy: &Policy,
+        directory: &OrganizationStore,
+        principal: &PrincipalId,
+    ) -> Result<Value> {
+        use org_harness_runtime::{
+            spaces::SpaceMember,
+            tasks::{ScopedTasks, TaskChange},
+        };
+        let org = directory.load().await?;
+        let scope = Scope::space(org.organization.clone(), &self.space);
+        org.space_contributor(&scope, principal).map_err(refused)?;
+        if !matches!(
+            self.change,
+            TaskChange::Answer { .. }
+                | TaskChange::Accept {}
+                | TaskChange::Edit { .. }
+                | TaskChange::Cancel { .. }
+        ) {
+            return Err(Error::InvalidInput(
+                "space controls allow edits, answers, acceptance or cancellation only".into(),
+            )
+            .into());
+        }
+        let tasks = ScopedTasks::open(sql, scope.clone(), policy.workspace_bytes).await?;
+        let current = tasks.read(&self.id).await.map_err(refused)?;
+        let binding = current.binding();
+        if &org.space_of(&scope).ok_or(Error::InvalidRecord)?.1.account
+            != binding.context().read_account()
+        {
+            return Err(Error::BindingConflict.into());
+        }
+        let member = SpaceMember::new(directory.clone(), scope.clone(), principal.clone());
+        let now = super::now()?;
+        let preview = current.preview_by(
+            self.revision,
+            self.change.clone(),
+            Some(principal.clone()),
+            now,
+        )?;
+        let reply = json!({"task":preview.summary(),"worker_admitted":false});
+        bounded(&reply, policy)?;
+        let saved = member
+            .change_task(&tasks, binding, self.revision, self.change, now)
+            .await
+            .map_err(refused)?;
+        if saved != preview {
+            return Err(Error::InvalidRecord.into());
+        }
+        directory
+            .load()
+            .await?
+            .space_member(&scope, principal)
+            .map_err(refused)?;
+        Ok(reply)
+    }
+}
+
+pub async fn artifact(
+    sql: Arc<dyn Sql + Send + Sync>,
+    policy: &Policy,
+    directory: &OrganizationStore,
+    principal: &PrincipalId,
+    space: &SpaceId,
+    command: super::backend::SpaceArtifact,
+) -> Result<Value> {
+    use super::backend::SpaceArtifact;
+    use org_harness_runtime::{
+        ContextSnapshot, Revision, SessionBinding, SessionId, TaskId, artifacts::ScopedArtifacts,
+    };
+    let org = directory.load().await?;
+    let scope = Scope::space(org.organization.clone(), space);
+    org.space_member(&scope, principal).map_err(refused)?;
+    let account = org
+        .space_of(&scope)
+        .ok_or(Error::InvalidRecord)?
+        .1
+        .account
+        .clone();
+    let store = ScopedArtifacts::open(
+        sql,
+        scope.clone(),
+        account.clone(),
+        policy.workspace_bytes.min(policy.request_bytes),
+    )
+    .await?;
+    let value = match command {
+        SpaceArtifact::List { after } => serde_json::to_value(
+            store
+                .list(
+                    after.as_ref(),
+                    policy.memory_page_items,
+                    policy.request_bytes,
+                )
+                .await?,
+        )?,
+        SpaceArtifact::Read { id, revision } => {
+            let (artifact, contributor) = store.read_revision(&id, revision).await?;
+            json!({"artifact":artifact,"contributor":contributor})
+        }
+        SpaceArtifact::Write { write } => {
+            org.space_contributor(&scope, principal).map_err(refused)?;
+            let task = if write.expected.is_some() {
+                store.read(&write.id, None).await?.info.task
+            } else {
+                TaskId::new(write.id.as_str())?
+            };
+            let binding = SessionBinding::new(
+                SessionId::new("space-review")?,
+                ContextSnapshot::new(
+                    scope.clone(),
+                    task,
+                    account,
+                    Revision::new("artifact-review-v1")?,
+                    vec![],
+                    "Space contributor document edit without model execution".into(),
+                )?,
+            );
+            let current = directory.load().await?;
+            let info = store
+                .write_in_space(&current, principal, &binding, *write, super::now()?)
+                .await
+                .map_err(refused)?;
+            json!({"info":info,"contributor":principal})
+        }
+    };
+    directory
+        .load()
+        .await?
+        .space_member(&scope, principal)
+        .map_err(refused)?;
+    bounded(&value, policy)?;
+    Ok(value)
+}
+
+fn bounded(value: &Value, policy: &Policy) -> Result<()> {
+    let required = serde_json::to_vec(value)?.len();
+    if required > policy.request_bytes.get() {
+        return Err(Error::BudgetExceeded {
+            required,
+            allowed: policy.request_bytes.get(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
 pub async fn messages(
     sql: Arc<dyn Sql + Send + Sync>,
     policy: &Policy,

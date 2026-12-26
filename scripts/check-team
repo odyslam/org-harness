@@ -266,6 +266,23 @@ try:
     as_member(writer2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'},409)
     as_member(other2,{'op':'space_member','space':space,'principal':'writer','role':'contributor'})
     as_member(other2,{'op':'space_member','space':space,'principal':'reader','role':'viewer'})
+    def shared_file(command):
+        return {'op':'space_artifact','space':space,'command':command}
+    doc={'title':'Terms','summary':'Review','body':'First draft','kind':'text','evidence':'Team input','uncertainty':'Check dates'}
+    def edit_file(expected, body):
+        return shared_file({'op':'write','write':{'id':'terms','expected':expected,'document':dict(doc,body=body)}})
+    read_one=shared_file({'op':'read','id':'terms','revision':1})
+    read_head=shared_file({'op':'read','id':'terms'})
+    initial=as_member(writer2,edit_file(None,'First draft'))
+    assert initial['contributor']=='writer' and initial['info']['account']=='space-'+space
+    assert as_member(reader3,read_one)['contributor']=='writer'
+    as_member(reader3,edit_file(1,'Viewer edit'),409)
+    as_member(writer2,{'op':'artifact_read','id':'terms'},409)
+    as_member(peer4,read_one,409)
+    assert as_member(other2,edit_file(1,'Second draft'))['contributor']=='other'
+    as_member(writer2,edit_file(1,'Stale edit'),409)
+    assert as_member(reader3,read_head)['artifact']['document']['body']=='Second draft'
+    assert as_member(reader3,shared_file({'op':'list'}))['entries'][0]['revision']==2
     hello={'op':'space_send','space':space,'request':'m1','text':'Hi @writer, can you check the term sheet?'}
     first=as_member(other2,hello)
     assert as_member(other2,hello)==first
@@ -296,11 +313,16 @@ try:
     as_member(other2,{'op':'space_member','space':space,'principal':'writer','role':None})
     as_member(writer2,{'op':'space_messages','space':space},409)
     as_member(writer2,{'op':'space_send','space':space,'request':'m3','text':'Removed'},409)
+    as_member(writer2,read_one,409)
+    as_member(writer2,edit_file(2,'Removed'),409)
     assert as_member(writer2,{'op':'snapshot'})['spaces']==[]
     set_member('reader',{'status':'revoked'})
     as_member(reader3,{'op':'space_messages','space':space},401)
     stop();start()
     other3=invite('other')
+    assert as_member(other3,read_head)['contributor']=='other'
+    assert as_member(other3,read_one)['contributor']=='writer'
+    print('PASS space files: attributed revisions, member isolation, stale edits, removal and restart')
     after_restart=as_member(other3,{'op':'space_messages','space':space})['messages']
     assert [m['request'] for m in after_restart]==['m1','m2','ask'] and after_restart[1]['sender']=='writer'
     assert [m['principal'] for m in as_member(other3,{'op':'snapshot'})['spaces'][0]['members']]==['other','reader']

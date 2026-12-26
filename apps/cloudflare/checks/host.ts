@@ -160,6 +160,22 @@ try {
   await api({ op: 'space_messages', space }, owner, 409)
   await api({ op: 'space_send', space, request: 'outsider', text: 'Let me in' }, owner, 409)
   await api({ op: 'space_member', space, principal: 'owner', role: 'contributor' }, member)
+  await api({ op: 'space_task_change', space, id: 'plan', revision: 1, change: { command: 'start' } }, member, 409)
+  const spaceFile = { op: 'space_artifact', space }
+  const readOriginal = { ...spaceFile, command: { op: 'read', id: binary.id, revision: 1 } }
+  const createShared = { ...spaceFile, command: { op: 'write', write: binary } }
+  await api(readOriginal, owner, 409)
+  const written = await api(createShared)
+  Assert.equal(written.contributor, 'owner')
+  Assert.equal(written.info.account, 'space-' + space)
+  await api({ ...createShared, contributor: 'member' }, owner, 409)
+  const secondWrite = { ...spaceFile, command: { op: 'write', write: { ...binary, expected: 1, document: { ...binary.document, body: 'BAUG' } } } }
+  Assert.equal((await api(secondWrite, member)).contributor, 'member')
+  await api(secondWrite, owner, 409)
+  Assert.equal((await api(readOriginal, member)).contributor, 'owner')
+  const readShared = { ...spaceFile, command: { op: 'read', id: binary.id } }
+  Assert.equal((await api(readShared)).artifact.document.body, 'BAUG')
+  Assert.equal((await api({ ...download, revision: 2 })).base64, 'AQID')
   const hello = { op: 'space_send', space, request: 'h1', text: 'Draft is in, @owner' }
   const first = await api(hello, member) as Message
   Assert.deepEqual(await api(hello, member), first)
@@ -178,10 +194,13 @@ try {
   const team = await api({ op: 'team' })
   await api({ op: 'team_set', revision: team.revision, principal: 'member', membership: { status: 'revoked' } })
   await api({ op: 'space_messages', space }, member, 401)
+  await api(readShared, member, 401)
   await api({ op: 'team_set', revision: (await api({ op: 'team' })).revision, principal: 'member', membership: team.members.member })
   await api({ op: 'space_member', space, principal: 'owner', role: null }, member)
   await api({ op: 'space_messages', space }, owner, 409)
   Assert.deepEqual((await api({ op: 'snapshot' })).spaces, [])
+  await api(readShared, owner, 409)
+  Assert.equal((await api(readShared, member)).contributor, 'member')
   Assert.equal(((await api({ op: 'space_messages', space }, member)).messages as Message[]).length, 3)
   console.log('PASS hosted spaces: two Access identities, attributed shared history, nonmember, removal and revocation refused, no model call')
   for (const op of ['settings', 'settings_sign_in', 'settings_sign_out', 'settings_complete']) await api({ op, ...(op === 'settings_complete' ? { code: 'synthetic' } : {}) }, member, 403)
@@ -358,6 +377,8 @@ try {
     base = await listen()
     Assert.equal((await api(download)).base64, binary.document.body)
     Assert.deepEqual(await api(current), changed)
+    Assert.equal((await api(readOriginal, member)).contributor, 'owner')
+    Assert.equal((await api(readShared, member)).contributor, 'member')
     const copyState = await api({ op: 'snapshot' })
     Assert.ok(copyState.reviewed_copies.includes(initialDraft.id))
     Assert.equal(copyState.desk.endorsements[initialDraft.id].digest, changed.preview.payload_digest)

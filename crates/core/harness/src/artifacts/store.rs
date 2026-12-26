@@ -1,10 +1,19 @@
 use super::*;
-use crate::SessionBinding;
+use crate::{PrincipalId, SessionBinding, organization::Organization};
 use nanocode_durability_core::{Sql, SqlAccess, SqlStatement};
 use std::{
     num::{NonZeroU32, NonZeroUsize},
     sync::Arc,
 };
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredRevision {
+    info: ArtifactInfo,
+    document: ArtifactDocument,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contributor: Option<PrincipalId>,
+}
 
 #[derive(Clone)]
 pub struct ScopedArtifacts {
@@ -75,6 +84,35 @@ impl ScopedArtifacts {
         write: ArtifactWrite,
         at_ms: i64,
     ) -> Result<ArtifactInfo, Error> {
+        self.write_revision(binding, write, at_ms, None).await
+    }
+
+    pub async fn write_in_space(
+        &self,
+        organization: &Organization,
+        contributor: &PrincipalId,
+        binding: &SessionBinding,
+        write: ArtifactWrite,
+        at_ms: i64,
+    ) -> Result<ArtifactInfo, Error> {
+        organization.space_contributor(&self.scope, contributor)?;
+        let (_, space) = organization
+            .space_of(&self.scope)
+            .ok_or(Error::AccessDenied)?;
+        if space.account != self.account {
+            return Err(Error::AccessDenied);
+        }
+        self.write_revision(binding, write, at_ms, Some(contributor.clone()))
+            .await
+    }
+
+    async fn write_revision(
+        &self,
+        binding: &SessionBinding,
+        write: ArtifactWrite,
+        at_ms: i64,
+        contributor: Option<PrincipalId>,
+    ) -> Result<ArtifactInfo, Error> {
         self.authorize(binding)?;
         if write.expected == Some(0) {
             return Err(Error::InvalidInput(
@@ -104,6 +142,11 @@ impl ScopedArtifacts {
             document: write.document,
         };
         record.validate()?;
+        let record = StoredRevision {
+            info: record.info,
+            document: record.document,
+            contributor,
+        };
         budget(&record, self.max_bytes)?;
         let scope = serde_json::to_string(&self.scope)?;
         let base = expected.to_string();
@@ -143,14 +186,25 @@ impl ScopedArtifacts {
         if rows.first().and_then(|rows| rows.first()).is_none() {
             return Err(Error::RevisionConflict);
         }
-        let saved = self.read(&record.info.id, Some(revision)).await?;
-        if saved != record {
+        let (saved, contributor) = self.read_revision(&record.info.id, Some(revision)).await?;
+        if saved.info != record.info
+            || saved.document != record.document
+            || contributor != record.contributor
+        {
             return Err(Error::InvalidRecord);
         }
         Ok(saved.info)
     }
 
     pub async fn read(&self, id: &ArtifactId, revision: Option<u64>) -> Result<Artifact, Error> {
+        Ok(self.read_revision(id, revision).await?.0)
+    }
+
+    pub async fn read_revision(
+        &self,
+        id: &ArtifactId,
+        revision: Option<u64>,
+    ) -> Result<(Artifact, Option<PrincipalId>), Error> {
         let scope = serde_json::to_string(&self.scope)?;
         let mut current = None;
         let expected = match revision {
@@ -196,7 +250,12 @@ impl ScopedArtifacts {
                 allowed: self.max_bytes.get(),
             });
         }
-        let record: Artifact = serde_json::from_str(encoded)?;
+        let StoredRevision {
+            info,
+            document,
+            contributor,
+        } = serde_json::from_str(encoded)?;
+        let record = Artifact { info, document };
         record.validate()?;
         self.check_info(&record.info)?;
         if &record.info.id != id || record.info.revision != expected {
@@ -206,7 +265,7 @@ impl ScopedArtifacts {
             return Err(Error::InvalidRecord);
         }
         budget(&record, self.max_bytes)?;
-        Ok(record)
+        Ok((record, contributor))
     }
 
     pub async fn list(

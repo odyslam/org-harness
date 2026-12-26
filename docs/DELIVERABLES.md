@@ -143,6 +143,32 @@ Its `artifacts_write` accepts text formats and link references. No new approval,
 sharing or publication route exists. Existing text records retain format 1. Binary
 and link records use format 2. Upgrade readers before enabling them.
 
+## Space documents
+
+Use the authenticated Team API on the local desk or Worker. For example, create
+a document in a space where you are a contributor, then inspect the exact revision.
+
+```json
+{"op":"space_artifact","space":"planning","command":{"op":"write","write":{"id":"plan","expected":null,"document":{"title":"Plan","summary":"Proposed dates","kind":"text","body":"Meet Tuesday","evidence":"Team discussion","uncertainty":"Awaiting confirmation"}}}}
+```
+
+```json
+{"op":"space_artifact","space":"planning","command":{"op":"read","id":"plan","revision":1}}
+```
+
+Use `{"op":"list","after":null}` as the inner command for the first page.
+Omit `revision` to read the head. Set `expected` to the current revision on edit.
+A conflict requires a fresh read. An edit preserves the original task ID.
+The space and its account determine storage even if a member owns a private
+file with the same ID. Current members can read archived documents. Only
+contributors in an open space can write. Removal also blocks historical reads.
+
+The service stores the authenticated contributor with the revision. The
+`contributor` beside `artifact` on read is null for older or agent writes
+without recorded attribution. Upgrade readers before enabling edits because
+older readers reject the added field. No edit publishes memory, approves a
+draft or accepts a task.
+
 ## Verification
 
 Credential-free checks cover revision conflicts, concurrent writers, lost acknowledgments, restart recovery, pagination, byte limits and private scope isolation.

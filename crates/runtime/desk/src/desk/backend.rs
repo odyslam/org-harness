@@ -54,6 +54,21 @@ pub struct SharedReview {
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SpaceArtifact {
+    List {
+        after: Option<ArtifactId>,
+    },
+    Read {
+        id: ArtifactId,
+        revision: Option<u64>,
+    },
+    Write {
+        write: Box<ArtifactWrite>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
     HostHealth {},
     AccountRecovery {
@@ -187,6 +202,16 @@ pub enum Operation {
         space: SpaceId,
         principal: PrincipalId,
         role: Option<SpaceRole>,
+    },
+    SpaceTaskChange {
+        space: SpaceId,
+        id: TaskId,
+        revision: u64,
+        change: tasks::TaskChange,
+    },
+    SpaceArtifact {
+        space: SpaceId,
+        command: SpaceArtifact,
     },
     SpaceMessages {
         space: SpaceId,
@@ -438,6 +463,8 @@ impl Backend {
             | Operation::TeamInvite { .. }
             | Operation::SpaceCreate { .. }
             | Operation::SpaceMember { .. }
+            | Operation::SpaceTaskChange { .. }
+            | Operation::SpaceArtifact { .. }
             | Operation::SpaceMessages { .. }
             | Operation::SpaceSend { .. }
             | Operation::SpaceStop { .. } => Err(Error::AccessDenied.into()),

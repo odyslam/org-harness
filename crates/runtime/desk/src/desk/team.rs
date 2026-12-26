@@ -620,6 +620,32 @@ impl Team {
                 principal: target,
                 role,
             } => super::spaces::member(&self.directory, org, principal, space, target, role).await,
+            Operation::SpaceTaskChange {
+                space,
+                id,
+                revision,
+                change,
+            } => {
+                let member = super::spaces::TaskDecision {
+                    space,
+                    id,
+                    revision,
+                    change,
+                };
+                Box::pin(member.apply(self.sql.clone(), &self.policy, &self.directory, principal))
+                    .await
+            }
+            Operation::SpaceArtifact { space, command } => {
+                Box::pin(super::spaces::artifact(
+                    self.sql.clone(),
+                    &self.policy,
+                    &self.directory,
+                    principal,
+                    &space,
+                    command,
+                ))
+                .await
+            }
             Operation::SpaceMessages { space, after } => {
                 super::spaces::messages(
                     self.sql.clone(),

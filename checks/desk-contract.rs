@@ -446,6 +446,77 @@ async fn writer_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     Ok(serde_json::to_value(preview)?)
 }
 
+async fn task_decision_contract(
+    team: &mut Team,
+    sql: Arc<dyn Sql + Send + Sync>,
+    scope: Scope,
+    owner: &PrincipalId,
+    peer: &PrincipalId,
+) -> Result<()> {
+    use org_harness::tasks::{ScopedTasks, TaskChange, TaskDetails};
+    let tasks = ScopedTasks::open(sql, scope.clone(), Policy::local()?.workspace_bytes).await?;
+    let binding = SessionBinding::new(
+        SessionId::new("space-task")?,
+        ContextSnapshot::new(scope, TaskId::new("plan")?, AccountId::new("shared-source")?,
+            Revision::new("fixture-v1")?, vec![], "Review the work".into())?,
+    );
+    let recorded = tasks.create(binding.clone(), TaskDetails {
+        title: "Choose date".into(), rationale:"Plan the event".into(), description:"Check availability".into(),
+    }).await?;
+    let action = |revision:u64,change:Value| json!({"op":"space_task_change","space":"shared-work","id":"plan","revision":revision,"change":change});
+    assert!(call(team,owner,action(recorded.revision(),json!({"command":"start"}))).await.is_err());
+    let running=tasks.change(&binding,recorded.revision(),TaskChange::Start{},1).await?;
+    let waiting=tasks.change(&binding,running.revision(),TaskChange::RequestInput{
+        request:RequestId::new("date")?,message:"What date?".into()
+    },2).await?;
+    let answer=action(waiting.revision(),json!({"command":"answer","request":"date","answer":"Tuesday"}));
+    assert!(call(team,peer,answer.clone()).await.is_err());
+    let saved=call(team,owner,answer.clone()).await?;
+    assert_eq!(saved["worker_admitted"],false);
+    assert_eq!(saved["task"]["state"]["cause"]["answered_by"],owner.as_str());
+    assert!(call(team,owner,answer).await.is_err());
+    let task=tasks.read(binding.context().task()).await?;
+    assert!(call(team,owner,action(task.revision(),json!({"command":"outcome","summary":"forged"}))).await.is_err());
+    let ready=tasks.change(&binding,task.revision(),TaskChange::Outcome{summary:"Reviewed schedule".into()},3).await?;
+    let accept=action(ready.revision(),json!({"command":"accept"}));
+    assert!(call(team,peer,accept.clone()).await.is_err());
+    let accepted=call(team,owner,accept).await?;
+    assert_eq!(accepted["task"]["state"]["accepted_by"], owner.as_str());
+    Ok(())
+}
+
+async fn document_contract(
+    sql: Arc<dyn Sql + Send + Sync>,
+    team: &mut Team,
+    directory: &OrganizationStore,
+    owner: &PrincipalId,
+    peer: &PrincipalId,
+) -> Result<()> {
+    let space = SpaceId::new("shared-work")?;
+    let mut org = directory.load().await?;
+    org.create_space(owner, space.clone(), "Team".into(), "Prepare a plan".into(), AccountId::new("shared-source")?)?;
+    org.set_space_member(owner, &space, peer.clone(), Some(organization::SpaceRole::Viewer))?;
+    directory.save(&org).await?;
+    let document = json!({"title":"Plan","summary":"Check the schedule","kind":"text","body":"Review dates","evidence":"Team discussion","uncertainty":"Pending confirmation"});
+    let mut write = json!({"op":"space_artifact","space":space,"command":{"op":"write","write":{"id":"plan","expected":null,"document":document}}});
+    let read = json!({"op":"space_artifact","space":space,"command":{"op":"read","id":"plan","revision":1}});
+    assert!(call(team, peer, write.clone()).await.is_err());
+    let saved = call(team, owner, write.clone()).await?;
+    assert_eq!(saved["info"]["account"], "shared-source");
+    assert_eq!(saved["contributor"], owner.as_str());
+    let original = call(team, peer, read.clone()).await?;
+    assert_eq!(original["artifact"]["document"], document);
+    assert_eq!(original["contributor"], owner.as_str());
+    let mut org = directory.load().await?;
+    Box::pin(task_decision_contract(team, sql, Scope::space(org.organization.clone(), &space), owner, peer)).await?;
+    org.archive_space(owner, &space, true)?;
+    directory.save(&org).await?;
+    write["command"]["write"]["expected"] = 1.into();
+    assert!(call(team, owner, write).await.is_err());
+    assert_eq!(call(team, peer, read).await?, original);
+    Ok(())
+}
+
 async fn health_contract(team: &mut Team, owner: &PrincipalId, peer: &PrincipalId) -> Result<()> {
     let health = json!({"op":"host_health"});
     assert_eq!(call(team, owner, health.clone()).await?["catalog"]["status"], "unconfigured");
@@ -560,6 +631,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
         .await
         .is_err()
     );
+    Box::pin(document_contract(sql.clone(), &mut team, &directory, &owner, &peer)).await?;
     Box::pin(health_contract(&mut team, &owner, &peer)).await?;
     let note = json!({"op":"memory_write","audience":"personal","id":"preference","expected":null,"request":"memory-write","at_ms":1,"title":"Preference","summary":"Be precise","document":"Prefer source-grounded answers","kind":"preference"});
     call(&mut team, &owner, note.clone()).await?;
