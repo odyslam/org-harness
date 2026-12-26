@@ -16,6 +16,7 @@ export function connection(env: Host.Env, storage: DurableObjectStorage): Pick<S
   const { execute } = Engine.bind({ module: organizationModule, storage, limits: Host.limits, sqlValueBytes: Host.sqlValueBytes }, 'github')
   return { github: {
     source: route,
+    propose: (principal, command) => correction(env, principal, command),
     async read(read, previous, signal) {
       const query = execute({ op: 'request', read, previous })
       const { status, body } = await fetchPage(env, query, signal)
@@ -42,4 +43,20 @@ export async function fetchPage(env: Host.Env, query: unknown, signal: AbortSign
   } catch { status = 0 }
   signal.throwIfAborted()
   return { status, body }
+}
+
+async function correction(env: Host.Env, principal: string, command: unknown) {
+  const host = { source: source(env) ?? null, execution: { provider: env.MODEL_PROVIDER, model: env.MODEL }, timeout_ms: Host.chatPolicy.timeout_ms }
+  const reply = await Host.organization(env).desk({ policy: Host.deskPolicy(env), principal, automatic: Host.taskMember,
+    request: { kind: 'source_correction', host, command } })
+  if (!('ok' in reply)) throw new Error('Correction refused. Check current evidence, learning consent and pending review.')
+  return reply.ok
+}
+
+export async function review(env: Host.Env, principal: string, control: unknown, signal: AbortSignal) {
+  const reply = await correction(env, principal, { op: 'control', control }) as { query?: unknown }
+  if (!reply.query) return reply
+  const page = await fetchPage(env, reply.query, AbortSignal.any([signal, AbortSignal.timeout(Host.chatPolicy.timeout_ms)]))
+  signal.throwIfAborted()
+  return correction(env, principal, { op: 'verified', control, ...page })
 }

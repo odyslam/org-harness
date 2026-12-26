@@ -132,7 +132,7 @@ struct List {
     after: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, Eq, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Key {
     id: String,
@@ -299,6 +299,15 @@ impl Read {
         if matches!(self.selection, Selection::Page { .. }) {
             result["continuation"] = json!({"source":self.source,"session":self.session,"next":output.get("next"),"detail_inputs":inputs});
         }
+        if available && let Selection::Issue(key) = &self.selection {
+            result["observation"] = json!(Observation {
+                key: key.clone(),
+                session: self.session.clone(),
+                source: fingerprint(&self.source)?,
+                observed_at_ms,
+                digest: fingerprint(&result["output"]["records"])?,
+            });
+        }
         let required = serde_json::to_vec(&result)?.len();
         if required > bytes.get() {
             return Err(Error::BudgetExceeded {
@@ -307,5 +316,69 @@ impl Read {
             });
         }
         Ok(result)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Observation {
+    key: Key,
+    session: crate::SessionId,
+    source: String,
+    observed_at_ms: i64,
+    digest: String,
+}
+
+fn fingerprint(value: &impl Serialize) -> Result<String, Error> {
+    Ok(nanocode_digest::blake3(&serde_json::to_vec(value)?)
+        .to_hex()
+        .to_string())
+}
+
+impl Observation {
+    pub fn matches(
+        &self,
+        source: &Source,
+        session: &crate::SessionId,
+        id: &str,
+        updated: &str,
+    ) -> Result<bool, Error> {
+        Ok(self.source == fingerprint(source)?
+            && &self.session == session
+            && self.key.id == id
+            && self.key.updated_at == updated)
+    }
+
+    fn read(&self, source: &Source, record: &CatalogRecord) -> Result<Read, Error> {
+        if self.source != fingerprint(source)? {
+            return Err(Error::AccessDenied);
+        }
+        Ok(Read {
+            source: source.clone(),
+            session: self.session.clone(),
+            catalog: source.reviewed(record)?,
+            selection: Selection::Issue(self.key.clone()),
+        })
+    }
+
+    pub fn query(&self, source: &Source, record: &CatalogRecord) -> Result<Value, Error> {
+        Ok(self.read(source, record)?.query())
+    }
+
+    pub fn verify(
+        &self,
+        source: &Source,
+        record: &CatalogRecord,
+        status: u16,
+        body: &str,
+        bytes: NonZeroUsize,
+    ) -> Result<(), Error> {
+        let projected =
+            self.read(source, record)?
+                .project(status, body, self.observed_at_ms, bytes)?;
+        if projected["observation"] != json!(self) {
+            return Err(Error::RevisionConflict);
+        }
+        Ok(())
     }
 }

@@ -42,6 +42,23 @@ export function step(body: string, input: Item[], history: boolean) {
   }
   if (!history) throw new Error('Expected foreground turn')
   const prompt = JSON.stringify(input.findLast(item => item.role === 'user') ?? null)
+  if (prompt.includes('Check the operating reference')) {
+    if (!n) return call('memory_read', { id: 'release-method', space })
+    if (n === 1 && last.includes('planning board')) return call('github_issues_list', { limit: 5 })
+    if (n === 2) return call('github_issue_read', JSON.parse(last).detail_inputs[0])
+    if (n === 3 && last.includes('SOURCE_WORKING_DETAIL')) return call('org_propose_correction', {
+      visibility: 'organization', note_id: 'release-method', note_revision: 1, issue_id: 'I_method', updated_at: '2026-01-01T12:00:00Z',
+      conflict: 'Old lookup location', replacement: 'Consult the release record.', uncertainty: 'Check applicability outside releases.',
+    })
+    if (n === 4 && last.includes('proposed') && JSON.parse(last).memory_written === false) return answer('Private correction pending.')
+    throw new Error('Missing checked observation at ' + n)
+  }
+  if (prompt.includes('Where should I check')) {
+    if (/SOURCE_WORKING_DETAIL|I_method|Old lookup location/.test(body)) throw new Error('Private source reached another person')
+    if (!n && body.includes('Updated lookup')) return call('memory_read', { id: 'release-method', space })
+    if (n === 1 && JSON.parse(last).revision === 2) return answer(JSON.parse(last).state.note.document)
+    throw new Error('Missing published lookup')
+  }
   if (prompt.includes('Report the current team date')) {
     if (!n) return read()
     if (n === 1) return answer(JSON.parse(last).state.note.document)

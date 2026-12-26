@@ -5,8 +5,8 @@ export type Scope = { organization: string; principal: string; project: string }
 
 export type HistoryRead = { target_session: string; read: unknown }
 
-type ToolResult = { success: boolean; output: unknown }
-type ToolReply = ToolResult | { github_read: { read: unknown; revision: number } } | { history_read: HistoryRead }
+type ToolResult = { success: boolean; output: unknown; note_read?: unknown }
+type ToolReply = ToolResult | { source_correction: { draft: unknown; session: string } } | { github_read: { read: unknown; revision: number; grant?: object } } | { history_read: HistoryRead }
 
 export type Organization = { execute(command: unknown): Promise<unknown> }
 
@@ -21,7 +21,7 @@ type Manifest = {
 export async function connect(options: connect.Options): Promise<connect.ReturnType> {
   const scope = { ...options.scope }
   const session = options.session
-  let previous: unknown
+  let previous: unknown, note: unknown, issue: unknown
   const execute = async (command: unknown, signal?: AbortSignal): Promise<unknown> => {
     signal?.throwIfAborted()
     const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
@@ -63,13 +63,23 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
         call: async (name, input, signal, context) => {
           const reply = await execute({ op: 'tool', root_session_id: session, context, name, input }, signal) as ToolReply
           let result: ToolResult
+          if ('source_correction' in reply) {
+            if (!options.github?.propose || !issue || !note) throw new Error('Read the current memory and issue detail first.')
+            const { session, draft } = reply.source_correction
+            signal.throwIfAborted()
+            const output = await options.github.propose(scope.principal, { op: 'propose', proof: { ...issue, session, note }, draft })
+            signal.throwIfAborted()
+            return output
+          }
           if ('github_read' in reply) {
+            issue = undefined
             if (!options.github) throw new Error('GitHub transport is not installed')
             const { read, revision } = reply.github_read
             const response = await options.github.read(read, previous, signal)
             const check = await execute({ op: 'github_validate', revision }, signal) as { authorized?: boolean }
             if (check.authorized !== true) throw new Error('GitHub authorization was not confirmed')
             if ('continuation' in response) previous = response.continuation
+            if (response.observation && reply.github_read.grant) issue = { ...reply.github_read.grant, observation: response.observation }
             result = response
           } else if ('history_read' in reply) {
             if (!options.history) throw new Error('history transport is not installed')
@@ -77,7 +87,10 @@ export async function connect(options: connect.Options): Promise<connect.ReturnT
             result = await options.history.read(read, signal)
             const authorization = await execute({ op: 'history_validate', read: read.read }, signal) as { authorized?: boolean }
             if (authorization.authorized !== true) throw new Error('history authorization was not confirmed')
-          } else result = reply
+          } else {
+            result = reply
+            if (reply.note_read) note = reply.note_read
+          }
           if (!result.success) throw new Error(typeof result.output === 'string' ? result.output : JSON.stringify(result.output))
           return result.output
         },
@@ -95,7 +108,8 @@ export declare namespace connect {
     sourceEvent?: unknown
     github?: {
       source: unknown
-      read(read: unknown, previous: unknown, signal: AbortSignal): Promise<ToolResult & { continuation?: unknown }>
+      propose?(principal: string, command: unknown): Promise<unknown>
+      read(read: unknown, previous: unknown, signal: AbortSignal): Promise<ToolResult & { continuation?: unknown; observation?: unknown }>
     }
     history?: {
       bind(binding: unknown): Promise<void>

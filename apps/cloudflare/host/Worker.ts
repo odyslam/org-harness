@@ -68,6 +68,10 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   const organization = Host.organization(env)
   const desk = (request: unknown) => organization.desk({ policy, principal: who.principal, automatic: Host.taskMember, request })
   try {
+    if (op === 'source_correction') {
+      if (!('control' in operation) || Object.keys(operation).length !== 2) return json(400, { error: 'Correction control required' })
+      return json(200, await GitHub.review(env, who.principal, operation.control, request.signal))
+    }
     if (op === 'connection_learning') {
       if (!('control' in operation) || Object.keys(operation).length !== 2) return json(400, { error: 'Learning control required' })
       return json(200, await Host.learning(env, who).learn(who.principal, operation.control))
@@ -92,6 +96,7 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
     }
     if (op === 'memory_review' || op === 'conversation' || op === 'conversation_page' || op === 'conversation_send' || op === 'conversation_stop') return await deskChat(operation as ChatOperation, { env, desk })
   } catch (error) {
+    if (op === 'source_correction') return json(409, { error: 'Correction refused. Check the current note, source, account and review revision.' })
     if (op === 'connection_learning') return json(409, { error: 'Connection learning refused. Check the reviewed account, source learning switch, policy and revision.' })
     if (op === 'attention') return json(409, { error: 'Attention unavailable or refused. Check the reviewed source, limits and current revision.' })
     if (op === 'memory_review') return json(409, { error: 'Memory review unavailable or refused. Read the current state before retrying.' })

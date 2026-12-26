@@ -1014,10 +1014,43 @@ publication and action approval rules still apply. This integration has
 no issue mutation, comment or automatic retry. A separate, explicitly
 scheduled check can read listing metadata.
 
-An issue read can change a private brief or draft within the current job.
-It cannot by itself ground a correction in the hosted conversation reviewer.
-That path needs [verified human input](IDEAS.md#human-evidence). The sample
-below has separate consent and evidence. See the [learning boundary](IDEAS.md#remaining-work).
+## Source corrections
+
+With `source-learning` enabled, the foreground Worker can call
+`org_propose_correction` after reading an existing note and current issue
+detail in the same turn. A changed lookup procedure can be discovered
+during ordinary work. Nobody has to retype the observation. The [conversation
+reviewer](IDEAS.md#human-evidence) still requires human evidence for human
+instructions. Keep commitments, preferences and policy decisions with people.
+
+Use authenticated `POST /api` with `{"op":"source_correction","control":{"op":"read"}}`.
+One pending suggestion per member and project can be inspected at a time.
+The private record contains the proposed interpretation, uncertainty,
+conflict, note identity, issue reference and content digest. The source
+adapter supplies the reference separately from model arguments. Check
+the paraphrase for sensitive details and errors. Tool history remains private.
+
+1. Compare `pending.draft` with the original evidence and the current note.
+   Use `{"op":"discard","revision":1}` to drop the suggestion or clear a
+   blocked review. Use the actual revision from each response.
+2. Submit `edit` with a complete replacement for exactly the original note,
+   audience, revision and kind. Only observations, references and procedures
+   qualify. Supply evidence suitable for that audience. For example
+
+```json
+{"op":"source_correction","control":{"op":"edit","revision":1,"copy":{"audience":"organization","target":{"id":"release-method","revision":1},"kind":"reference","title":"Release reference","summary":"Updated lookup","document":"Check the release record for current status.","evidence":"Reviewed tracking procedure","uncertainty":"Applies to release status only."}}}
+```
+
+3. Inspect `pending.edited`. To approve that exact copy submit
+   `{"op":"source_correction","control":{"op":"approve","revision":2}}`.
+   Read the returned receipt and the note by ID. After interruption read
+   the review again before taking further action.
+
+Edit and approval each re-fetch the issue. A changed detail, denied read,
+stale membership, learning pause, catalog change or concurrent note edit
+prevents publication. The member supplies the public evidence wording.
+The private proposal, issue reference and transcript do not automatically
+enter the note. This approval grants no task, connector or messaging authority.
 
 ## Connection learning
 

@@ -11,6 +11,7 @@ use org_harness::{
     prompt::{HarnessPolicy, PolicyDecision, PolicyHooks, PolicyInvocation},
     tasks::{TaskAttempts, TaskBindingFactory, TaskChange, TaskTools},
 };
+use org_harness_desk::desk::learning::observation;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -619,6 +620,12 @@ pub async fn execute(
                     if history {
                         names.extend(["history_sessions".to_owned(), "history_query".to_owned()]);
                     }
+                    let correction = !attached
+                        && issues.is_some()
+                        && brain.desk().load().await?.learning_enabled;
+                    if correction {
+                        names.push(observation::TOOL.to_owned());
+                    }
                     if issues.is_some() {
                         names.extend([github::LIST.to_owned(), github::READ.to_owned()]);
                     }
@@ -632,6 +639,9 @@ pub async fn execute(
                     }).collect::<Vec<_>>();
                     if history {
                         definitions.extend(remote::definitions());
+                    }
+                    if correction {
+                        definitions.push(observation::definition());
                     }
                     if let Some((_, _, catalog)) = issues {
                         definitions.extend(catalog.capabilities.into_iter().map(|c| json!(c.tool)));
@@ -685,6 +695,15 @@ pub async fn execute(
                     input,
                 } => {
                     before(&policy, &root_session_id, &context).await?;
+                    if name == observation::TOOL {
+                        if attached
+                            || issues.is_none()
+                            || !brain.desk().load().await?.learning_enabled
+                        {
+                            return Err(Error::AccessDenied);
+                        }
+                        return Ok(json!({"source_correction":{"draft":input,"session":session}}));
+                    }
                     if matches!(name.as_str(), github::LIST | github::READ) {
                         let (source, record, _) = issues.ok_or(Error::AccessDenied)?;
                         let read = github::Read::prepare(
@@ -695,8 +714,14 @@ pub async fn execute(
                             input,
                             limits.page_items,
                         )?;
+                        let grant = if !attached && name == github::READ {
+                            let state = brain.desk().load().await?;
+                            state.learning_enabled.then_some(json!({"epoch":state.learning_epoch,"membership":current.revision,"pin":record.pin()?}))
+                        } else {
+                            None
+                        };
                         return Ok(
-                            json!({"github_read":{"revision":current.revision,"read":read}}),
+                            json!({"github_read":{"revision":current.revision,"read":read,"grant":grant}}),
                         );
                     }
                     if history && name == "history_sessions" {
@@ -732,7 +757,14 @@ pub async fn execute(
                         )
                         .await
                         .map_err(|error| Error::InvalidInput(error.to_string()))?;
-                    Ok(json!({"success":output.success,"output":output.output.structured_result()}))
+                    let mut reply = json!({"success":output.success,"output":output.output.structured_result()});
+                    if !attached && issues.is_some() && name == "memory_read" && output.success {
+                        let record: Value = serde_json::from_str(
+                            reply["output"].as_str().ok_or(Error::InvalidRecord)?,
+                        )?;
+                        reply["note_read"] = json!({"space":record["space"],"id":record["id"],"revision":record["revision"],"session":session,"membership":current.revision});
+                    }
+                    Ok(reply)
                 }
                 SessionCommand::TaskChange { revision, change } => {
                     let now = i64::try_from(nanocode_platform::unix_millis())

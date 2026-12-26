@@ -36,6 +36,12 @@ export async function request(input: Request) {
     const issues = { totalCount: 2, pageInfo: { hasNextPage: next, endCursor: next ? 'checkpoint' : null }, nodes: [next ? issue : closed] }
     return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', issues } } })
   }
+  if (variables.first === 5 || variables.number === 23) {
+    const entry = { ...issue, id: 'I_method', number: 23, url: 'https://github.com/example/product/issues/23', title: 'Process update' }
+    const data = variables.number === 23 ? { issue: { ...entry, body: 'SOURCE_WORKING_DETAIL Check the release record instead of the planning board.' } }
+      : { issues: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [entry] } }
+    return Response.json({ data: { viewer: { id: 'U_owner', login: 'operator' }, node: { id: 'R_product', nameWithOwner: 'example/product', ...data } } })
+  }
   const n = ++calls
   const item = n >= 3 ? { ...issue, updatedAt: update } : issue
   let result

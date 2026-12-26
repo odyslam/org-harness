@@ -16,8 +16,8 @@ model responses.
 - [How a decision travels through the stack](docs/FOUNDATION.md#how-a-decision-travels)
   explains the Rust, nanocode and host boundaries.
 - [Capability ledger](docs/IDEAS.md) maps each checked contract to evidence.
-  [Two gaps](docs/IDEAS.md#remaining-work) still require manual follow-through
-  after a source contradicts memory or an action resolves during a task.
+  [Source corrections](docs/CLOUDFLARE.md#source-corrections) turn a checked
+  discovery into a private proposal for a member to review.
   [Organizational week](docs/IDEAS.md#organizational-week) defines the next
   business test, including independent work, handoff quality and cost.
   [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.

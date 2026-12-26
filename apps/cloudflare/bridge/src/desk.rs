@@ -35,6 +35,10 @@ pub enum Request {
     /// Admits at most one runnable task for a host-run turn.
     TaskAdmit {},
     TaskActive {},
+    SourceCorrection {
+        host: Box<org_harness_desk::desk::attention::Host>,
+        command: Box<org_harness_desk::desk::learning::observation::Command>,
+    },
     ConnectionLearning {
         host: Box<org_harness_desk::desk::attention::Host>,
         command: Box<org_harness_desk::desk::learning::Command>,
@@ -99,6 +103,14 @@ pub async fn execute(sql: Arc<dyn Sql + Send + Sync>, command: Command) -> Resul
             .foreground_binding(&command.principal, &session)
             .await
             .and_then(|binding| Ok(serde_json::to_value(binding)?)),
+        Request::SourceCorrection {
+            host,
+            command: correction,
+        } => Ok(
+            Box::pin(team.source_correction(&command.principal, *host, *correction))
+                .await
+                .map_err(|_| Error::AccessDenied)?,
+        ),
         Request::ConnectionLearning {
             host,
             command: learning,

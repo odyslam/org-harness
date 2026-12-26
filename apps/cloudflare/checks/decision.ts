@@ -229,6 +229,31 @@ export async function verifyDecision({ api, owner, member, editor, legal, accoun
   Assert.equal(snapshot.actions.length, 1)
   Assert.equal(snapshot.actions[0].state.status, 'pending_review')
   Assert.equal(snapshot.task_attempts.length, 0)
+  const method = { ...note, id: 'release-method', request: 'method-v1', title: 'Release reference', document: 'Check the planning board.' }
+  await api(method)
+  const correction = (control: object, identity = owner, status = 200) => api({ op: 'source_correction', control }, identity, status)
+  Assert.match(await ask(await create(), 'discover', 'Check the operating reference against the current source.'), /Private correction pending/)
+  const proposed = await correction(read)
+  Assert.equal(proposed.status, 'proposed')
+  Assert.equal(proposed.pending.proof.observation.key.id, 'I_method')
+  Assert.ok(!JSON.stringify(proposed).includes('SOURCE_WORKING_DETAIL'))
+  Assert.equal((await correction(read, member)).status, 'idle')
+  await correction({ op: 'approve', revision: proposed.revision }, owner, 409)
+  await correction({ op: 'propose', draft: proposed.pending.draft }, owner, 409)
+  const replacement = { title: 'Release reference', summary: 'Updated lookup', document: 'Check the release record for current status.',
+    evidence: 'Reviewed change in release tracking', uncertainty: 'Release team only', target: { id: method.id, revision: 1 }, kind: 'reference', audience: 'organization' }
+  const editMethod = { op: 'edit', revision: proposed.revision, copy: replacement }
+  await correction({ ...editMethod, copy: { ...replacement, audience: 'personal' } }, owner, 409)
+  const saved = await correction(editMethod)
+  Assert.equal((await api({ ...lookup, id: method.id }, member)).revision, 1)
+  await restart()
+  const approveMethod = { op: 'approve', revision: saved.revision }
+  await correction(approveMethod, member, 409)
+  const published = await correction(approveMethod)
+  Assert.equal(published.receipt.revision, 2)
+  await correction(approveMethod, owner, 409)
+  Assert.equal(await ask(await create(member), 'lookup', 'Where should I check release status?', member), replacement.document)
+  console.log('PASS correction: foreground source discovery, private proposal, exact approved revision after restart, peer sees only reviewed guidance')
   const team = await api({ op: 'team' })
   await api({ op: 'team_set', revision: team.revision, principal: 'member', membership: { status: 'revoked' } })
   await api(lookup, member, 401)

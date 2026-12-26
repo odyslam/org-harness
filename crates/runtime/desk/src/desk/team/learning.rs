@@ -1,3 +1,4 @@
+pub mod observation;
 mod review;
 use super::{
     source::{self, Host, digest},
