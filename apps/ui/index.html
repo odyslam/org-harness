@@ -16,8 +16,7 @@
 <body>
 <div class="rail">
   <nav aria-label="Views">
-    <button type="button" id="view-inbox" aria-label="Inbox" title="Inbox"><span data-icon="inbox"></span><span id="unread" hidden></span></button>
-    <button type="button" id="view-all" aria-label="All chats" title="All chats"><span data-icon="chats"></span></button>
+    <button type="button" class="rail-tab on" id="view-all" aria-label="All chats" title="All chats" aria-pressed="true"><span data-icon="chats"></span></button>
     <button type="button" class="rail-tab" id="view-workflows" aria-label="Workflows" title="Workflows" aria-pressed="false"><span data-icon="flow"></span></button>
     <button type="button" class="rail-tab" id="view-memories" aria-label="Memories" title="Memories" aria-pressed="false"><span data-icon="memory"></span></button>
   </nav>
@@ -28,7 +27,7 @@
 </div>
 <aside class="sidebar" id="sidebar">
   <header class="side-head">
-    <h2 id="view-title">Inbox</h2>
+    <h2 id="view-title">All chats</h2>
     <button class="icon" type="button" id="search-toggle" aria-label="Search chats" title="Search chats" data-icon="search"></button>
     <button class="icon" type="button" id="new-chat" aria-label="New chat" title="New chat" data-icon="compose"></button>
     <button class="icon" type="button" id="hide-side" aria-label="Hide sidebar" title="Hide sidebar" data-icon="panel"></button>

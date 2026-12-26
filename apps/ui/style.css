@@ -33,7 +33,6 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .rail-tab { position: relative; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; color: #565A5A; }
 .rail-tab:hover { background: #E7E8E8; } .rail-tab.on { background: #E0E1E1; color: var(--text); } .rail-tab svg { width: 21px; height: 21px; }
-#unread { position: absolute; top: -5px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; line-height: 19px; text-align: center; }
 
 .sidebar { flex: none; width: 300px; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .side-head { display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 10px 0 20px; }

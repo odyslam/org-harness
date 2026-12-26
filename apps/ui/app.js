@@ -3,7 +3,6 @@
 const $ = selector => document.querySelector(selector);
 const node = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text !== undefined) e.textContent = text; return e; };
 const ICONS = {
-  inbox: '<path d="M3.5 13.5 6 5.5h12l2.5 8V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   compose: '<path d="M12 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-6M18 3.5l2.5 2.5-8 8-3.5 1 1-3.5z"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
@@ -37,7 +36,6 @@ let spaces = [];          // {id, name, goal, state, role, can_manage, members} 
 let current = null;       // selected session ID; null is an unsaved new chat
 let host = {enabled: false};
 let pending = null;       // the submission in flight or unconfirmed; retries reuse its IDs
-let view = 'inbox', held = null; // held: why the open chat was in the inbox, so reading it does not make it vanish
 let member = '', query = '', spacesEnabled = false, owner = false;
 let plan = null;          // the owner's last `settings` reply: the model plan the desk host configured and its sign-in state
 let sending = false, ready = false, reviewed = null, problem = null, authGeneration = 0;
@@ -58,7 +56,6 @@ function listed() { const name = new URLSearchParams(location.search).get('view'
 const showLink = (replace = false) => { const href = listing ? listLink(listing) : linkOf(current); if (location.pathname + location.search !== href) history[replace ? 'replaceState' : 'pushState'](null, '', href); };
 let missing = linked();   // the chat or space the address names that is not open: still loading, or unavailable to this member
 let listing = listed();   // the list page shown in place of a chat, if any
-if (listing) view = 'all'; // whose sidebar holds the same lists
 
 // Pins and read markers are display state for this browser. They hold IDs only, never message text.
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
@@ -68,7 +65,7 @@ let pins = stored('chat-pins', []), seen = stored('chat-seen', null);
 
 function lock() {
   authGeneration++; token = null; sessionStorage.removeItem('desk-token');
-  chats = []; spaces = []; current = null; missing = null; listing = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; held = null; reviewed = null; host = {enabled: false}; member = ''; query = '';
+  chats = []; spaces = []; current = null; missing = null; listing = null; pending = null; $('#dialog').close?.(); $('#dialog').replaceChildren(); sending = false; ready = false; spacesEnabled = false; reviewed = null; host = {enabled: false}; member = ''; query = '';
   owner = false; plan = null; planLink = null; planProblem = null; planBusy = false; planConfirm = null; planCode = ''; clearTimeout(planTimer);
   $('#message').value = ''; $('#search').value = ''; problem = 'Access expired. Open a fresh private desk URL.';
   render();
@@ -110,16 +107,6 @@ async function spaceTurns(id, known = []) {
   }
 }
 const isUnread = chat => !chat.parent && chat.session !== current && chat.turns.length > 0 && !isRunning(chat) && seen?.[chat.session] !== chat.turns.at(-1).request;
-// The inbox holds only what wants attention: failed replies and mentions, then new messages, then work in progress.
-function inboxGroup(chat) {
-  const last = chat.turns.at(-1), unread = isUnread(chat);
-  if (!last) return null;
-  if (last.state.status === 'interrupted' && last.state.reason !== 'cancelled') return 'needs';
-  const fresh = unread ? chat.turns.slice(chat.turns.findIndex(t => t.request === seen?.[chat.session]) + 1) : [];
-  if (member && fresh.some(t => t.sender && t.sender !== member && t.prompt.toLowerCase().includes(`@${member.toLowerCase()}`))) return 'needs';
-  if (unread) return 'new';
-  return isRunning(chat) || hasLiveThreads(chat) ? 'working' : null;
-}
 function markSeen() {
   const last = lastTurn();
   if (!last || isRunning(chatOf(current)) || document.hidden || seen?.[current] === last.request) return;
@@ -141,7 +128,7 @@ async function loadChats(quiet = false) {
     if (!token) return;
     spacesEnabled = Array.isArray(snapshot.spaces); spaces = snapshot.spaces || []; chats = [...loaded, ...shared.filter(Boolean)]; sortChats(); ready = true;
     if (current?.startsWith('space:') && !chatOf(current)) { missing = current; current = null; } // removed from that space: say so, open nothing else
-    if (missing && chatOf(missing)) { held = inboxGroup(rootOf(chatOf(missing))); current = missing; missing = null; reviewed = null; }
+    if (missing && chatOf(missing)) { current = missing; missing = null; reviewed = null; }
     if (!seen) { seen = Object.fromEntries(chats.filter(c => c.turns.length).map(c => [c.session, c.turns.at(-1).request])); store('chat-seen', seen); }
     problem = null;
   } catch (error) { problem = error.message; }
@@ -158,8 +145,6 @@ async function loadChat(session, space) {
 }
 async function openChat(session) {
   if (pending) return;
-  const root = rootOf(chatOf(session));
-  if (root !== rootOf(chatOf(current))) held = root ? inboxGroup(root) : null;
   current = session; missing = null; listing = null; reviewed = null; problem = null; showLink(); render(true); $('#message').focus();
   if (!session) return;
   try { await loadChat(session); } catch (error) { problem = error.message; }
@@ -389,8 +374,8 @@ function row(chat, where) {
   if (isRunning(chat)) { const s = node('span', 'spin'); s.title = 'Agent is working'; wrap.append(s); }
   else if (chat.parent) wrap.append(node('span', `state${failed ? ' failed' : ''}`, failed ? 'Failed' : 'Done'));
   if (!threads.length) return [wrap];
-  // Threads start open in the full list and closed in the inbox and search.
-  const tree = view === 'all' && !query.trim(), open = tree ? !folded.includes(chat.session) : unfolded.includes(chat.session);
+  // Threads start open in the list and closed in search.
+  const tree = !query.trim(), open = tree ? !folded.includes(chat.session) : unfolded.includes(chat.session);
   const toggle = button('', () => {
     if (tree) { folded = toggled(folded, chat.session); store('chat-folded', folded); } else { unfolded = toggled(unfolded, chat.session); store('chat-unfolded', unfolded); }
     renderSidebar();
@@ -419,16 +404,6 @@ function appLink(a, href) {
 }
 function section(title, action) { const head = node('div', 'section'); head.append(node('span', undefined, title), node('span', 'line')); if (action) head.append(action); return head; }
 
-const GROUPS = [['needs', 'Needs you'], ['new', 'New'], ['working', 'Working'], ['open', 'Open']];
-function renderInbox(list) {
-  const active = rootOf(chatOf(current));
-  const placed = chats.filter(c => !c.parent).map(c => [c, c === active ? held || inboxGroup(c) || 'open' : inboxGroup(c)]);
-  for (const [key, title] of GROUPS) {
-    const members = placed.filter(([, group]) => group === key).map(([c]) => c);
-    if (members.length) list.append(section(title), ...members.flatMap(c => row(c)));
-  }
-  if (ready && !placed.some(([, group]) => group && group !== 'open')) list.append(node('div', 'none', 'You are all caught up.'));
-}
 function renderAll(list) {
   const roots = chats.filter(c => !c.parent), pinned = roots.filter(c => pins.includes(c.session)), rest = roots.filter(c => !pins.includes(c.session));
   const alone = rest.filter(c => !spaceOf(c.space));
@@ -450,11 +425,7 @@ function renderSidebar() {
   if (needle) {
     const found = chats.filter(c => [titleOf(c), ...c.turns.flatMap(t => [t.prompt, t.state.answer || ''])].join('\n').toLowerCase().includes(needle));
     list.append(...found.flatMap(c => row(c, c.parent && titleOf(rootOf(c))))); if (!found.length) list.append(node('div', 'none', 'No matches'));
-  } else if (view === 'inbox') renderInbox(list); else renderAll(list);
-  $('#view-title').textContent = view === 'inbox' ? 'Inbox' : 'All chats';
-  for (const name of ['inbox', 'all']) { const tab = $(`#view-${name}`); tab.className = `rail-tab${view === name ? ' on' : ''}`; tab.setAttribute('aria-pressed', String(view === name)); }
-  const count = chats.filter(c => ['needs', 'new'].includes(inboxGroup(c))).length;
-  $('#unread').hidden = !count; $('#unread').textContent = count || '';
+  } else renderAll(list);
   $('#me').textContent = member.slice(0, 1).toUpperCase(); $('#me').title = member;
   $('#view-team').hidden = !owner;
 }
@@ -829,16 +800,16 @@ $('#composer').addEventListener('submit', e => {
 $('#new-chat').addEventListener('click', () => openChat(null));
 // Opens what the address names, the way a pasted link does: after back and forward, and for links inside the app.
 function route() {
-  if (document.body.dataset.page) $('#view-inbox').click(); // leave Workflows or Memories for the chat
+  if (document.body.dataset.page) $('#view-all').click(); // leave Workflows or Memories for the chat
   const target = linked(), list = listed();
-  if (list) { current = null; missing = null; listing = list; held = null; view = 'all'; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); render(true); return; }
-  if (target && !chatOf(target)) { current = null; listing = null; missing = target; held = null; render(true); return; }
+  if (list) { current = null; missing = null; listing = list; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); render(true); return; }
+  if (target && !chatOf(target)) { current = null; listing = null; missing = target; render(true); return; }
   openChat(target);
 }
 function navigate(href) { if (pending) return; history.pushState(null, '', href); route(); }
 addEventListener('popstate', () => { if (pending) showLink(); else route(); }); // stay with a message in flight
 appLink($('#crumb'), listLink('chats'));
-for (const name of ['inbox', 'all']) $(`#view-${name}`).addEventListener('click', () => { view = name; query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
+$('#view-all').addEventListener('click', () => { query = $('#search').value = ''; $('#search').hidden = true; showSidebar(true); renderSidebar(); });
 $('#model').addEventListener('click', showPlan);
 $('#members').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });
 $('#share').addEventListener('click', () => { const space = currentSpace(); if (space) showSpace(space); });

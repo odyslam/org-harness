@@ -96,7 +96,7 @@
 
   function show(on) {
     open = on; page.hidden = !on; document.body.dataset.page = on ? 'workflows' : '';
-    if (on) document.getElementById('sidebar').hidden = true; // Leaving goes through Inbox or All chats, which show the sidebar again.
+    if (on) document.getElementById('sidebar').hidden = true; // Leaving goes through All chats, which shows the sidebar again.
     document.querySelector('.chat').hidden = on;
     tab.classList.toggle('on', on); tab.setAttribute('aria-pressed', String(on));
     clearInterval(timer);
@@ -104,10 +104,10 @@
   }
   setIcon(tab.querySelector('[data-icon]'), 'flow');
   tab.addEventListener('click', () => show(true));
-  for (const id of ['view-inbox', 'view-all']) document.getElementById(id).addEventListener('click', () => { if (open) show(false); });
+  document.getElementById('view-all').addEventListener('click', () => { if (open) show(false); });
   page.querySelector('.wf-refresh').addEventListener('click', load);
   // Reloading the tab keeps this page open.
   tab.addEventListener('click', () => sessionStorage.setItem('desk-page', 'workflows'));
-  for (const id of ['view-inbox', 'view-all']) document.getElementById(id).addEventListener('click', () => sessionStorage.removeItem('desk-page'));
+  document.getElementById('view-all').addEventListener('click', () => sessionStorage.removeItem('desk-page'));
   if (sessionStorage.getItem('desk-page') === 'workflows') show(true);
 })();
