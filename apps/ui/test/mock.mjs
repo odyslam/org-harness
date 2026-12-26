@@ -45,7 +45,9 @@ function snapshot(principal) {
     scope: { organization: 'personal', principal, project: member.membership.project },
   }
   return { actions: [], background_error: null, delivery: 'disconnected', desk, hand: null, hand_host: null, max_bytes: 16777216, mode: 'local_rules', now_ms: Date.now(),
-    member: { directory_revision: 6, membership: member.membership, owner: member.owner, principal },
+    // The hosted Worker adds `email`; see Worker.ts deskApi.
+    member: { directory_revision: 6, membership: member.membership, owner: member.owner, principal, name: state.names[principal] ?? null, email: member.email },
+    people: { ...state.names },
     // The hosted Worker sets `foreground`; see Worker.ts deskApi.
     foreground: { enabled: true, backend: 'claude', model: MODEL },
     model_review: { enabled: false }, reviewed_copies: [], spaces, task_attempts: [], task_worker: { enabled: false }, tasks: [], visible_attention: [] }
@@ -124,6 +126,13 @@ const handlers = {
     if (role) s.members.push({ principal, role })
     s.members.sort((a, b) => a.principal.localeCompare(b.principal))
     return { ok: true, revision: ++s.revision }
+  },
+  // As Organization::set_name: whitespace collapses, empty clears, at most 64 characters.
+  profile_set: (p, { name }) => {
+    const clean = name.split(/\s+/).filter(Boolean).join(' ')
+    if ([...clean].length > 64) refuse('invalid input: a name is at most 64 characters')
+    if (clean) state.names[p] = clean; else delete state.names[p]
+    return { name: state.names[p] ?? null, revision: 7 }
   },
   workflows: () => ({ now_ms: Date.now(), workflows: state.workflows }),
   workflow_set: (p, { id, enabled, revision }) => {

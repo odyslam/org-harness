@@ -151,6 +151,44 @@ async fn call(tools: &[FunctionTool], name: &str, input: Value) -> Result<(bool,
 }
 
 #[test]
+fn members_name_only_themselves_and_revoked_names_stay_hidden() -> Result {
+    runtime()?.block_on(async {
+        let (_, directory) = founders().await?;
+        let before = directory.load().await?;
+        // A directory saved before names existed loads, and one without names stores none.
+        assert!(!serde_json::to_string(&before)?.contains("names"));
+        let mut organization = before.clone();
+        organization.set_name(&who("alice"), "  Alice \n Liddell ")?;
+        organization.set_name(&who("bob"), "Bob")?;
+        assert!(
+            organization
+                .set_name(&who("carol"), &"é".repeat(65))
+                .is_err()
+        );
+        organization.set_name(&who("carol"), &"é".repeat(64))?;
+        assert!(organization.set_name(&who("stranger"), "Eve").is_err());
+        organization.set_name(&who("bob"), "")?;
+        let saved = directory.save(&organization).await?;
+        let reloaded = directory.load().await?;
+        assert_eq!(reloaded.revision, saved.revision);
+        assert_eq!(
+            reloaded.names.get(&who("alice")).map(String::as_str),
+            Some("Alice Liddell")
+        );
+        assert!(!reloaded.names.contains_key(&who("bob")));
+        let mut organization = reloaded;
+        organization.set_member(&who("owner"), who("alice"), Membership::Revoked)?;
+        let visible = organization.active_names();
+        assert_eq!(
+            visible.keys().map(|p| p.as_str()).collect::<Vec<_>>(),
+            ["carol"]
+        );
+        assert!(organization.set_name(&who("alice"), "Back").is_err());
+        Ok(())
+    })
+}
+
+#[test]
 fn any_member_creates_spaces_that_owners_manage_archive_and_delete() -> Result {
     runtime()?.block_on(async {
         let (_, directory) = founders().await?;

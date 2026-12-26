@@ -177,7 +177,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const latest = JSON.stringify(payload.input.filter((item: { role?: string }) => item.role === 'user').at(-1))
       if (/Inspect authorized context|Continue with the reviewed note|github_issues_list|PRIVATE_/.test(body)) throw new Error('Space agent received private context')
       if (!latest.includes("s last message for everyone in the space") ||
-          (latest.includes('what should we check first') && !latest.includes('owner: Context line from member'))) throw new Error('Space prompt lost the conversation')
+          (latest.includes('what should we check first') && !(latest.includes('owner: Context line from member') && latest.includes('Answer Ody Lam (@member)')))) throw new Error('Space prompt lost the conversation')
       if (latest.includes('SPACE_FAIL')) throw new Error('Synthetic provider failure')
       if (latest.includes('SPACE_HOLD')) { await new Promise<void>(resolve => { release = resolve }); release = undefined }
       return Provider.response(null, 'codex', 'Space answer')

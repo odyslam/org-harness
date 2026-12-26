@@ -1007,6 +1007,10 @@ Object class names are stable.
   unknown. Configured is not the same as allowed by Access, and seen is not online.
   The directory keeps only those days, never pages, operations, times or devices.
   The owner opens it from the people button in the chat client's rail.
+- **Personal settings:** any member sets their own display name with the shared
+  desk's `profile_set`; see [Display names](LOCAL-DESK.md#display-names). The
+  Worker adds the member's Access email to `snapshot.member`, and the chat
+  client's Settings dialog shows it with a sign-out link to Access's logout path.
 - **Controls:** authenticated JSON POST `/api` runs the existing Rust handler
   through `Organization.desk()`.
 - **Chat client:** the build bundles the `apps/ui` files (`host/ui.mjs`). After

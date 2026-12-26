@@ -108,5 +108,5 @@ export function scenario(now) {
     ],
   }
 
-  return { chats, spaces, workflows, memories, candidates, sources, tasks, signIns: { observed_since: new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10) } }
+  return { chats, spaces, workflows, memories, candidates, sources, tasks, names: {}, signIns: { observed_since: new Date(now - 30 * 24 * HOUR).toISOString().slice(0, 10) } }
 }

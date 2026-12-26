@@ -21,6 +21,7 @@ const refusals = Object.keys(rustOps(read('crates/core/harness/src/spaces.rs'), 
 
 // Fields the credential-free local desk cannot produce, with the source line that adds each.
 const HOSTED = {
+  'snapshot.member.email': ['string', 'apps/cloudflare/host/Worker.ts', 'snapshot.member.email = who.email'],
   'snapshot.foreground.backend': ['string', 'apps/cloudflare/host/Worker.ts', 'foreground = { enabled: true, backend'],
   'snapshot.foreground.model': ['string', 'apps/cloudflare/host/Worker.ts', 'foreground = { enabled: true, backend: env.MODEL_PROVIDER, model'],
   'conversation.host.backend': ['string', 'apps/cloudflare/host/Worker.ts', 'enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL,'],

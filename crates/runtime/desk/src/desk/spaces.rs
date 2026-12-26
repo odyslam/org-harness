@@ -687,13 +687,21 @@ pub async fn agent_prompt(
             policy.request_bytes,
         )
         .await?;
+    // A member who chose a display name appears by it, with the principal they are mentioned by.
+    let names = org.active_names();
+    let label = |principal: &PrincipalId| {
+        names.get(principal).map_or_else(
+            || principal.as_str().to_owned(),
+            |name| format!("{name} (@{})", principal.as_str()),
+        )
+    };
     let mut lines = std::collections::VecDeque::new();
     for message in page.messages.iter().filter(|m| m.seq <= seq) {
         if Some(&message.request) == previous {
             lines.clear();
             continue;
         }
-        lines.push_back(format!("{}: {}", message.sender.as_str(), message.text));
+        lines.push_back(format!("{}: {}", label(&message.sender), message.text));
     }
     let head = format!(
         "You are the agent in the shared space \"{}\" (goal: {}). Colleagues talk to each other here and mention @agent when they want you. These are their messages since your last reply, oldest first:\n\n",
@@ -701,7 +709,7 @@ pub async fn agent_prompt(
     );
     let tail = format!(
         "\n\nAnswer {}'s last message for everyone in the space.",
-        sender.as_str()
+        label(sender)
     );
     let budget = policy.request_bytes.get();
     loop {

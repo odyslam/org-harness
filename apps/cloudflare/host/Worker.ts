@@ -55,12 +55,14 @@ function access(env: Env) {
 // The UTC day each teammate's sign-in was last stored from this isolate, so the directory is written at most once a day per isolate.
 const signedInToday = new Map<string, string>()
 
-async function principal(request: Request, env: Env): Promise<Member | null> {
+type SignedIn = Member & { email: string }
+
+async function principal(request: Request, env: Env): Promise<SignedIn | null> {
   const identity = await access(env).verify(request.headers.get('cf-access-jwt-assertion'))
   if (!identity) return null
   const directory = Host.directory(env)
   const owner = await directory.member(identity.email)
-  if (owner) return owner
+  if (owner) return { ...owner, email: identity.email }
   const teammate = configured(env, identity.email)
   const day = new Date().toISOString().slice(0, 10)
   if (teammate && signedInToday.get(identity.email) !== day) {
@@ -68,7 +70,7 @@ async function principal(request: Request, env: Env): Promise<Member | null> {
     try { await directory.signedIn(identity.email); signedInToday.set(identity.email, day) }
     catch (error) { console.error('sign-in record failed:', error instanceof Error ? error.message.slice(0, 200) : 'error') }
   }
-  return teammate
+  return teammate && { ...teammate, email: identity.email }
 }
 
 function teammates(env: Env): [string, Member][] {
@@ -202,16 +204,18 @@ async function deskApi(request: Request, options: deskApi.Options): Promise<Resp
   }
   if (live) for (const message of (reply.ok as { messages: { request: string; reply?: unknown }[] }).messages)
     if (message.request === live.request) message.reply = { status: 'running', stage: live.state.stage, partial: live.state.partial }
+  // Chat runs on this host for every member, so the snapshot says so. Access verified the member's email.
   if (op === 'snapshot') {
-    // Chat runs on this host for every member, so the snapshot says so.
-    (reply.ok as Record<string, unknown>).foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
-    await waitingTeammates(reply.ok as { spaces?: SpaceView[] }, { env, organization, policy })
+    const snapshot = reply.ok as { foreground: unknown; member: Record<string, unknown>; spaces?: SpaceView[] }
+    snapshot.foreground = { enabled: true, backend: env.MODEL_PROVIDER, model: env.MODEL }
+    snapshot.member.email = who.email
+    await waitingTeammates(snapshot, { env, organization, policy })
   }
   return json(200, reply.ok)
 }
 
 declare namespace deskApi {
-  type Options = { env: Env; who: Member; url: URL }
+  type Options = { env: Env; who: SignedIn; url: URL }
 }
 
 async function admit(who: Member, options: admit.Options): Promise<boolean> {
@@ -283,7 +287,7 @@ declare namespace deskChat {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
-    let who: Member | null
+    let who: SignedIn | null
     try {
       // Only the token that the Access edge adds is accepted from outside. A client-sent bearer is never trusted.
       who = await principal(request, env)

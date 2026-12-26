@@ -250,7 +250,7 @@ The mock serves the same top-level files the host Worker bundles and answers
 `POST /api` as the hosted Worker does. Chat is on, and `@agent` mentions in
 spaces get replies. Its fixtures cover private chats, spaces with members and
 `@agent` replies, a viewer and an archived space, workflows, activity, memories,
-teammates, and failed, refused and empty states. The browser tests in
+teammates, display names, and failed, refused and empty states. The browser tests in
 `apps/ui/test/ui.spec.mjs` save one screenshot per main state to
 `output/ui-test/screens`.
 
@@ -296,6 +296,18 @@ the open space every second and other spaces every few seconds by polling.
 To try it with two people, the owner adds a member with `team_set` and issues
 their link with `team_invite`, then each person opens the preview URL with their
 own `#token=`.
+
+### Display names
+
+Each active member sets their own display name with `profile_set {name}`; an
+empty name clears it. The organization directory stores names with members, so
+the local desk and the hosted Worker behave the same. Whitespace collapses to
+single spaces and a name holds at most 64 characters. `snapshot` returns the
+caller's `member.name` and `people`, the names of active members by principal.
+A revoked member's name stays stored but is no longer shown. The chat client
+shows these names for space members, senders, mentions and teammates, and falls
+back to the principal ID. Principals stay the identity for mentions, roles and
+grants.
 
 ### Archive and reopen
 
@@ -442,9 +454,10 @@ reply with `space_stop {space, request}`.
 The agent runs in the space's own session, created on the first mention, with
 the space's account, organization memory and the space's notes, never a member's
 private memory, preferences, transcripts or connectors. Its prompt holds the
-colleagues' messages since its last reply. The harness records the sender of each
-turn and rechecks, before every provider request and tool call, that the sender
-is still an active member and a contributor of the open space; removing or
+colleagues' messages since its last reply, each labeled with the sender's
+[display name](#display-names) and principal, or the principal alone. The
+harness records the sender of each turn and rechecks, before every provider
+request and tool call, that the sender is still an active member and a contributor of the open space; removing or
 revoking them stops the reply. The desk runs one model turn at a time, so a
 mention during another reply posts as `unavailable` with reason `busy`; mention
 again when it finishes. The [host Worker](CLOUDFLARE.md#hosted-workspace-api)

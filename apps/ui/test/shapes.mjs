@@ -3,7 +3,7 @@
 // `contract.test.mjs` then requires every mock reply to fit the recorded shape of its op.
 
 // Objects keyed by IDs rather than field names. Their keys are recorded as `*`.
-const MAPS = [/\.desk\.(candidates|sources|attention|reminders|coverage|source_revisions)$/, /\.sweep\.(source_revisions|coverage)$/, /^team\.members$/]
+const MAPS = [/\.desk\.(candidates|sources|attention|reminders|coverage|source_revisions)$/, /\.sweep\.(source_revisions|coverage)$/, /^team\.members$/, /^snapshot\.people$/]
 const kind = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v
 
 // Path to {types, count, objects}: how often the path was set, with which types, and how many of those were field objects.

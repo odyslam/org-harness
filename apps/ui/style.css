@@ -165,3 +165,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .picked { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .picked svg { width: 15px; height: 15px; color: var(--accent); }
 .partial { margin: 2px 0 0; color: var(--muted); } .partial summary { cursor: pointer; font-size: 14px; } .partial[open] .reply { margin-top: 8px; color: var(--text); }
+.dialog-head + .dialog-form { margin-top: 16px; }
+.dialog-form input[readonly] { color: var(--muted); background: var(--side); }
+#me { border: 0; padding: 0; } #me:hover { filter: brightness(0.95); }
+.settings-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; } .settings-actions a { margin-right: auto; text-decoration: none; }
