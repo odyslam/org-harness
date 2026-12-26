@@ -9,8 +9,11 @@ installed pin, license and an actual consumer before adding a primitive.
 - Reuse nanocode for inference, durability, hands, credentials and hosting.
   Put missing generic primitives upstream. Keep one inference loop.
 - Keep memory, context, learning, tasks and approvals in portable Rust.
-  TypeScript authenticates, routes and marshals. Keep the desk and Worker
-  headless. The separate preview consumes authenticated commands and receipts.
+  TypeScript authenticates, routes and marshals. Keep the Rust desk handler
+  headless. `apps/ui` is a separate client of authenticated commands and receipts.
+- Everything runs on Cloudflare. The host Worker is the only deployment and the
+  only host for `apps/ui`. The local desk runs the same Rust handler for
+  development and credential-free checks, not as a second product.
 - Preserve APIs, native prompts, tool shapes, existing work and pinned sessions.
   Use explicit lifecycle states, caller bounds and SDK ownership primitives.
   Never silently change accounts or models, widen scope, truncate evidence
