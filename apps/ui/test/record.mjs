@@ -63,6 +63,14 @@ try {
   await api(as.maya, { op: 'space_send', space: space.id, request: 'r3', text: '@agent summarize the plan' })
   for (const token of [owner, as.maya]) await api(token, { op: 'space_messages', space: space.id, after: null })
   await api(owner, { op: 'space_messages', space: space.id, after: 1 })
+  // Space suggestions: two selected posts, one saved to the space's notes and one left to review.
+  const learn = (token, command) => api(token, { op: 'space_learning', space: space.id, command })
+  for (const [seq, request] of [[1, 'r1'], [2, 'r2']]) await learn(owner, { op: 'propose', revision: (await learn(owner, { op: 'read' })).revision, seq, request })
+  const queue = await learn(as.maya, { op: 'read' })
+  const picked = Object.values(queue.candidates).find(c => c.source.startsWith('message-2-'))
+  await learn(as.maya, { op: 'review', revision: queue.revision, decision: { op: 'accept_shared_learning', id: picked.id, audience: 'project', title: 'Press list',
+    summary: 'Maya owns the press list', document: picked.excerpt, evidence: 'Said in Launch', uncertainty: 'Point in time' } })
+  for (const token of [owner, as.maya]) { await learn(token, { op: 'read' }); await learn(token, { op: 'notes', after: null }) }
   const viewing = await api(owner, { op: 'space_create', name: 'Board', goal: 'Read only' })
   await api(owner, { op: 'space_member', space: viewing.id, principal: 'maya', role: 'viewer' })
 

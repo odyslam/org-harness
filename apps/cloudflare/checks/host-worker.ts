@@ -101,6 +101,14 @@ let keyReads = 0
 let blockedFetches = 0
 let relayed = 0, taskRequests = 0, reviewRequests = 0, externalRequests = 0
 let claudeRequests = 0
+// A member asks the agent to remember something: it proposes from their current message, then answers.
+function remember(payload: { input: { type?: string; role?: string; output?: string }[] }, excerpt: string, answer?: string) {
+  const turn = payload.input.slice(payload.input.findLastIndex(item => item.role === 'user'))
+  const output = turn.find(item => item.type === 'function_call_output')?.output
+  if (!output) return Provider.response({ name: 'org_learning_propose', input: { excerpt, title: 'Remembered', summary: excerpt, document: excerpt, uncertainty: 'Stated once in chat.' } }, 'codex')
+  if (JSON.parse(output).status !== 'proposed') throw new Error('Proposal not filed: ' + output)
+  return Provider.response(null, 'codex', answer)
+}
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input)
   if (url === 'https://api.anthropic.com/v1/messages?beta=true') {
@@ -189,6 +197,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
           (latest.includes('what should we check first') && !(latest.includes('owner: Context line from member') && latest.includes('Answer Ody Lam (@member)')))) throw new Error('Space prompt lost the conversation')
       if (latest.includes('SPACE_FAIL')) throw new Error('Synthetic provider failure')
       if (latest.includes('SPACE_HOLD')) { await new Promise<void>(resolve => { release = resolve }); release = undefined }
+      if (latest.includes('SPACE_REMEMBER')) return remember(payload, 'Demo day moves to Friday.', 'Space answer')
       return Provider.response(null, 'codex', 'Space answer')
     }
     if (decisionCheck) return Decision.step(body, payload.input, history)
@@ -273,6 +282,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const outputs = payload.input.filter((item: { type: string }) => item.type === 'function_call_output')
     if (body.includes('STAGING_CHANGED_AGAIN')) return Provider.response(null, 'codex')
     if (body.includes('Reconcile the launch brief')) return GitHub.step(body, outputs)
+    if (body.includes('REMEMBER_PRIVATE')) return remember(payload, 'Launch reviews happen on Thursdays.')
     if (body.includes('Exercise the reviewed release guide')) {
       if (!body.includes('REVIEWED_GUIDE') || !body.includes('github_issues_list') || /EARLY_CONTROL_|BODY_LEAK/.test(body))
         throw new Error('Incorrect procedure in the new session')

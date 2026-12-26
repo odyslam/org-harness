@@ -113,7 +113,7 @@ fn workflow_follows_the_actual_tool_surface_without_phantom_capabilities() {
         "provider acceptance and verified readback",
         "Re: prefix is not threading",
         "only when the user explicitly abandons",
-        "submitted for review, not remembered",
+        "approval in Memories, not that it is remembered",
     ] {
         assert!(full.contains(behavior), "{behavior}");
     }

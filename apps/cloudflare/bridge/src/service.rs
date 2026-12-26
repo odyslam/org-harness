@@ -100,6 +100,8 @@ pub enum Command {
         github: Option<Box<github::Source>>,
         readback: Option<Box<org_harness::tasks::ReadbackRoute>>,
         source_event: Option<Box<org_harness::tasks::TaskEvent>>,
+        /// The member's message that started this foreground turn.
+        turn: Option<Box<org_harness::desk::CurrentTurn>>,
     },
 }
 
@@ -397,6 +399,7 @@ pub async fn execute(
             github,
             readback,
             source_event,
+            turn,
         } => {
             let current = directory.load().await?;
             current.authorize_scope(&scope)?;
@@ -415,6 +418,16 @@ pub async fn execute(
                     .await?
                     .ok_or(Error::AccessDenied)?;
                 brain = brain.for_space_turn(turn.request);
+            }
+            if let Some(turn) = turn {
+                // A task turn's input is its task event, never a member's message.
+                if !matches!(
+                    brain.tasks().read(binding.context().task()).await,
+                    Err(Error::NotFound)
+                ) {
+                    return Err(Error::AccessDenied);
+                }
+                brain = brain.with_turn(*turn)?;
             }
             let brain = Arc::new(brain);
             let mut policy = HarnessPolicy::from_brain(brain.clone())?;

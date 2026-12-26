@@ -11,9 +11,9 @@ import { answer, control } from './mock.mjs'
 const root = new URL('../../../', import.meta.url), read = path => readFileSync(new URL(path, root), 'utf8')
 const shapes = JSON.parse(readFileSync(new URL('recorded-shapes.json', import.meta.url), 'utf8'))
 const ops = operations()
-// Nested commands the UI sends inside `change`, `memory_review` and `connection_learning`.
+// Nested commands the UI sends inside `change`, `memory_review`, `connection_learning` and `space_learning`.
 const nested = { ...rustOps(read('crates/core/harness/src/desk/types.rs'), 'Command'), ...rustOps(read('crates/runtime/harness/src/memory/hosted.rs'), 'Control'),
-  ...rustOps(read('crates/runtime/desk/src/desk/team/learning.rs'), 'Control') }
+  ...rustOps(read('crates/runtime/desk/src/desk/team/learning.rs'), 'Control'), ...rustOps(read('crates/runtime/desk/src/desk/backend.rs'), 'SpaceLearning') }
 const conversation = read('crates/core/harness/src/conversation.rs')
 const turnStates = rustOps(conversation, 'TurnState'), stopReasons = Object.keys(rustOps(conversation, 'StopReason')), stages = Object.keys(rustOps(conversation, 'Stage'))
 const turnFields = conversation.match(/pub struct Turn \{([^}]*)\}/)[1].match(/pub (\w+):/g).map(f => f.slice(4, -1))
@@ -41,6 +41,9 @@ const HOSTED = {
   'teammate_sign_ins.teammates[].first_seen': ['null|string', 'apps/cloudflare/host/Worker.ts', 'first_seen: days[email]?.first ?? null'],
   'teammate_sign_ins.teammates[].last_seen': ['null|string', 'apps/cloudflare/host/Worker.ts', 'last_seen: days[email]?.last ?? null'],
 }
+// What the space's agent files when asked to remember: only a model writes the inference, so the local desk records none.
+for (const [field, types] of [['', 'object'], ['.summary', 'string'], ['.document', 'string'], ['.uncertainty', 'string']])
+  HOSTED[`space_learning.candidates.*.inference${field}`] = [types, 'crates/core/harness/src/desk/types.rs', field ? `pub ${field.slice(1)}: String,` : 'pub inference: Option<LearningInference>,']
 for (const op of ['conversation_stop', 'space_stop'])
   Object.assign(HOSTED, { [op]: ['object', 'apps/cloudflare/host/Worker.ts', 'json(200, { stop_requested: true, request })'],
     [`${op}.stop_requested`]: ['boolean', 'apps/cloudflare/host/Worker.ts', 'json(200, { stop_requested: true, request })'],
@@ -103,6 +106,11 @@ test('mock replies fit the real desk', async () => {
   const written = await call('owner', { op: 'memory_write', audience: 'personal', id: 'n1', expected: null, request: 'n1', at_ms: 1, title: 'T', summary: 'S', document: 'D', kind: 'reference', review: null })
   await call('owner', { op: 'memory_forget', audience: 'personal', id: 'n1', expected: written.revision, request: 'n1-f', at_ms: 2 })
   await call('owner', { op: 'change', revision: 5, command: { op: 'accept_learning', id: 'c-handbook-1', title: 'T', summary: 'S', document: 'D' } })
+  const queue = await call('maya', { op: 'space_learning', space: space.id, command: { op: 'read' } })
+  for (const c of Object.values(queue.candidates)) await call('maya', { op: 'space_learning', space: space.id, command: { op: 'review', revision: queue.revision,
+    decision: { op: 'accept_shared_learning', id: c.id, audience: 'project', title: 'T', summary: 'S', document: 'D', evidence: 'E', uncertainty: 'U' } } })
+  await call('maya', { op: 'space_learning', space: space.id, command: { op: 'read' } })
+  await call('maya', { op: 'space_learning', space: space.id, command: { op: 'notes', after: null } })
   await call('owner', { op: 'nonexistent' })
 
   for (const [op, body] of replies) {

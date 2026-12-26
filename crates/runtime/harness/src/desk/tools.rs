@@ -1,6 +1,6 @@
 use super::DeskStore;
 use crate::{
-    Error, MemoryId, SessionBinding,
+    Error, MemoryId, RequestId, SessionBinding,
     memory::{MemorySpace, NoteRevision, ScopedMemory},
     organization::OrganizationStore,
 };
@@ -187,8 +187,10 @@ pub(crate) fn sources(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
-    source: String,
-    source_revision: u64,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    source_revision: Option<u64>,
     excerpt: String,
     title: String,
     summary: String,
@@ -206,6 +208,14 @@ struct Target {
     revision: NoteRevision,
 }
 
+/// The member's message that started the current foreground turn, as the host admitted it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurrentTurn {
+    pub request: RequestId,
+    pub prompt: String,
+}
+
 struct Learning {
     binding: SessionBinding,
     store: DeskStore,
@@ -213,6 +223,7 @@ struct Learning {
     memory: Option<ScopedMemory>,
     directory: Option<OrganizationStore>,
     review: Option<ReviewPermit>,
+    turn: Option<CurrentTurn>,
 }
 
 impl FunctionHandler for Learning {
@@ -256,8 +267,30 @@ impl Learning {
             });
         }
         let args: Proposal = serde_json::from_value(input)?;
+        // Without a source, the proposal cites the member's current message, captured with it.
+        let (source, source_revision, capture) = match (args.source, args.source_revision) {
+            (Some(source), Some(revision)) => (source, revision, None),
+            (None, None) => {
+                let turn = self
+                    .turn
+                    .as_ref()
+                    .filter(|_| self.review.is_none())
+                    .ok_or_else(|| {
+                        Error::InvalidInput(
+                            "no current member message here; cite source and source_revision"
+                                .into(),
+                        )
+                    })?;
+                (format!("turn-{}", turn.request.as_str()), 1, Some(turn))
+            }
+            _ => {
+                return Err(Error::InvalidInput(
+                    "give both source and source_revision, or neither".into(),
+                ));
+            }
+        };
         if let Some(review) = &self.review
-            && (args.source != review.source || args.source_revision != review.revision)
+            && (source != review.source || source_revision != review.revision)
         {
             return Err(Error::AccessDenied);
         }
@@ -295,12 +328,12 @@ impl Learning {
         let id = match &target {
             Some(target) => super::correction_id(
                 self.binding.context().scope(),
-                &args.source,
+                &source,
                 &args.excerpt,
                 &args.document,
                 target,
             )?,
-            None => super::inference_id(&args.source, &args.excerpt, &args.document)?,
+            None => super::inference_id(&source, &args.excerpt, &args.document)?,
         };
         let mut state = self.store.load().await?;
         if &state.scope != self.binding.context().scope()
@@ -317,15 +350,26 @@ impl Learning {
                 return Err(Error::RevisionConflict);
             }
         }
+        if let Some(turn) = capture {
+            state.apply(
+                super::Command::CaptureUserTurn {
+                    session: self.binding.session().clone(),
+                    request: turn.request.clone(),
+                    content: turn.prompt.clone(),
+                },
+                i64::try_from(nanocode_platform::unix_millis())
+                    .map_err(|error| Error::InvalidInput(error.to_string()))?,
+            )?;
+        }
         let observed = state
             .sources
-            .get(&args.source)
+            .get(&source)
             .ok_or(Error::NotFound)?
             .imported_at_ms;
         let command = match target {
             Some(target) => super::Command::ProposeCorrection {
-                source: args.source,
-                source_revision: args.source_revision,
+                source,
+                source_revision,
                 excerpt: args.excerpt,
                 title: args.title,
                 summary: args.summary,
@@ -334,8 +378,8 @@ impl Learning {
                 target,
             },
             None => super::Command::ProposeInference {
-                source: args.source,
-                source_revision: args.source_revision,
+                source,
+                source_revision,
                 excerpt: args.excerpt,
                 title: args.title,
                 summary: args.summary,
@@ -374,15 +418,17 @@ pub fn learning_tools(
     store: DeskStore,
     max_bytes: NonZeroUsize,
 ) -> Vec<FunctionTool> {
-    learning_tools_inner(binding, store, max_bytes, None, None, None)
+    learning_tools_inner(binding, store, max_bytes, None, None, None, None)
 }
 
+/// `turn` is the member's message that started this foreground turn, when the host supplies it.
 pub fn learning_tools_with_memory(
     binding: SessionBinding,
     store: DeskStore,
     max_bytes: NonZeroUsize,
     memory: ScopedMemory,
     directory: OrganizationStore,
+    turn: Option<CurrentTurn>,
 ) -> Result<Vec<FunctionTool>, Error> {
     binding.authorize(memory.access().scope())?;
     Ok(learning_tools_inner(
@@ -392,6 +438,7 @@ pub fn learning_tools_with_memory(
         Some(memory),
         Some(directory),
         None,
+        turn,
     ))
 }
 
@@ -411,6 +458,7 @@ pub fn learning_tools_for_review(
         Some(memory),
         Some(directory),
         Some(review),
+        None,
     ))
 }
 
@@ -421,7 +469,9 @@ fn learning_tools_inner(
     memory: Option<ScopedMemory>,
     directory: Option<OrganizationStore>,
     review: Option<ReviewPermit>,
+    turn: Option<CurrentTurn>,
 ) -> Vec<FunctionTool> {
+    let current = turn.is_some();
     let handler = Arc::new(Learning {
         binding,
         store,
@@ -429,11 +479,19 @@ fn learning_tools_inner(
         memory,
         directory,
         review,
+        turn,
     });
+    let mut description = "Propose, but never save, a useful durable memory inference from one current member-local source. First search authorized organization, project and personal memories. For an existing concept, read it and supply target with its exact space, id and current revision; propose a complete replacement rather than a duplicate. Skip restatements. Preserve the scope of a single rule across aliases and retain any conditions on its use. Leave conflicting instructions or ambiguous identities for a member to clarify. The excerpt must be exact source text; document must be concise and supported; uncertainty must say what is unverified. Do not copy private material into shared notes. A member must review and approve; the tool itself does not change memory. Paused learning, stale source or target revisions and nonmatching evidence fail. Repeating an identical proposal preserves its review state.".to_owned();
+    let mut parameters = json!({"type":"object","properties":{"source":{"type":"string"},"source_revision":{"type":"integer","minimum":1},"excerpt":{"type":"string"},"title":{"type":"string"},"summary":{"type":"string"},"document":{"type":"string"},"uncertainty":{"type":"string"},"target":{"type":"object","properties":{"space":{"oneOf":[{"type":"object","properties":{"visibility":{"const":"personal"},"organization":{"type":"string"},"principal":{"type":"string"}},"required":["visibility","organization","principal"],"additionalProperties":false},{"type":"object","properties":{"visibility":{"const":"project"},"organization":{"type":"string"},"project":{"type":"string"}},"required":["visibility","organization","project"],"additionalProperties":false},{"type":"object","properties":{"visibility":{"const":"organization"},"organization":{"type":"string"}},"required":["visibility","organization"],"additionalProperties":false}]},"id":{"type":"string"},"revision":{"type":"integer","minimum":1}},"required":["space","id","revision"],"additionalProperties":false}},"required":["source","source_revision","excerpt","title","summary","document","uncertainty"],"additionalProperties":false});
+    if current {
+        // The host captures the member's current message as the source when the call omits it.
+        description.push_str(" When the member asks you to remember something, omit source and source_revision: the excerpt then quotes their current message.");
+        parameters["required"] = json!(["excerpt", "title", "summary", "document", "uncertainty"]);
+    }
     vec![FunctionTool::new(
         "org_learning_propose",
-        "Propose, but never save, a useful durable memory inference from one current member-local source. First search authorized organization, project and personal memories. For an existing concept, read it and supply target with its exact space, id and current revision; propose a complete replacement rather than a duplicate. Skip restatements. Preserve the scope of a single rule across aliases and retain any conditions on its use. Leave conflicting instructions or ambiguous identities for a member to clarify. The excerpt must be exact source text; document must be concise and supported; uncertainty must say what is unverified. Do not copy private material into shared notes. A member must review and approve; the tool itself does not change memory. Paused learning, stale source or target revisions and nonmatching evidence fail. Repeating an identical proposal preserves its review state.",
-        json!({"type":"object","properties":{"source":{"type":"string"},"source_revision":{"type":"integer","minimum":1},"excerpt":{"type":"string"},"title":{"type":"string"},"summary":{"type":"string"},"document":{"type":"string"},"uncertainty":{"type":"string"},"target":{"type":"object","properties":{"space":{"oneOf":[{"type":"object","properties":{"visibility":{"const":"personal"},"organization":{"type":"string"},"principal":{"type":"string"}},"required":["visibility","organization","principal"],"additionalProperties":false},{"type":"object","properties":{"visibility":{"const":"project"},"organization":{"type":"string"},"project":{"type":"string"}},"required":["visibility","organization","project"],"additionalProperties":false},{"type":"object","properties":{"visibility":{"const":"organization"},"organization":{"type":"string"}},"required":["visibility","organization"],"additionalProperties":false}]},"id":{"type":"string"},"revision":{"type":"integer","minimum":1}},"required":["space","id","revision"],"additionalProperties":false}},"required":["source","source_revision","excerpt","title","summary","document","uncertainty"],"additionalProperties":false}),
+        description,
+        parameters,
         handler,
     )]
 }

@@ -2,7 +2,7 @@ use crate::{
     ActionTools, ArtifactTools, Error, Scope, SessionBinding, SessionRegistry,
     actions::ActionStore,
     artifacts::ScopedArtifacts,
-    desk::{DeskStore, learning_tools_with_memory, sources},
+    desk::{CurrentTurn, DeskStore, learning_tools_with_memory, sources},
     memory::{MemoryLimits, MemorySpace, MemoryStore, MemoryTools, ScopedMemory},
     organization::OrganizationStore,
     prompt::{TurnAuthorization, TurnContext, TurnContextSource, WorkspaceContextSource},
@@ -32,6 +32,7 @@ pub struct Brain {
     tasks: ScopedTasks,
     turns: SpaceTurns,
     request: Option<crate::RequestId>,
+    turn: Option<CurrentTurn>,
     limits: BrainLimits,
 }
 
@@ -88,6 +89,7 @@ impl Brain {
             tasks,
             turns,
             request: None,
+            turn: None,
             limits,
         })
     }
@@ -119,6 +121,20 @@ impl Brain {
     pub fn for_space_turn(mut self, request: crate::RequestId) -> Self {
         self.request = Some(request);
         self
+    }
+
+    /// Lets `org_learning_propose` cite the member's message that started this turn.
+    /// In a space it must be the admitted turn's request.
+    pub fn with_turn(mut self, turn: CurrentTurn) -> Result<Self, Error> {
+        if self
+            .request
+            .as_ref()
+            .is_some_and(|request| request != &turn.request)
+        {
+            return Err(Error::AccessDenied);
+        }
+        self.turn = Some(turn);
+        Ok(self)
     }
 
     pub fn request(&self) -> Option<&crate::RequestId> {
@@ -180,6 +196,7 @@ impl Brain {
             limits.result_bytes,
             self.memory.clone(),
             self.directory.clone(),
+            self.turn.clone(),
         )?);
         tools.extend(
             ActionTools::new(binding.clone(), &self.actions, limits.result_bytes)

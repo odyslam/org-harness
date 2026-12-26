@@ -358,6 +358,10 @@ The directory and note revisions are separate.
    {"op":"space_learning","space":"planning","command":{"op":"propose","revision":0,"seq":3,"request":"release-date"}}
    ```
 
+   On the hosted Worker, the space's agent also files a proposal when a
+   contributor asks it to [remember](ORGANIZATION-MEMORY.md#remember-requests)
+   something. Its source is the turn's message.
+
 2. Read the queue again. Inspect the excerpt, source post and current
    evidence. Repeating the selection at the current revision returns
    `duplicate: true` and preserves prior decisions. A stale revision fails.
@@ -386,6 +390,9 @@ The directory and note revisions are separate.
    ```json
    {"op":"space_learning","space":"planning","command":{"op":"saved","id":"candidate-id"}}
    ```
+
+   List the space's notes one page at a time with `{"op":"notes","after":null}`,
+   passing `next` as `after` until it is null.
 
    For `writing`, inspect the recorded intent. Only the original reviewer
    with current write access may explicitly reconcile that unchanged intent.
@@ -526,9 +533,11 @@ page works unchanged behind Cloudflare Access.
 | Suggestions from hosted chats | `memory_review` `read` for each private session from `sessions` |
 | Save one | `memory_review` `edit` with the reviewed copy, then a separate `approve` |
 | Dismiss one, or check and retry an unconfirmed save | `memory_review` `dismiss`, `reconcile` or `retry_publication` |
+| Suggestions from spaces | `space_learning` `read` for each open space where the member contributes |
+| Save one to the space or organization, or dismiss it | `space_learning` `review` with `accept_shared_learning`, `accept_correction` or `dismiss_learning` |
 | Suggestion from connected work | `connection_learning` `read`: the review's `observation` |
 | Save it | `connection_learning` `edit_memory`, then `approve_memory` |
-| List saved memories | `memory_search` with an empty query for each readable audience |
+| List saved memories | `memory_search` with an empty query for each readable audience, and `space_learning` `notes` for each of those spaces |
 | Show, edit or forget one | `memory_read`, `memory_write` with `expected`, `memory_forget` |
 | Write a memory | `memory_write` with a new ID; shared notes include `review` |
 

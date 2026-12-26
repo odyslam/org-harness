@@ -307,6 +307,8 @@ notes (its project memory). Space IDs never reuse a member or project ID.
 - **Context:** each turn's context names the space, its goal and the turn's sender.
 - **Review:** the [shared queue](LOCAL-DESK.md#space-learning) accepts an
   explicit selection of one space post. It never sweeps private transcripts.
+  The space's agent also queues what a contributor asks it to
+  [remember](#remember-requests).
   `SpaceMember` lets contributors publish an edited copy to the space or to
   organization memory under their own grant, approve the space's drafts, and start,
   answer, follow up, accept or cancel its tasks. Each records that member: the
@@ -391,6 +393,21 @@ Mutations retain existing CAS, idempotent receipt and content-free tombstone
 behavior. A stale edit cannot overwrite a newer correction or revive a forgotten
 note. A member leaving does not erase their shared contributions. Attribution
 remains attached to the last reviewed revision, not an invented authorship claim.
+
+### Remember requests
+
+A member can ask the agent to remember something in a hosted private chat
+or space. The host sends the member's message that started the turn with
+the tool list and each tool call. `org_learning_propose` then accepts a
+proposal without `source`. Rust stores that one message as a private source
+and files the proposal in the same desk save. The excerpt must quote the
+message. Paused learning refuses it, and task turns carry no message.
+
+Nothing is saved until a member approves it in Memories. A private chat's
+suggestion joins the member's own suggestions. A space's waits in its
+[learning queue](LOCAL-DESK.md#space-learning) for any contributor, who
+saves it to the space's notes or, with their own grant, the organization.
+The local CLI and desk still require an explicit source.
 
 ### Recover a write
 

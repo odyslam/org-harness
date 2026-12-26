@@ -33,7 +33,7 @@ const answerFor = prompt => /option|choose|which/i.test(prompt)
 
 function snapshot(principal) {
   const member = MEMBERS[principal]
-  const spaces = state.spaces.filter(s => s.members.some(m => m.principal === principal)).map(({ messages, ...s }) => {
+  const spaces = state.spaces.filter(s => s.members.some(m => m.principal === principal)).map(({ messages, learning, ...s }) => {
     // A manager of an open space sees the active members not in it yet (desk/spaces.rs).
     const can_manage = s.owner === principal || member.owner
     const candidates = can_manage && s.state === 'open' ? Object.keys(MEMBERS).filter(p => !s.members.some(m => m.principal === p)).sort() : []
@@ -164,6 +164,24 @@ const handlers = {
     const list = memoryList(p, audience), old = list.find(e => e.id === id && e.revision === expected) || refuse('This memory changed since you opened it.')
     list.splice(list.indexOf(old), 1)
     return { id, request, revision: expected + 1, mutation_digest: 'm'.repeat(64), space: memorySpace(p, audience) }
+  },
+  space_learning: (p, { space, command }) => {
+    const s = spaceOf(space, p), queue = s.learning ||= { revision: 0, candidates: {}, notes: [] }
+    if (roleIn(s, p) !== 'contributor' || s.state !== 'open') refuse('Only contributors of an open space can review its suggestions.')
+    const scope = { organization: 'personal', project: `space:${s.id}`, visibility: 'project' }
+    if (command.op === 'read') return { revision: queue.revision, candidates: queue.candidates }
+    if (command.op === 'notes') return { entries: queue.notes, next: null, space: scope }
+    if (command.op !== 'review') refuse('Unsupported space learning command in the mock.')
+    if (command.revision !== queue.revision) refuse('revision conflict')
+    const d = command.decision, c = queue.candidates[d.id] || refuse('record not found in the authorized scope')
+    if (d.op === 'dismiss_learning') c.state = { status: 'dismissed', reason: d.reason }
+    else {
+      const id = `learn-${c.id}`, request = `learn-${c.id}`, review = { evidence: d.evidence, uncertainty: d.uncertainty }
+      if (d.audience === 'organization') handlers.memory_write(p, { audience: 'organization', id, expected: null, request, at_ms: Date.now(), title: d.title, summary: d.summary, document: d.document, kind: 'reference', review })
+      else queue.notes.unshift({ id, title: d.title, summary: d.summary, kind: 'reference', modified_at_ms: Date.now(), revision: 1, provenance: { kind: 'member_review', principal: p, request, ...review } })
+      c.state = { status: 'saved', receipt: { id, request, revision: 1, mutation_digest: 'm'.repeat(64), space: d.audience === 'organization' ? memorySpace(p, 'organization') : scope } }
+    }
+    return { revision: ++queue.revision }
   },
   change: (p, { command }) => {
     if (!MEMBERS[p].owner) refuse('Only the desk owner decides imported suggestions.')

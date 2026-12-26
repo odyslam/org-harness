@@ -150,8 +150,29 @@ test('memories show suggestions and saved notes, and save a new one', async ({ p
   await expect(body.locator('.mem-saved h3').first()).toHaveText('Meeting length')
   await body.locator('[data-suggestion=c-handbook-1]').getByRole('button', { name: 'Save' }).click()
   await expect(body.locator('[data-suggestion=c-handbook-1]')).toHaveCount(0)
-  await expect(page.locator('#memories .wf-count')).toHaveText('0 to review, 5 saved')
+  await expect(page.locator('#memories .wf-count')).toHaveText('1 to review, 5 saved')
 })
+
+test('a space suggestion saves to the space\'s notes for every contributor', async ({ page, open }) => {
+  await open('/', 'maya')
+  await page.click('#view-memories')
+  const body = page.locator('#memories .wf-body'), card = body.locator('[data-suggestion=c-embargo]')
+  await expect(card).toContainText('Press embargo time')
+  await expect(card).toContainText('From Launch: “press embargoes lift at 9am Pacific.”')
+  await expect(card.locator('select')).toHaveCount(0) // Maya cannot write organization memory
+  await shot(page, 'memories-space')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await expect(card).toHaveCount(0)
+  const saved = body.locator('.mem-saved').first()
+  await expect(saved.locator('h3')).toHaveText('Press embargo time')
+  await expect(saved.locator('.mem-audience')).toHaveText('Launch')
+  await shot(page, 'memories-space-saved')
+  // Another contributor sees the saved note too.
+  await open('/')
+  await page.click('#view-memories')
+  await expect(body.locator('.mem-saved h3').first()).toHaveText('Press embargo time')
+})
+
 
 test('activity lists tasks by state', async ({ page, open }) => {
   await open('/')

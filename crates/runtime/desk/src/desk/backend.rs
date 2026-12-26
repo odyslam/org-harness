@@ -49,6 +49,10 @@ pub enum SpaceLearning {
     Saved {
         id: String,
     },
+    /// One page of the space's own notes, by ID.
+    Notes {
+        after: Option<MemoryId>,
+    },
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]

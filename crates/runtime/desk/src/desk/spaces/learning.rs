@@ -1,7 +1,7 @@
 use super::{super::backend::SpaceLearning, *};
 use org_harness_runtime::{
     desk::{DeskStore, LearningState},
-    memory::MemoryStore,
+    memory::{MemoryLimits, MemorySpace, MemoryStore},
     spaces::SpaceMember,
 };
 use std::num::NonZeroU32;
@@ -98,6 +98,23 @@ pub async fn learning(
                 return Err(Error::RevisionConflict.into());
             }
             json!({"receipt":receipt,"note":saved.note()?})
+        }
+        SpaceLearning::Notes { after } => {
+            let page = MemoryStore::open(sql)
+                .await?
+                .scoped(access)
+                .search(
+                    &MemorySpace::project(&scope),
+                    "",
+                    after.as_ref(),
+                    MemoryLimits {
+                        page_items: policy.memory_page_items,
+                        result_bytes: policy.request_bytes,
+                    },
+                )
+                .await
+                .map_err(refused)?;
+            serde_json::to_value(page)?
         }
     };
     let current = directory.load().await?;

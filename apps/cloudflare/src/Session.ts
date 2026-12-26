@@ -18,13 +18,16 @@ type Manifest = {
   tools: Contracts.HostTool[]
 }
 
+// Only the tool list and tool calls depend on the member's message.
+const isTurnCommand = (command: unknown) => ['manifest', 'tool'].includes((command as { op?: string }).op ?? '')
+
 export async function connect(options: connect.Options): Promise<connect.ReturnType> {
   const scope = { ...options.scope }
   const session = options.session
   let previous: unknown, note: unknown, issue: unknown
   const execute = async (command: unknown, signal?: AbortSignal): Promise<unknown> => {
     signal?.throwIfAborted()
-    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.readback ? { readback: options.readback } : {}), ...(options.history ? { history: true } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
+    const value = await options.organization.execute({ op: 'session', scope, session, command, ...(options.readback ? { readback: options.readback } : {}), ...(options.history ? { history: true } : {}), ...(options.turn && isTurnCommand(command) ? { turn: options.turn } : {}), ...(options.github ? { github: options.github.source, source_event: options.sourceEvent } : {}) })
     signal?.throwIfAborted()
     return value
   }
@@ -108,6 +111,8 @@ export declare namespace connect {
     budget?(): Promise<unknown>
     sourceEvent?: unknown
     readback?: unknown
+    /** The member's message that started this foreground turn. Rust captures it when the agent proposes a memory without a source. */
+    turn?: { request: string; prompt: string }
     github?: {
       source: unknown
       propose?(principal: string, command: unknown): Promise<unknown>

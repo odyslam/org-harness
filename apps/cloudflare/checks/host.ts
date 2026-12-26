@@ -1097,6 +1097,43 @@ async function verify() {
       Assert.doesNotMatch(storage.toString(), /EARLY_CONTROL_|BODY_LEAK/)
     }
     console.log('PASS connection learning: scoped sample, quiet, restart, independent approvals, reviewed guide in fresh native session')
+    if (!decision) {
+      // Asked to remember, the agent files a suggestion from the member's own message. Nothing is saved until a member saves it.
+      type Candidate = { id: string; source: string; state: { status: string } }
+      const prompt = 'REMEMBER_PRIVATE Remember this: Launch reviews happen on Thursdays.'
+      const asked = await api({ op: 'session_new', role: 'executive' })
+      await api({ op: 'session_create', session: asked.session, role: 'executive', digest: asked.digest })
+      await api({ op: 'conversation_send', session: asked.session, request: 'remember-private', prompt })
+      await completed(0, asked.session)
+      const { desk } = await api({ op: 'snapshot' })
+      const suggestion = (Object.values(desk.candidates) as Candidate[]).find(c => c.source === 'turn-remember-private')
+      Assert.equal(suggestion?.state.status, 'proposed')
+      Assert.equal(desk.sources['turn-remember-private'].content, prompt)
+      Assert.equal((await api({ op: 'memory_search', audience: 'personal', query: 'Thursdays' })).entries.length, 0)
+      await api({ op: 'change', revision: desk.revision, command: { op: 'accept_learning', id: suggestion!.id, title: 'Launch reviews', summary: 'Launch reviews happen on Thursdays.', document: 'Launch reviews happen on Thursdays.' } })
+      Assert.deepEqual((await api({ op: 'memory_search', audience: 'personal', query: 'Launch reviews' })).entries.map((e: { title: string }) => e.title), ['Launch reviews'])
+      Assert.equal((await api({ op: 'memory_search', audience: 'personal', query: 'Launch reviews' }, member)).entries.length, 0)
+      // In a space, the suggestion waits in the space's queue for any contributor, and saves to the space's notes.
+      const room = (await api({ op: 'space_create', name: 'Memory room', goal: 'Keep decisions' })).id as string
+      await api({ op: 'space_member', space: room, principal: 'member', role: 'contributor' })
+      await api({ op: 'space_send', space: room, request: 'remember-space', text: '@agent SPACE_REMEMBER remember that Demo day moves to Friday.' }, member)
+      const deadline = Date.now() + 30000
+      for (;;) {
+        const reply = ((await api({ op: 'space_messages', space: room })).messages as { request: string; reply?: { status: string; answer?: string } }[]).find(m => m.request === 'remember-space')?.reply
+        if (reply?.status === 'completed') { Assert.equal(reply.answer, 'Space answer'); break }
+        if (reply?.status !== 'running' || Date.now() > deadline) throw new Error('Space remember reply: ' + JSON.stringify(reply))
+        await new Promise(resolve => setTimeout(resolve, 20))
+      }
+      const queue = await api({ op: 'space_learning', space: room, command: { op: 'read' } })
+      const filed = (Object.values(queue.candidates) as (Candidate & { excerpt: string })[]).filter(c => c.state.status === 'proposed')
+      Assert.deepEqual(filed.map(c => [c.source, c.excerpt]), [['turn-remember-space', 'Demo day moves to Friday.']])
+      Assert.equal((await api({ op: 'space_learning', space: room, command: { op: 'notes', after: null } })).entries.length, 0)
+      await api({ op: 'space_learning', space: room, command: { op: 'review', revision: queue.revision, decision: { op: 'accept_shared_learning', id: filed[0]!.id, audience: 'project',
+        title: 'Demo day', summary: 'Demo day moves to Friday.', document: 'Demo day moves to Friday.', evidence: 'In Memory room: “Demo day moves to Friday.”', uncertainty: 'Stated once in chat.' } } })
+      for (const identity of [owner, member])
+        Assert.deepEqual((await api({ op: 'space_learning', space: room, command: { op: 'notes', after: null } }, identity)).entries.map((e: { title: string }) => e.title), ['Demo day'])
+      console.log('PASS hosted remember: private chat and space agent file a suggestion from the member\'s message; a member approves it into memory')
+    }
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
     console.log('PASS hosted Codex: actual Worker, sealed PlanVault device flow, Rust/WASM conversation, SDK relay client and sign-out with synthetic upstream responses')

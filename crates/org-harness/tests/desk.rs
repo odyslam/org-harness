@@ -310,7 +310,7 @@ fn learning_tool_enforces_session_scope_evidence_pause_and_budget_before_writing
             let original=serde_json::from_value(json!({"id":"expectation","space":space,"request":"initial","at_ms":1,"replacement":{"state":"active","note":{"title":"Initial","summary":"Follow-up","kind":"reference","provenance":{"kind":"unknown"},"document":valid["document"]}}}))?;
             memory.commit(&original).await?;
             let directory=organization::OrganizationStore::open(sql,scope("owner"),budget).await?;
-            let correction = learning_tools_with_memory(binding("owner","imports")?,store.clone(),budget,memory,directory)?;
+            let correction = learning_tools_with_memory(binding("owner","imports")?,store.clone(),budget,memory.clone(),directory.clone(),None)?;
             let mut repeat = valid.clone();
             repeat["target"]=json!({"space":space,"id":"expectation","revision":1});
             for (excerpt,ok) in [("Fabricated evidence",false),("Client requested follow-up.",true)] {
@@ -351,6 +351,25 @@ fn learning_tool_enforces_session_scope_evidence_pause_and_budget_before_writing
             assert_eq!(state.candidates.len(), 1);
             assert_eq!(state.format, 2);
             assert!(matches!(state.candidates.values().next().unwrap().state, LearningState::Proposed));
+            // A request to remember cites the member's current message, which the proposal captures.
+            let turn = org_harness::desk::CurrentTurn { request: RequestId::new("remember-1")?, prompt: "Please remember: I prefer short replies.".into() };
+            let current = learning_tools_with_memory(binding("owner","imports")?,store.clone(),budget,memory,directory,Some(turn))?;
+            let required = |tool: &nanocode_tool_host::FunctionTool| serde_json::to_value(tool.definition().parameters()).map(|schema| schema["required"].to_string()).unwrap_or_default();
+            assert!(required(&current[0]).contains("excerpt") && !required(&current[0]).contains("source"));
+            assert!(required(&tools[0]).contains("\"source\""));
+            let remember = |excerpt: &str| json!({"excerpt":excerpt,"title":"Reply length","summary":"Prefers short replies","document":"Keep replies short.","uncertainty":"Stated once."});
+            for (args, ok) in [(remember("I prefer long replies."), false), (json!({"source":"turn-remember-1","excerpt":"I prefer short replies.","title":"T","summary":"S","document":"D","uncertainty":"U"}), false), (remember("I prefer short replies."), true)] {
+                let result = current[0].execute(ToolInput::Function(serde_json::value::to_raw_value(&args)?), ToolContext::new("test","s","c",&[],usize::MAX)).await?;
+                assert_eq!(result.success, ok, "{args}");
+                assert_eq!(store.load().await?.sources.contains_key("turn-remember-1"), ok);
+            }
+            let state = store.load().await?;
+            let source = &state.sources["turn-remember-1"];
+            assert_eq!(source.content, "Please remember: I prefer short replies.");
+            assert!(matches!(&source.origin, Some(org_harness::desk::SourceOrigin::UserTurn { session, .. }) if session.as_str() == "s"));
+            assert_eq!(state.candidates.values().filter(|c| c.source == "turn-remember-1" && matches!(c.state, LearningState::Proposed)).count(), 1);
+            let without = tools[0].execute(ToolInput::Function(serde_json::value::to_raw_value(&remember("I prefer short replies."))?), ToolContext::new("test","s","c",&[],usize::MAX)).await?;
+            assert!(!without.success);
             Ok(())
         })
 }

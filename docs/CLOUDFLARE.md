@@ -446,7 +446,9 @@ nanocode gate store. `Desk.create` supplies authenticated JSON
 read/send/stop HTTP transport, not static assets or a browser application. Neither adapter belongs in the shared organization object.
 The Rust `bridge/src/chat.rs` contract reuses `ConversationLog`, `SessionRegistry`
 and nanocode's native gate store. The SDK owns native inbox execution. Rust owns
-memory policy, task admission and approval.
+memory policy, task admission and approval. A foreground turn's tool list and
+tool calls carry its admitted message, so the agent can file a
+[remember request](ORGANIZATION-MEMORY.md#remember-requests) for approval.
 
 ### Private receipts and waits
 

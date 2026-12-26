@@ -5,6 +5,8 @@
 // (accept_learning, accept_shared_learning, accept_correction, dismiss_learning). Chats on the hosted Worker: each private
 // session's `memory_review` proposals, saved with `edit` then a separate `approve`, or dismissed. Connected work on the
 // hosted Worker: the private observation in a `connection_learning` review, saved with `edit_memory` then `approve_memory`.
+// Spaces: each open space's `space_learning` queue, where the space's agent files what a contributor asked it to remember,
+// saved with `review` to the space's notes or the organization. Its saved notes come from `space_learning` `notes`.
 // Saved notes use `memory_search`, `memory_read`, `memory_write` and `memory_forget`.
 // Loaded after app.js and reuses its api, node, button, section, working, ago and setIcon.
 (() => {
@@ -12,7 +14,7 @@
   const KIND = {preference: 'Preference', procedure: 'Procedure', reference: 'Reference', feedback: 'Feedback', observation: 'Observation', unspecified: 'Note'};
   const ORIGIN = {user_statement: 'Written by you', source_observation: 'Saved from a document', inference: 'Saved from a suggestion', member_review: 'Reviewed by'};
   const DISMISSED = 'Dismissed in Memories.';
-  let desk = null, membership = null, me = '', people = {}, saved = null, chats = [], sample = null, problem = null, busy = null, open = false, writing = null;
+  let desk = null, membership = null, me = '', people = {}, saved = null, chats = [], spaces = [], sample = null, problem = null, busy = null, open = false, writing = null;
   // Per card, by key: the member's edits and choices, the last refusal, the loaded document, and a pending forget.
   const forms = new Map(), errors = new Map(), details = new Map(), confirming = new Set();
   const page = document.getElementById('memories'), tab = document.getElementById('view-memories');
@@ -29,7 +31,7 @@
   const audienceHint = id => id === 'personal' ? 'Private to you. Other members and spaces never see it.'
     : id === 'project' ? `Everyone with access to the ${membership?.project || 'project'} project can read it.` : 'Every member of the organization can read it.';
   const spaceAudience = space => space?.visibility || 'personal';
-  const chip = id => node('span', `mem-audience ${id}`, audienceName(id));
+  const chip = (id, space) => node('span', `mem-audience ${id}`, space ? space.name : audienceName(id));
   const fresh = prefix => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const firstLine = text => (text.split('\n').find(line => line.trim()) || '').trim().slice(0, 200);
   const formOf = (key, init) => { if (!forms.has(key)) forms.set(key, init()); return forms.get(key); };
@@ -56,7 +58,21 @@
       const reviews = await Promise.all((sessions.entries || []).filter(e => !e.space && !e.parent).map(e =>
         api({op: 'memory_review', session: e.session, command: {op: 'read'}}).then(r => ({session: e.session, title: e.title, revision: r.revision, pending: r.pending || []}), () => null)));
       chats = reviews.filter(Boolean);
-      saved = pages.flat().sort((a, b) => b.modified_at_ms - a.modified_at_ms); problem = null;
+      // Contributors review a space's queue. A space that refuses, such as one just archived, adds nothing.
+      const queues = await Promise.all((snapshot.spaces || []).filter(s => s.role === 'contributor' && s.state === 'open').map(async s => {
+        try {
+          const queue = await api({op: 'space_learning', space: s.id, command: {op: 'read'}}), notes = [];
+          for (let after = null; ;) {
+            const page = await api({op: 'space_learning', space: s.id, command: {op: 'notes', after}});
+            notes.push(...page.entries.map(e => ({...e, audience: 'space', space: s})));
+            if (!page.next) break;
+            after = page.next;
+          }
+          return {id: s.id, name: s.name, revision: queue.revision, candidates: Object.values(queue.candidates || {}), notes};
+        } catch { return null; }
+      }));
+      spaces = queues.filter(Boolean);
+      saved = [...pages.flat(), ...spaces.flatMap(s => s.notes)].sort((a, b) => b.modified_at_ms - a.modified_at_ms); problem = null;
     } catch (error) { problem = error.message; }
     if (open) draw();
   }
@@ -217,6 +233,56 @@
     return item;
   }
 
+  // What a contributor asked a space's agent to remember. It saves to the space's notes, or to the organization when the
+  // member may write there; a copy for the organization asks for evidence its readers can see.
+  function spaceSuggestion(space, candidate) {
+    const key = `p:${space.id}:${candidate.id}`, inference = candidate.inference, target = candidate.target, item = node('article', 'wf-card mem-card');
+    item.dataset.suggestion = candidate.id;
+    const quote = `In ${space.name}: “${candidate.excerpt}”`;
+    const state = formOf(key, () => ({audience: 'project', title: candidate.title, summary: inference ? inference.summary : firstLine(candidate.excerpt),
+      document: inference ? inference.document : candidate.excerpt, evidence: quote, uncertainty: inference?.uncertainty || ''}));
+    const decide = decision => act(key, () => api({op: 'space_learning', space: space.id, command: {op: 'review', revision: space.revision, decision}}));
+    item.append(cardHead(state.title, candidate.observed_at_ms, ...(target ? [node('span', 'wf-status', 'Update')] : [])));
+    if (state.editing) item.append(textFields(state)); else item.append(node('p', 'mem-text', state.document));
+    item.append(node('p', 'wf-hint', `From ${space.name}: “${candidate.excerpt}”`));
+    const status = candidate.state.status;
+    if (status === 'blocked') { const p = node('p', 'wf-detail error', candidate.state.reason); p.setAttribute('role', 'alert'); item.append(p); return item; }
+    if (status === 'writing') {
+      item.append(...errorLine(key));
+      const actions = node('div', 'mem-actions');
+      actions.append(actionButton('Check', key, () => act(key, () => api({op: 'space_learning', space: space.id, command: {op: 'reconcile', revision: space.revision, id: candidate.id}})), true));
+      item.append(actions); return item;
+    }
+    item.append(editToggle(state));
+    const actions = node('div', 'mem-actions');
+    if (!target && writable('organization')) {
+      const pick = node('label', 'mem-inline'), select = node('select');
+      for (const [value, label] of [['project', space.name], ['organization', 'Organization']]) {
+        const o = node('option', undefined, label); o.value = value; o.selected = value === state.audience; select.append(o);
+      }
+      select.addEventListener('change', () => {
+        state.audience = select.value;
+        if (state.audience === 'organization' && state.evidence === quote) state.evidence = '';
+        if (state.audience === 'project' && !state.evidence) state.evidence = quote;
+        draw();
+      });
+      pick.append(node('span', 'mem-hint', 'Visible to'), select); actions.append(pick);
+    }
+    actions.append(node('span', 'mem-hint mem-grow'));
+    if (state.editing || state.audience === 'organization') item.append(reviewFields(state, true));
+    item.append(...errorLine(key));
+    const save = () => {
+      if (!state.title.trim() || !state.summary.trim()) return refuse(key, 'Add a title and summary.');
+      if (!state.evidence?.trim() || !state.uncertainty?.trim()) { state.editing = true; return refuse(key, 'Add evidence and what could be wrong.'); }
+      const copy = {id: candidate.id, title: state.title.trim(), summary: state.summary.trim(), document: state.document,
+        evidence: state.evidence.trim(), uncertainty: state.uncertainty.trim()};
+      decide(target ? {op: 'accept_correction', ...copy} : {op: 'accept_shared_learning', ...copy, audience: state.audience});
+    };
+    actions.append(actionButton('Dismiss', key, () => decide({op: 'dismiss_learning', id: candidate.id, reason: DISMISSED})), actionButton('Save', key, save, true));
+    item.append(actions);
+    return item;
+  }
+
   // The observation from one sample of the member's connected work. It is always private; the desk records the sampled
   // items as its evidence. Discarding the sample would also drop its guide suggestion, so this page offers no Dismiss.
   function sampleSuggestion(learning) {
@@ -248,7 +314,7 @@
   function savedItem(entry) {
     const key = `s:${entry.audience}:${entry.id}`, item = node('article', 'wf-card mem-card mem-saved'); item.dataset.memory = `${entry.audience}:${entry.id}`;
     const shown = details.get(`${key}:${entry.revision}`), state = forms.get(key);
-    item.append(cardHead(entry.title, entry.modified_at_ms, chip(entry.audience)));
+    item.append(cardHead(entry.title, entry.modified_at_ms, chip(entry.audience, entry.space)));
     const origin = entry.provenance?.kind === 'member_review' ? `${ORIGIN.member_review} ${entry.provenance.principal === me ? 'you' : people[entry.provenance.principal] || entry.provenance.principal}` : ORIGIN[entry.provenance?.kind] || 'Origin unknown';
     const shared = entry.audience !== 'personal';
     if (state) {
@@ -268,6 +334,7 @@
       return item;
     }
     item.append(node('p', 'mem-text', entry.summary), node('p', 'wf-hint', `${KIND[entry.kind] || entry.kind} · ${origin}`));
+    if (entry.space) return item; // a space's notes open in the space
     if (shown) item.append(node('p', 'mem-text mem-document', shown.document || 'No details.'));
     item.append(...errorLine(key));
     const read = async () => { const record = await api({op: 'memory_read', audience: entry.audience, id: entry.id}); return record.state.note || {document: ''}; };
@@ -334,7 +401,9 @@
       .sort((a, b) => b.observed_at_ms - a.observed_at_ms).map(deskSuggestion);
     const fromChats = chats.flatMap(chat => chat.pending.filter(p => p.publication?.status !== 'saved').map(p => [chat, p]))
       .sort(([, a], [, b]) => (b.at_ms || 0) - (a.at_ms || 0)).map(([chat, p]) => chatSuggestion(chat, p));
-    const pending = [...(sample ? [sampleSuggestion(sample)] : []), ...fromChats, ...fromDesk];
+    const fromSpaces = spaces.flatMap(space => space.candidates.filter(c => c.current && ['proposed', 'writing', 'blocked'].includes(c.state.status)).map(c => [space, c]))
+      .sort(([, a], [, b]) => b.observed_at_ms - a.observed_at_ms).map(([space, c]) => spaceSuggestion(space, c));
+    const pending = [...(sample ? [sampleSuggestion(sample)] : []), ...fromChats, ...fromSpaces, ...fromDesk];
     page.querySelector('.wf-count').textContent = `${pending.length} to review, ${saved.length} saved`;
     body.append(section('Suggested'));
     if (!desk.learning_enabled) body.append(node('p', 'wf-hint wf-intro', 'Suggestions from documents are paused. Turn on learning in Workflows to get new ones.'));

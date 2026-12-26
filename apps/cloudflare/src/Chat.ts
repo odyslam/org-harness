@@ -60,7 +60,8 @@ export async function create(options: create.Options) {
     try {
       await check()
       const connection = await Session.connect({ organization: options.organization, ...identity,
-        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, budget, sourceEvent: input.event, signal: job.abort.signal })
+        provider: options.configuration.provider, model: options.configuration.model, ...options.connection, budget, sourceEvent: input.event, signal: job.abort.signal,
+        ...(input.event ? {} : { turn: { request: input.request, prompt: input.prompt } }) })
       report = await Native.run({
         module: options.agentModule, sql,
         session: identity.session, request: input.request, metadata: input.event ?? {}, recover: input.recover,

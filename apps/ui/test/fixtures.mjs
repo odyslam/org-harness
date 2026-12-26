@@ -48,7 +48,13 @@ export function scenario(now) {
           reply: done('Three things are open:\n\n1. Press list (Maya)\n2. Pricing page copy\n3. Support macros') },
         { request: 's1-3', sender: 'maya', text: '@owner pricing copy needs your sign-off today', at_ms: now - 40 * MIN },
         { request: 's1-4', sender: 'owner', text: '@agent draft the support macros', at_ms: now - 30 * MIN, mention: true, reply: { status: 'unavailable', reason: 'busy' } },
-      ] },
+        { request: 's1-5', sender: 'maya', text: '@agent remember that press embargoes lift at 9am Pacific.', at_ms: now - 20 * MIN, mention: true, reply: done('Noted. It’s waiting for approval in Memories.') },
+      ],
+      // What the space's agent filed when Maya asked it to remember, waiting for any contributor.
+      learning: { revision: 3, notes: [], candidates: {
+        'c-embargo': { id: 'c-embargo', current: true, source: 'turn-s1-5', source_revision: 1, observed_at_ms: now - 20 * MIN, title: 'Press embargo time',
+          excerpt: 'press embargoes lift at 9am Pacific.', inference: { summary: 'Press embargoes lift at 9am Pacific', document: 'Press embargoes lift at 9am Pacific.', uncertainty: 'Stated once in the space.' },
+          state: { status: 'proposed' } } } } },
     { id: 'board-2c9e04', name: 'Board prep', goal: 'Prepare the Q2 board meeting', owner: 'owner', state: 'open', revision: 2,
       members: [{ principal: 'maya', role: 'viewer' }, { principal: 'owner', role: 'contributor' }],
       messages: [{ request: 's2-1', sender: 'owner', text: 'Deck draft is in the shared drive.', at_ms: now - 30 * HOUR }] },
