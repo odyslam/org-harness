@@ -253,8 +253,12 @@ export async function verifyDecision({ api, owner, member, editor, legal, accoun
   Assert.equal((await api({ ...lookup, id: method.id }, member)).revision, 1)
   await restart()
   const approveMethod = { op: 'approve', revision: saved.revision }
+  const recheck = { op: 'recheck', revision: saved.revision }
+  await correction(recheck, member, 409)
+  await correction({ ...recheck, revision: proposed.revision }, owner, 409)
   await correction(approveMethod, member, 409)
   await correction(approveMethod, owner, 409)
+  Assert.deepEqual(await correction(recheck), { revision: saved.revision, evidence: { status: 'current' } })
   Assert.deepEqual(await correction(read), saved)
   Assert.equal((await api({ ...lookup, id: method.id }, member)).revision, 1)
   await correction(approveMethod)

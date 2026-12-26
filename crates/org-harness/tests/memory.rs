@@ -681,6 +681,23 @@ fn related_lookup_merges_legacy_rows_without_rewriting_or_resurrecting_them() ->
         current.commit(&seed("d", "Warehouse")).await?;
         let query = "İZMIR warehouse";
         let page = limits(1, 10_000);
+        let preview = current
+            .related_with_preview(&space, "BODY warehouse", None, page)
+            .await?;
+        assert_eq!(preview.entries[0].entry.id, MemoryId::new("d")?);
+        let next = preview.next.as_deref().unwrap();
+        assert!(
+            current
+                .related(&space, "BODY warehouse", Some(next), page)
+                .await
+                .is_err()
+        );
+        let legacy = current
+            .related_with_preview(&space, "BODY warehouse", Some(next), page)
+            .await?;
+        assert_eq!(legacy.entries[0].entry.id, original.id);
+        assert_eq!(legacy.entries[0].matched, ["body", "warehouse"]);
+        assert!(!serde_json::to_string(&legacy)?.contains("never a term"));
         let mut after = None;
         let mut ids = vec![];
         loop {
@@ -821,10 +838,69 @@ fn distinctive_terms_find_a_distant_note_among_many_partial_matches() -> Result 
             SqlStatement{sql:"INSERT INTO org_memory SELECT m.space,f.id,m.revision,m.state,m.search_text,json_replace(m.record,'$.id',f.id) FROM org_memory m CROSS JOIN fixtures f WHERE m.id='common'",params:vec![]},
             SqlStatement{sql:"INSERT INTO org_memory_terms SELECT t.space,f.id,t.revision,t.term FROM org_memory_terms t CROSS JOIN fixtures f WHERE t.id='common'",params:vec![]},
         ]).await?;
+        let rows=sql.transaction("fixture.index",&[SqlStatement{
+            sql:"SELECT count(DISTINCT id) FROM org_memory_terms WHERE term='p'",params:vec![]
+        }]).await?;
+        assert_eq!(rows[0][0][0].as_deref(),Some("10002"));
+        let preview=memory.related_with_preview(&seed.space,"writing VERIFY writing",None,limits(1,1024)).await?;
+        assert_eq!(preview.entries[0].entry.id,rare.id);
+        assert_eq!(preview.entries[0].matched,["verify","writing"]);
         let page=memory.related(&seed.space,"writing LISBON writing",None,limits(1,1024)).await?;
         assert_eq!(page.entries[0].entry.id,rare.id);
         assert_eq!(page.entries[0].matched,["lisbon","writing"]);
         assert!(page.next.is_some());
+        Ok(())
+    })
+}
+
+#[test]
+fn opening_words_are_scoped_bounded_and_removed_with_the_revision() -> Result {
+    let sql = sql()?;
+    runtime()?.block_on(async {
+        let memory = MemoryStore::open(sql)
+            .await?
+            .scoped(MemoryAccess::personal(scope("alice")));
+        let first = mutation(
+            "note",
+            "seed",
+            None,
+            &format!("{}  \t   Écho\n{}", "🦉".repeat(116), "other"),
+        );
+        let saved = memory.commit(&first).await?;
+        let page = limits(1, 1024);
+        let result = memory
+            .related_with_preview(&first.space, "ÉCHO other", None, page)
+            .await?;
+        assert_eq!(result.entries[0].matched, ["écho"]);
+        assert!(
+            memory
+                .related_with_preview(&MemorySpace::personal(&scope("bob")), "Écho", None, page)
+                .await
+                .is_err()
+        );
+        let next = mutation(
+            "note",
+            "replace",
+            Some(saved.revision),
+            &format!("{} Last", "a".repeat(235)),
+        );
+        let replaced = memory.commit(&next).await?;
+        let result = memory
+            .related_with_preview(&first.space, "Écho Last", None, page)
+            .await?;
+        assert_eq!(result.entries[0].matched, ["last"]);
+        assert_eq!(result.entries[0].entry.revision, replaced.revision);
+        let mut forget = mutation("note", "forget", Some(replaced.revision), "");
+        forget.replacement = NoteState::Forgotten;
+        memory.commit(&forget).await?;
+        memory.commit(&first).await?;
+        assert!(
+            memory
+                .related_with_preview(&first.space, "Écho Last", None, page)
+                .await?
+                .entries
+                .is_empty()
+        );
         Ok(())
     })
 }

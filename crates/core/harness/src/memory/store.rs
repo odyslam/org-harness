@@ -157,7 +157,7 @@ impl ScopedMemory {
             NoteState::Active { note } => ("active", format!("{}\n{}", note.title, note.summary)),
             NoteState::Forgotten => ("forgotten", String::new()),
         };
-        let postings = related::postings(&search)?;
+        let postings = related::postings(&search, &mutation.replacement)?;
         let rows = self
             .store
             .sql

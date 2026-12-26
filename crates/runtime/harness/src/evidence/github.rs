@@ -335,6 +335,14 @@ fn fingerprint(value: &impl Serialize) -> Result<String, Error> {
         .to_string())
 }
 
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum EvidenceStatus {
+    Current,
+    Changed,
+    Unavailable { reason: String },
+}
+
 impl Observation {
     pub fn matches(
         &self,
@@ -373,12 +381,31 @@ impl Observation {
         body: &str,
         bytes: NonZeroUsize,
     ) -> Result<(), Error> {
+        match self.recheck(source, record, status, body, bytes)? {
+            EvidenceStatus::Current => Ok(()),
+            _ => Err(Error::RevisionConflict),
+        }
+    }
+
+    pub fn recheck(
+        &self,
+        source: &Source,
+        record: &CatalogRecord,
+        status: u16,
+        body: &str,
+        bytes: NonZeroUsize,
+    ) -> Result<EvidenceStatus, Error> {
         let projected =
             self.read(source, record)?
                 .project(status, body, self.observed_at_ms, bytes)?;
-        if projected["observation"] != json!(self) {
-            return Err(Error::RevisionConflict);
+        if projected["observation"] == json!(self) {
+            return Ok(EvidenceStatus::Current);
         }
-        Ok(())
+        if let Some(reason) = projected["output"]["reason"].as_str() {
+            return Ok(EvidenceStatus::Unavailable {
+                reason: reason.to_owned(),
+            });
+        }
+        Ok(EvidenceStatus::Changed)
     }
 }

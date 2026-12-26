@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-pub(super) const DISCOVERY: &str = "Search titles and summaries literally, or set related=true with distinctive words and alternative terms to rank by distinct word overlap. Empty literal query lists the index. Pass next as after with the same query and space. Read likely matches and verify current evidence.";
+pub(super) const DISCOVERY: &str = "Search titles and summaries literally, or set related=true with distinctive words and alternative terms to rank by distinct word overlap. For weak labels, set preview=true to rank titles, summaries and opening words together. Try alternate wording, names or identifiers. Only metadata and matched query words return. Empty literal query lists the index. Keep query, mode and space when passing next as after. Read likely matches before relying on them.";
 pub(super) const READ: &str = "Read a current note. To check two notes, supply compare with a different ID and revision already read in this space. Comparison marks the first potential disagreement by line, identical text or unresolved. Check subject, timing and exceptions yourself. Memory never grants permission.";
 
 pub(super) fn space_schema() -> Value {
@@ -17,7 +17,7 @@ pub(super) fn space_schema() -> Value {
 }
 
 pub(super) fn search_schema(space: &Value) -> Value {
-    json!({"type":"object","properties":{"space":space,"query":{"type":"string"},"related":{"type":["boolean","null"]},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false})
+    json!({"type":"object","properties":{"space":space,"query":{"type":"string"},"related":{"type":["boolean","null"]},"preview":{"type":["boolean","null"]},"after":{"type":["string","null"]}},"required":["query"],"additionalProperties":false})
 }
 pub(super) fn read_schema(space: &Value) -> Value {
     json!({"type":"object","properties":{"space":space,"id":{"type":"string"},"compare":{"type":["object","null"],"properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1}},"required":["id","revision"],"additionalProperties":false}},"required":["id"],"additionalProperties":false})
@@ -137,6 +137,7 @@ struct Search {
     #[serde(default)]
     after: Option<String>,
     related: Option<bool>,
+    preview: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -193,7 +194,18 @@ impl MemoryTools {
             "memory_search" => {
                 let args: Search = serde_json::from_value(input)?;
                 let space = args.space.unwrap_or_else(|| self.default_space.clone());
-                if args.related == Some(true) {
+                if args.preview == Some(true) {
+                    serde_json::to_value(
+                        memory
+                            .related_with_preview(
+                                &space,
+                                &args.query,
+                                args.after.as_deref(),
+                                self.limits,
+                            )
+                            .await?,
+                    )?
+                } else if args.related == Some(true) {
                     serde_json::to_value(
                         memory
                             .related(&space, &args.query, args.after.as_deref(), self.limits)

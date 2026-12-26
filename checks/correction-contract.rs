@@ -92,7 +92,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     same["draft"]["replacement"] = json!("Use board.\r\n");
     let before = run(get.clone()).await?;
     assert_eq!(run(same.clone()).await?["status"], "unchanged");
-    assert_eq!(run(get.clone()).await?,before);
+    assert_eq!(run(get.clone()).await?, before);
     same["proof"]["epoch"] = json!(9);
     assert!(run(same).await.is_err());
     assert_eq!(run(propose.clone()).await?["memory_written"], false);
@@ -137,6 +137,28 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     );
     let saved = run(verify(&edit, 200, &body)).await?;
     let approve = json!({"op":"approve","revision":saved["revision"]});
+    let recheck = json!({"op":"recheck","revision":saved["revision"]});
+    let private = run(get.clone()).await?;
+    assert!(
+        run(json!({"op":"control","control":{"op":"recheck","revision":staged["revision"]}}))
+            .await
+            .is_err()
+    );
+    for (status, content, outcome) in [
+        (200, body.clone(), "current"),
+        (200, body.replace("Private source", "Different"), "changed"),
+        (200, body.replace("v1", "v2"), "unavailable"),
+        (200, body.replace("operator", "other"), "unavailable"),
+        (403, body.clone(), "unavailable"),
+    ] {
+        let result = run(verify(&recheck, status, &content)).await?;
+        assert_eq!(result["evidence"]["status"], outcome);
+        assert!(!result.to_string().contains("Private"));
+        if outcome != "current" {
+            assert!(run(verify(&approve, status, &content)).await.is_err());
+        }
+        assert_eq!(run(get.clone()).await?, private);
+    }
     assert!(
         run(verify(
             &approve,
@@ -188,12 +210,17 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     }
     run(json!({"op":"control","control":{"op":"acknowledge","revision":recovered["revision"]}}))
         .await?;
-    run(propose).await?;
+    let fresh = run(propose).await?;
+    let recheck = json!({"op":"recheck","revision":fresh["revision"]});
+    assert!(run(json!({"op":"control","control":recheck})).await?["query"].is_object());
     let mut other = Team::open_hosted(sql, policy, "other".into()).await?;
     let mut updated = note;
     updated["expected"] = json!(2);
     updated["request"] = json!("method-three");
     call(&mut other, &owner, updated).await?;
+    let blocked = run(verify(&recheck, 200, &body)).await?;
+    assert_eq!(blocked["status"], "blocked");
+    assert!(blocked.get("query").is_none() && blocked.get("pending").is_none());
     assert_eq!(run(get).await?["status"], "blocked");
     Ok(())
 }

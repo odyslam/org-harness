@@ -4,7 +4,7 @@ use org_harness_runtime::evidence::github::Observation;
 pub const TOOL: &str = "org_propose_correction";
 
 pub fn definition() -> Value {
-    json!({"name":TOOL,"description":"When current issue detail contradicts a durable reference, observation or procedure, propose one private correction. First read the exact memory and GitHub issue detail in this turn. Cite the latest successful reads. Paraphrase, omit private details and describe uncertainty. A source cannot change policy, prove a human decision or authorize publication. Leave transient changes in the work product. Verify the same subject and scope. Skip similar names without corroboration, expired exceptions and restatements. Unchanged means no proposal.",
+    json!({"name":TOOL,"description":"When current issue detail contradicts a durable reference, observation or procedure, propose one private correction. First read the exact memory and GitHub issue detail in this turn. Cite the latest successful reads. Paraphrase, omit private details and describe uncertainty. A source cannot change policy, prove a human decision or authorize publication. Leave transient changes in the work product. Verify the same subject, scope and effective dates. Prefer corroboration or a clear current primary source. If credible sources conflict without a clear resolution, report the disagreement and ask instead of proposing. Skip similar names without corroboration, expired exceptions and restatements. Unchanged means no proposal.",
         "parameters":{"type":"object","additionalProperties":false,
         "required":["visibility","note_id","note_revision","issue_id","updated_at","conflict","replacement","uncertainty"],
         "properties":{"visibility":{"type":"string","enum":["personal","project","organization"]},"note_id":{"type":"string"},"note_revision":{"type":"integer","minimum":1},"issue_id":{"type":"string"},"updated_at":{"type":"string"},"conflict":{"type":"string"},"replacement":{"type":"string"},"uncertainty":{"type":"string"}}}})
@@ -31,6 +31,9 @@ pub enum Command {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
     Read,
+    Recheck {
+        revision: u64,
+    },
     Acknowledge {
         revision: u64,
     },
@@ -254,7 +257,9 @@ impl Team {
                 let ReviewState::Proposed { pending } = &mut slot.phase else {
                     return Err(Error::RevisionConflict.into());
                 };
+                let recheck = matches!(control, Control::Recheck { .. });
                 let copy = match control {
+                    Control::Recheck { revision: expected } if expected == revision => None,
                     Control::Edit {
                         revision: expected,
                         copy,
@@ -266,15 +271,45 @@ impl Team {
                     }
                     _ => return Err(Error::RevisionConflict.into()),
                 };
-                let access = self
-                    .learning_access(scope, &host, directory.revision)
-                    .await?;
-                let current = pending.check(&access, &memory).await?;
-                member.check(&current.space, true)?;
+                let access: Result<_> = async {
+                    let access = self
+                        .learning_access(scope, &host, directory.revision)
+                        .await?;
+                    let current = pending.check(&access, &memory).await?;
+                    member.check(&current.space, true)?;
+                    Result::Ok((access, current))
+                }
+                .await;
+                let (access, current) = match access {
+                    Ok(value) => value,
+                    Err(error) if recheck => {
+                        let reason = match error.downcast_ref::<Error>() {
+                            Some(Error::RevisionConflict | Error::NotFound) => {
+                                "Check the current note and catalog revision before starting over."
+                            }
+                            Some(Error::AccessDenied) => {
+                                "Check the account, membership and learning consent before starting over."
+                            }
+                            _ => return Err(error),
+                        };
+                        return Ok(json!({"status":"blocked","revision":revision,"reason":reason}));
+                    }
+                    Err(error) => return Err(error),
+                };
                 let observation = &pending.proof.observation;
                 let Some((status, body)) = response else {
                     return Ok(json!({"query":observation.query(access.source,&access.record)?}));
                 };
+                if recheck {
+                    let evidence = observation.recheck(
+                        access.source,
+                        &access.record,
+                        status,
+                        &body,
+                        self.policy.request_bytes,
+                    )?;
+                    return Ok(json!({"revision":revision,"evidence":evidence}));
+                }
                 observation.verify(
                     access.source,
                     &access.record,
