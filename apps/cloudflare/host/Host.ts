@@ -14,10 +14,10 @@ export type Env = {
   TASK_QUOTA?: string
   TASK_WRITER_READBACK?: string
   SPACE_WRITERS?: string
+  ATTENTION_READER?: string
+  ATTENTION_READER_TOKEN?: string
   GITHUB_ISSUES?: string
   GITHUB_ISSUES_TOKEN?: string
-  LINEAR_ISSUES?: string
-  LINEAR_ISSUES_TOKEN?: string
   RELAY_SECRET?: string
   RELAY_URL?: string
   /** For example `https://team.cloudflareaccess.com`. */

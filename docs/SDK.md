@@ -172,10 +172,12 @@ file. Only build a capability here when these foundations cannot express it.
   directory object for the owner's series. Rust issues the source queries,
   checks the returned pages with `SourceReader` and reserves one model
   request at most. It stores the series and checkpoint through nanocode SQL.
-  [Joint sweeps](../crates/runtime/desk/src/desk/team/attention/sources.rs)
-  reuse that reader for the second account. The [Worker transport](../apps/cloudflare/host/IssuePages.ts)
-  routes fixed Rust queries to separate origins with separate credentials.
-  The same attempt can verify both listings again without another inference.
+  The [reader adapter](CLOUDFLARE.md#connected-account-reader) translates
+  provider identities into reviewed accounts and compact evidence. The
+  [Rust sweep](../crates/runtime/desk/src/desk/team/attention/sources.rs)
+  compares all selected feeds again before accepting a model result.
+  A draft goes through the existing scoped SQL action store. A follow-up
+  time can change eligibility during a later sweep within existing grants.
   With [selected chats](CLOUDFLARE.md#selected-private-sessions), each
   session projects visible turns from its own SQL log. Rust assembles the
   prompt inside the attention object. The transport checks each revision

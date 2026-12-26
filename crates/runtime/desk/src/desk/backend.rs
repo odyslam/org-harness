@@ -365,6 +365,11 @@ pub enum Operation {
         recipient: String,
         body: String,
     },
+    ReviseReply {
+        id: ActionId,
+        revision: u64,
+        body: String,
+    },
     CopyPreview {
         id: ActionId,
         revision: u64,
@@ -786,6 +791,21 @@ impl Backend {
                     account: current.message.account,
                     destination: Destination::NewMessage { recipient },
                     body,
+                };
+                Ok(serde_json::to_value(
+                    self.actions.revise(&id, revision, message).await?,
+                )?)
+            }
+            Operation::ReviseReply { id, revision, body } => {
+                let action = self.actions.read(&id).await?;
+                if !matches!(action.message.destination, Destination::Reply { .. })
+                    || !matches!(action.state, ActionState::PendingReview)
+                {
+                    return Err(Error::AccessDenied.into());
+                }
+                let message = MessageDraft {
+                    body,
+                    ..action.message
                 };
                 Ok(serde_json::to_value(
                     self.actions.revise(&id, revision, message).await?,

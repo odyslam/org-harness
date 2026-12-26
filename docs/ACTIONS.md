@@ -19,6 +19,14 @@ space account. Both Team APIs record the contributor. Neither exposes a
 space send route. For private work, [discover drafts](PROMPTS.md#draft-awareness)
 by metadata, then read the current ID before revising. Keep its destination.
 
+[Connected attention](CLOUDFLARE.md#connected-account-reader) can prepare
+a pending reply to a verified message. The owner can edit just its wording
+through `{"op":"revise_reply","id":"draft","revision":1,"body":"New wording"}`.
+The account, conversation and parent stay fixed. A reply on the exact
+parent or a linked closure can expire an untouched suggestion. An
+owner edit or copy endorsement preserves it for review. A prior action
+against the same account, thread and parent suppresses duplicate outreach.
+
 ## Writer lifecycle
 
 These are the stored [action states](../crates/core/harness/src/actions.rs).
@@ -29,6 +37,7 @@ The return path from uncertainty uses evidence about the original attempt.
 stateDiagram-v2
     [*] --> pending_review
     pending_review --> dismissed : dismiss
+    pending_review --> expired : superseded suggestion
     pending_review --> approved : exact writer approval
     approved --> pending_review : edit
     approved --> dismissed : dismiss

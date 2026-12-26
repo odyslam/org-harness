@@ -95,7 +95,7 @@ The stored revision and current authority decide what the agent may use.
 | What changed? | [Artifact tools](../crates/runtime/harness/src/artifact_tools.rs) and [action tools](../crates/runtime/harness/src/action_tools.rs) update the original IDs against their current revisions. | Read back the file, source, blocker, destination and draft state. An edited draft needs a new review. |
 | What should others learn? | [Review](../crates/runtime/harness/src/memory/hosted.rs) uses verified human input. [Source corrections](CLOUDFLARE.md#source-corrections) use a current issue and note read in a private session. [Joint review](../crates/runtime/harness/src/memory/hosted/consolidation.rs) compares competing replacements of the same note. [Publication](../crates/runtime/harness/src/memory/hosted/publication.rs) commits an approved copy. | Inspect the audience, evidence, uncertainty, reviewer, base revision and current note. Reconcile a missing receipt before considering a retry. |
 | How does another person continue? | A fresh or resumed private session retrieves the approved revision. A contributor can share a separate [space document](DELIVERABLES.md#space-documents). | Inspect the recipient's actual requests and saved work. Check that private excerpts, account tools and draft authority stayed with the original member. |
-| What can run later? | [Attention](CLOUDFLARE.md#scheduled-attention) can propose a task. [Task execution](TASKS.md#hosted-execution) needs an eligible host and an explicit start, delegation or [owner-armed signal](TASKS.md#one-shot-event-waits). A [verified action](TASKS.md#verified-action-waits) can resume a waiting task. | Distinguish a source checkpoint, reserved model request, recorded task, reviewable outcome, acceptance and verified external effect. |
+| What can run later? | [Attention](CLOUDFLARE.md#scheduled-attention) can propose a task, revisit a commitment or prepare a reply for review. [Task execution](TASKS.md#hosted-execution) needs an eligible host and an explicit start, delegation or [owner-armed signal](TASKS.md#one-shot-event-waits). A [verified action](TASKS.md#verified-action-waits) can resume a waiting task. | Distinguish a source checkpoint, reserved model request, recorded task, reviewable outcome, acceptance and verified external effect. |
 
 The [release check](CLOUDFLARE.md#release-decision-check) exercises the
 first six steps together. A member confirms the changed date before
@@ -119,13 +119,15 @@ Hosted foreground inference and private memory review have authenticated backend
 [Connection learning](CLOUDFLARE.md#connection-learning) uses an independent
 one-time grant. Only the reviewed member can sample assignments and approve a
 personal note or a versioned procedure. [Scheduled attention](CLOUDFLARE.md#scheduled-attention)
-has separate consent, coverage and task handoff. A [joint issue check](CLOUDFLARE.md#joint-github-and-linear-checks)
-compares two reviewed sources, withholds inactive pairs and verifies both
-listings again before accepting a model decision. For an issue check the owner
+has separate consent and coverage. A [reader](CLOUDFLARE.md#connected-account-reader)
+maps service data into messages and work. Rust verifies selected accounts,
+direct replies and exact links. A model can judge meaning and propose
+text. The host binds the account and the source determines the thread and
+parent. The owner
 can [select private sessions](CLOUDFLARE.md#selected-private-sessions). The
 session object projects visible turns from SQL. The private attention object
 assembles the model input. The organization stores coverage receipts and any
-proposed task. The preview client runs separately.
+proposed task or draft. The preview client runs separately.
 The workspace now prepares reviewed immutable sessions and returns verified bindings
 to the host's private-object provisioner. The full portable control RPC retains
 action/task commands and human answers; the narrower workspace/chat APIs do not

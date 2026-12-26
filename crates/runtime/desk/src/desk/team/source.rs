@@ -100,7 +100,7 @@ pub(super) async fn save(
 #[serde(deny_unknown_fields)]
 pub struct Host {
     pub(super) source: Option<Source>,
-    pub(super) linear: Option<org_harness_runtime::evidence::linear::Source>,
+    pub(super) reader: Option<String>,
     pub(super) execution: ExecutionProfile,
     pub(super) timeout_ms: NonZeroU32,
 }
@@ -118,6 +118,15 @@ impl Team {
         host: &'a Host,
     ) -> Result<(&'a Source, CatalogRecord, desk::DeskState)> {
         let source = host.source.as_ref().ok_or(Error::AccessDenied)?;
+        let (record, desk) = self.reviewed_catalog(scope, host).await?;
+        source.reviewed(&record)?;
+        Ok((source, record, desk))
+    }
+    pub(super) async fn reviewed_catalog(
+        &self,
+        scope: &Scope,
+        host: &Host,
+    ) -> Result<(CatalogRecord, desk::DeskState)> {
         let record = self
             .catalog(scope)
             .await?
@@ -127,7 +136,6 @@ impl Team {
         if record.catalog.execution != host.execution {
             return Err(Error::AccessDenied.into());
         }
-        source.reviewed(&record)?;
         let desk = desk::DeskStore::open(
             self.sql.clone(),
             scope.clone(),
@@ -138,6 +146,6 @@ impl Team {
         .load()
         .await?;
 
-        Ok((source, record, desk))
+        Ok((record, desk))
     }
 }

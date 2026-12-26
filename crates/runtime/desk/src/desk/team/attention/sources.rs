@@ -1,44 +1,94 @@
 use super::*;
-use org_harness_runtime::evidence::linear;
+use org_harness_runtime::{
+    catalog::{Account, Health},
+    evidence::{
+        Detail,
+        feeds::{self, Event, Key, Status},
+    },
+};
 use std::collections::BTreeSet;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Selection {
-    account: AccountId,
-    pages: NonZeroU32,
+    accounts: Vec<Read>,
     #[serde(default)]
     links: Vec<Link>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Read {
+    account: AccountId,
+    #[serde(default)]
+    drafts: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Link {
-    github: String,
-    linear: String,
+    primary: Key,
+    other: Key,
+}
+
+impl Read {
+    fn reviewed<'a>(&self, record: &'a CatalogRecord) -> Result<&'a Account> {
+        Ok(record
+            .catalog
+            .accounts
+            .iter()
+            .find(|a| a.id == self.account && a.health == Health::Available)
+            .ok_or(Error::AccessDenied)?)
+    }
 }
 
 impl Selection {
-    pub(super) fn validate(&self, authority: &Authority<'_>) -> Result<()> {
-        let source = authority.linear.ok_or(Error::AccessDenied)?;
-        source.reviewed(&authority.record)?;
-        if source.account != self.account {
-            return Err(Error::AccessDenied.into());
+    pub(super) fn includes(&self, id: &AccountId) -> bool {
+        self.accounts.iter().any(|a| &a.account == id)
+    }
+    pub(super) fn allows_drafts(&self, id: &AccountId) -> bool {
+        self.accounts
+            .iter()
+            .any(|read| &read.account == id && read.drafts)
+    }
+
+    pub(super) fn route(
+        &self,
+        record: &CatalogRecord,
+        reader: &str,
+        pages: NonZeroU32,
+    ) -> Result<String> {
+        if self.accounts.is_empty() || self.accounts.len() > pages.get() as usize {
+            return Err(Error::InvalidInput(
+                "Budget at least one page per selected account".into(),
+            )
+            .into());
         }
-        let mut github = BTreeSet::new();
-        let mut linear = BTreeSet::new();
-        for link in &self.links {
-            if link.github.trim().is_empty()
-                || link.linear.trim().is_empty()
-                || !github.insert(&link.github)
-                || !linear.insert(&link.linear)
+        let mut accounts = BTreeMap::new();
+        for read in &self.accounts {
+            if accounts
+                .insert(&read.account, (read.reviewed(record)?, read.drafts))
+                .is_some()
             {
-                return Err(
-                    Error::InvalidInput("Select distinct pairs of exact issue IDs".into()).into(),
-                );
+                return Err(Error::RequestConflict.into());
             }
         }
-        Ok(())
+        let mut keys = BTreeSet::new();
+        for pair in &self.links {
+            for key in [&pair.primary, &pair.other] {
+                if !accounts.contains_key(&key.account)
+                    || key.id.trim().is_empty()
+                    || key.thread.as_ref().is_some_and(|s| s.trim().is_empty())
+                    || !keys.insert(key)
+                {
+                    return Err(Error::InvalidInput(
+                        "Link distinct records on selected accounts by exact ID".into(),
+                    )
+                    .into());
+                }
+            }
+        }
+        digest(&(reader, &record.scope, accounts, &self.links))
     }
 }
 
@@ -46,35 +96,48 @@ impl Selection {
 #[serde(untagged)]
 pub(super) enum Cursor {
     Github(Sweep),
-    Linear(LinearCursor),
+    Feeds(FeedCursor),
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-pub struct LinearCursor {
-    github: Listing,
-    linear: linear::Sweep,
+pub struct FeedCursor {
+    current: feeds::Sweep,
+    done: Vec<Listing>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Listing {
     pages: usize,
-    records: Vec<CompactRecord>,
-    open: BTreeSet<String>,
+    items: Vec<feeds::Entry>,
 }
 
 pub(super) enum Progress {
     More(Cursor),
-    Complete(Snapshot),
+    Complete(Box<Snapshot>),
     Incomplete(&'static str),
 }
 
-impl Cursor {
-    pub(super) fn start() -> Self {
-        Self::Github(Sweep::default())
+impl FeedCursor {
+    fn account<'a>(&self, record: &'a CatalogRecord, policy: &Policy) -> Result<&'a Account> {
+        policy
+            .feeds
+            .as_ref()
+            .and_then(|s| s.accounts.get(self.done.len()))
+            .ok_or(Error::AccessDenied)?
+            .reviewed(record)
     }
+}
 
+impl Cursor {
+    pub(super) fn start(policy: &Policy) -> Self {
+        if policy.feeds.is_some() {
+            Self::Feeds(FeedCursor::default())
+        } else {
+            Self::Github(Sweep::default())
+        }
+    }
     pub(super) fn work(
         &self,
         authority: &Authority<'_>,
@@ -85,21 +148,23 @@ impl Cursor {
         let mut work = json!({"kind":"read","attempt":attempt,"deadline_ms":deadline,"sweep":self});
         let size = grant.policy.page_items;
         work["query"] = match self {
-            Self::Github(sweep) => {
-                sweep.query(authority.source, &authority.record, attempt.clone(), size)?
-            }
-            Self::Linear(LinearCursor { linear, .. }) => {
-                work["provider"] = json!("linear");
-                linear.query(
-                    authority.linear.ok_or(Error::AccessDenied)?,
-                    &authority.record,
+            Self::Github(sweep) => sweep.query(
+                authority.source.ok_or(Error::AccessDenied)?,
+                &authority.record,
+                attempt.clone(),
+                size,
+            )?,
+            Self::Feeds(sweep) => {
+                work["provider"] = json!("feed");
+                sweep.current.query(
+                    &authority.record.scope,
+                    sweep.account(&authority.record, &grant.policy)?,
                     size,
                 )?
             }
         };
         Ok(work)
     }
-
     pub(super) fn accept(
         self,
         pass: &Pass<'_>,
@@ -108,10 +173,10 @@ impl Cursor {
         body: &str,
     ) -> Result<Progress> {
         let authority = pass.authority;
-        match self {
+        let snapshot = match self {
             Self::Github(mut sweep) => {
                 let read = sweep.read(
-                    authority.source,
+                    authority.source.ok_or(Error::AccessDenied)?,
                     &authority.record,
                     pass.attempt.clone(),
                     policy.page_items,
@@ -128,43 +193,54 @@ impl Cursor {
                     .filter(|r| sweep.is_open(&r.id))
                     .map(|r| r.id.clone())
                     .collect();
-                let github = Listing {
-                    pages: sweep.pages(),
-                    records,
-                    open,
-                };
-                if policy.linear.is_some() {
-                    Ok(Progress::More(Self::Linear(LinearCursor {
-                        github,
-                        linear: linear::Sweep::default(),
-                    })))
-                } else {
-                    Ok(Progress::Complete(Snapshot::github(github, pass.now)?))
+                Snapshot::new(records, open, sweep.pages(), pass.now)?
+            }
+            Self::Feeds(mut sweep) => {
+                if status != 200 {
+                    return Err(Error::InvalidRecord.into());
                 }
-            }
-            Self::Linear(LinearCursor { github, mut linear }) => {
-                let selected = policy.linear.as_ref().ok_or(Error::AccessDenied)?;
-                let source = authority.linear.ok_or(Error::AccessDenied)?;
-                let Some(records) = linear.accept(
-                    source,
-                    &authority.record,
-                    policy.page_items,
-                    (status, body),
-                    pass.now,
-                )?
-                else {
-                    return Ok(if linear.pages() >= selected.pages.get() as usize {
-                        Progress::Incomplete("incomplete_linear_page_budget")
-                    } else {
-                        Progress::More(Self::Linear(LinearCursor { github, linear }))
+                let selected = policy.feeds.as_ref().ok_or(Error::AccessDenied)?;
+                let account = sweep.account(&authority.record, policy)?;
+                if let Some(items) =
+                    sweep
+                        .current
+                        .accept(pass.scope, account, policy.page_items, body, pass.now)?
+                {
+                    sweep.done.push(Listing {
+                        pages: sweep.current.pages(),
+                        items,
                     });
-                };
-                let mut snapshot = Snapshot::github(github, pass.now)?;
-                snapshot.combine(selected, linear, records)?;
-                Ok(Progress::Complete(snapshot))
+                    sweep.current = feeds::Sweep::default();
+                }
+                let pages =
+                    sweep.current.pages() + sweep.done.iter().map(|s| s.pages).sum::<usize>();
+                if sweep.done.len() != selected.accounts.len() {
+                    return Ok(if pages >= policy.pages.get() as usize {
+                        Progress::Incomplete("incomplete_page_budget")
+                    } else {
+                        Progress::More(Self::Feeds(sweep))
+                    });
+                }
+                Snapshot::combined(selected, sweep.done, pages, pass)?
             }
-        }
+        };
+        Ok(Progress::Complete(Box::new(snapshot)))
     }
+}
+
+#[derive(Serialize, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Intent {
+    Answer,
+    FollowUp,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Reply {
+    pub account: AccountId,
+    pub conversation: String,
+    pub parent_message: String,
+    pub intent: Intent,
 }
 
 pub(super) struct Snapshot {
@@ -173,91 +249,186 @@ pub(super) struct Snapshot {
     pub open: BTreeSet<String>,
     pub linked: BTreeMap<String, CompactRecord>,
     pub inactive: Vec<Value>,
+    pub replies: BTreeMap<String, Reply>,
+    pub handled: BTreeSet<String>,
+    pub evidence: BTreeMap<String, Value>,
 }
 
 impl Snapshot {
-    fn github(github: Listing, now: i64) -> Result<Self> {
+    fn new(
+        records: Vec<CompactRecord>,
+        open: BTreeSet<String>,
+        pages: usize,
+        now: i64,
+    ) -> Result<Self> {
         let mut fingerprints = BTreeMap::new();
-        for item in &github.records {
+        for item in &records {
             fingerprints.insert(&item.id, digest(item)?);
         }
         let coverage = Checkpoint {
             at_ms: now,
-            pages: github.pages,
-            records: github.records.len(),
+            pages,
+            records: records.len(),
             digest: digest(&fingerprints)?,
             combined: None,
         };
         Ok(Self {
             coverage,
-            records: github.records,
-            open: github.open,
+            records,
+            open,
             linked: BTreeMap::new(),
-            inactive: Vec::new(),
+            inactive: vec![],
+            replies: BTreeMap::new(),
+            handled: BTreeSet::new(),
+            evidence: BTreeMap::new(),
         })
     }
-
-    fn combine(
-        &mut self,
+    fn combined(
         selected: &Selection,
-        sweep: linear::Sweep,
-        records: Vec<CompactRecord>,
-    ) -> Result<()> {
-        let github = self.coverage.digest.clone();
-        let mut counterparts = BTreeMap::new();
-        let mut fingerprints = BTreeMap::new();
-        let mut withheld = Vec::new();
-        let mut linear: BTreeMap<_, _> = records.into_iter().map(|r| (r.id.clone(), r)).collect();
-        let github_ids: BTreeSet<_> = self.records.iter().map(|r| r.id.clone()).collect();
-        for (id, item) in &linear {
-            fingerprints.insert(id.clone(), digest(item)?);
+        done: Vec<Listing>,
+        pages: usize,
+        pass: &Pass<'_>,
+    ) -> Result<Self> {
+        let mut all = BTreeMap::new();
+        let mut by_account = Vec::new();
+        for (read, listing) in selected.accounts.iter().zip(done) {
+            let account = read.reviewed(&pass.authority.record)?;
+            let mut hashes = BTreeMap::new();
+            for item in listing.items {
+                let key = item.key(&read.account);
+                hashes.insert(digest(&key)?, digest(&item)?);
+                if all.insert(key, (account, read.drafts, item)).is_some() {
+                    return Err(Error::InvalidRecord.into());
+                }
+            }
+            by_account.push(json!({"account":read.account,"pages":listing.pages,"records":hashes.len(),"digest":digest(&hashes)?}));
         }
-        for pair in &selected.links {
-            if !github_ids.contains(pair.github.as_str()) {
+        let identity = |key: &Key| -> Result<String> {
+            let (account, _, _) = all.get(key).ok_or(Error::NotFound)?;
+            digest(&(
+                &account.service,
+                &account.configuration,
+                &account.self_identity,
+                key,
+            ))
+        };
+        let mut handled = BTreeMap::new();
+        let mut records = BTreeMap::new();
+        let mut replies = BTreeMap::new();
+        let mut summaries = BTreeMap::new();
+        for (key, (account, drafts, item)) in &all {
+            let id = identity(key)?;
+            let mut evidence = json!({"account":key.account,"event":item.event,"at_ms":item.at_ms,"summary":item.summary});
+            match &item.event {
+                Event::Work {
+                    status: Status::Resolved | Status::Cancelled,
+                } => {
+                    handled.insert(id.clone(), "inactive");
+                }
+                Event::Work {
+                    status: Status::Open,
+                } => {}
+                Event::Message {
+                    thread,
+                    author,
+                    in_reply_to,
+                } => {
+                    let own = author == &account.self_identity;
+                    let intent = if own {
+                        Intent::FollowUp
+                    } else {
+                        Intent::Answer
+                    };
+                    evidence["direction"] = json!(if own { "outbound" } else { "inbound" });
+                    if *drafts {
+                        evidence["draft"] = json!(intent);
+                    }
+                    replies.insert(
+                        id.clone(),
+                        Reply {
+                            account: key.account.clone(),
+                            conversation: thread.clone(),
+                            parent_message: key.id.clone(),
+                            intent,
+                        },
+                    );
+                    if let Some(parent) = in_reply_to {
+                        let target = Key {
+                            id: parent.clone(),
+                            ..key.clone()
+                        };
+                        if let Some((_, _, prior)) = all.get(&target)
+                            && item.at_ms > prior.at_ms
+                            && let Event::Message {
+                                author: previous, ..
+                            } = &prior.event
+                            && own != (previous == &account.self_identity)
+                        {
+                            handled.insert(
+                                identity(&target)?,
+                                if own {
+                                    "answered_by_owner"
+                                } else {
+                                    "reply_received"
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            evidence["source_id"] = json!(key.id);
+            summaries.insert(id.clone(), evidence);
+            records.insert(
+                id.clone(),
+                CompactRecord {
+                    id,
+                    summary: item.summary.clone(),
+                    provenance: vec![item.reference.clone(), item.revision.clone()],
+                    omissions: vec!["source body".into()],
+                    detail: Detail::Unavailable {
+                        reason: "summary only".into(),
+                    },
+                },
+            );
+        }
+        let mut linked = BTreeMap::new();
+        let total = records.len();
+        let fingerprint = digest(&(&records, &summaries))?;
+        for link in &selected.links {
+            let primary = identity(&link.primary)?;
+            let other = identity(&link.other)?;
+            if !records.contains_key(&primary) {
                 return Err(Error::NotFound.into());
             }
-            let mut peer = linear.remove(&pair.linear).ok_or(Error::NotFound)?;
-            peer.id = format!("linear:{}:{}", selected.account.as_str(), pair.linear);
-            let github_closed = !self.open.contains(&pair.github);
-            let linear_state = sweep.inactive().get(&pair.linear);
-            if github_closed || linear_state.is_some() {
-                self.open.remove(&pair.github);
-                withheld.push(json!({"github":pair.github,"linear":pair.linear,"github_closed":github_closed,"linear_inactive":linear_state}));
+            let peer = records.remove(&other).ok_or(Error::NotFound)?;
+            if handled.contains_key(&primary) || handled.contains_key(&other) {
+                handled
+                    .entry(primary.clone())
+                    .or_insert("handled_elsewhere");
+                handled.entry(other).or_insert("handled_elsewhere");
             }
-            counterparts.insert(pair.github.clone(), peer);
+            linked.insert(primary, peer);
         }
-        for item in &self.records {
-            if !self.open.contains(&item.id) && !counterparts.contains_key(&item.id) {
-                self.inactive.push(
-                    json!({"id":item.id,"summary":item.summary,"provenance":item.provenance}),
+        let open = records
+            .keys()
+            .filter(|k| !handled.contains_key(*k))
+            .cloned()
+            .collect();
+        let mut snapshot = Self::new(records.into_values().collect(), open, pages, pass.now)?;
+        for item in &snapshot.records {
+            if let Some(reason) = handled.get(&item.id) {
+                snapshot.inactive.push(
+                    json!({"summary":summaries[&item.id],"reason":reason,"linked":linked.get(&item.id).map(|p|&summaries[&p.id])}),
                 );
             }
         }
-        for (id, mut item) in linear {
-            item.id = format!("linear:{}:{}", selected.account.as_str(), id);
-            if github_ids.contains(item.id.as_str()) {
-                return Err(Error::InvalidRecord.into());
-            }
-            if !sweep.inactive().contains_key(&id) {
-                self.open.insert(item.id.clone());
-            } else {
-                self.inactive.push(
-                    json!({"id":item.id,"summary":item.summary,"provenance":item.provenance}),
-                );
-            }
-            self.records.push(item);
-        }
-        self.linked = counterparts;
-        let linear_digest = digest(&fingerprints)?;
-        let coverage = &mut self.coverage;
-        coverage.combined = Some(json!({
-            "github":{"pages":coverage.pages,"records":coverage.records,"digest":github},
-            "linear":{"account":selected.account,"pages":sweep.pages(),"records":fingerprints.len(),"digest":linear_digest},
-            "withheld":withheld
-        }));
-        coverage.pages += sweep.pages();
-        coverage.records += fingerprints.len();
-        coverage.digest = digest(&(github, linear_digest, &selected.account, &selected.links))?;
-        Ok(())
+        snapshot.coverage.records = total;
+        snapshot.coverage.digest = fingerprint;
+        snapshot.coverage.combined = Some(json!({"accounts":by_account,"withheld":handled}));
+        snapshot.evidence = summaries;
+        snapshot.linked = linked;
+        snapshot.replies = replies;
+        snapshot.handled = handled.into_keys().collect();
+        Ok(snapshot)
     }
 }

@@ -355,6 +355,20 @@ impl ScopedActions {
         budget(&actions, max_bytes)?;
         Ok(actions)
     }
+    pub async fn expire_suggestion(
+        &self,
+        id: &ActionId,
+        origin: &SessionId,
+    ) -> Result<Action, Error> {
+        let mut action = self.current(id, 1).await?;
+        if &action.origin != origin || !matches!(action.state, ActionState::PendingReview) {
+            return Err(transition(
+                "only untouched proposals from the original attempt can expire",
+            ));
+        }
+        action.state = ActionState::Expired;
+        self.advance(action).await
+    }
     pub async fn revise(
         &self,
         id: &ActionId,

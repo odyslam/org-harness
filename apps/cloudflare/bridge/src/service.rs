@@ -49,9 +49,13 @@ pub enum Command {
         choices: Vec<org_harness::desk::hosted::Choice>,
         command: org_harness::desk::hosted::Command,
     },
+    AttentionCatalog {
+        scope: Scope,
+        registry: Box<org_harness::evidence::feeds::Registry>,
+        execution: org_harness::catalog::ExecutionProfile,
+    },
     GithubCatalog {
         scope: Scope,
-        linear: Option<Box<org_harness::evidence::linear::Source>>,
         source: Box<github::Source>,
         execution: org_harness::catalog::ExecutionProfile,
     },
@@ -216,7 +220,8 @@ pub async fn execute(
 ) -> Result<Value, Error> {
     let requested_scope = match &command {
         Command::Initialize { owner } => owner,
-        Command::GithubCatalog { scope, .. }
+        Command::AttentionCatalog { scope, .. }
+        | Command::GithubCatalog { scope, .. }
         | Command::CatalogRead { scope, .. }
         | Command::Desk { scope, .. }
         | Command::CatalogReplace { scope, .. }
@@ -295,20 +300,21 @@ pub async fn execute(
             .execute(command)
             .await
         }
+        Command::AttentionCatalog {
+            scope,
+            registry,
+            execution,
+        } => {
+            directory.load().await?.authorize_scope(&scope)?;
+            Ok(serde_json::to_value(registry.catalog(&scope, execution)?)?)
+        }
         Command::GithubCatalog {
             scope,
             source,
             execution,
-            linear,
         } => {
             directory.load().await?.authorize_scope(&scope)?;
-            let mut catalog = source.catalog(&scope, execution)?;
-            if let Some(linear) = linear {
-                catalog.accounts.push(linear.account(&scope)?);
-                catalog.accounts.sort_by(|a, b| a.id.cmp(&b.id));
-                catalog.validate()?;
-            }
-            Ok(serde_json::to_value(catalog)?)
+            Ok(serde_json::to_value(source.catalog(&scope, execution)?)?)
         }
         Command::CatalogRead { scope, account } => {
             directory.load().await?.authorize_scope(&scope)?;

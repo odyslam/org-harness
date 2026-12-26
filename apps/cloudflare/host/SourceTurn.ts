@@ -5,13 +5,13 @@ import * as Engine from '../src/Engine.ts'
 import organizationModule from './organization.wasm'
 import * as Host from './Host.ts'
 import * as GitHub from './GitHub.ts'
-import * as IssuePages from './IssuePages.ts'
+import * as Feeds from './Feeds.ts'
 import * as Model from './Model.ts'
 
 export type Target = { session: string; binding: string }
 type Receipt = { target: Target; revision: number }
 type Work = { attempt: string; deadline_ms: number } & (
-  | { kind: 'read'; provider?: 'linear'; query: unknown; sweep?: unknown }
+  | { kind: 'read'; provider?: 'feed'; query: unknown; sweep?: unknown }
   | { kind: 'infer'; recheck?: boolean; prompt: string; instructions: string; titles?: string[]; targets?: Target[] }
 )
 export type Reply = { revision: number; status: string; alarm_ms?: number | null; work?: Work | null }
@@ -21,8 +21,8 @@ export function bind(env: Host.Env, kind: 'attention' | 'connection_learning', p
     const control = (command.control as { op?: string } | null)?.op
     const needsSource = kind === 'attention' ? control !== 'pause' && control !== 'read' : control !== 'discard'
     const source = command.op !== 'fail' && needsSource ? GitHub.source(env) : undefined
-    const linear = source && kind === 'attention' ? IssuePages.linear(env) : undefined
-    const host = { source: source ?? null, linear, execution: { provider: env.MODEL_PROVIDER, model: env.MODEL }, timeout_ms: Host.chatPolicy.timeout_ms }
+    const reader = kind === 'attention' && command.op !== 'fail' && needsSource ? Feeds.reader(env) : undefined
+    const host = { source: source ?? null, reader, execution: { provider: env.MODEL_PROVIDER, model: env.MODEL }, timeout_ms: Host.chatPolicy.timeout_ms }
     const reply = await Host.organization(env).desk({
       policy: Host.deskPolicy(env), principal, automatic: Host.taskMember,
       request: { kind, host, command },
@@ -44,8 +44,10 @@ async function step(storage: DurableObjectStorage, env: Host.Env, command: Comma
   }
   const read = async (page: Extract<Work, { kind: 'read' }>) => {
     await check()
-    const response = await IssuePages.fetchPage(env, page.query, signal, page.provider)
-    return command({ op: page.provider === 'linear' ? 'linear_page' : 'page', attempt, ...(page.sweep ? { sweep: page.sweep } : {}), ...response })
+    const response = page.provider === 'feed'
+      ? await Feeds.read(env, '/page', page.query, signal)
+      : await GitHub.fetchPage(env, page.query, signal)
+    return command({ op: page.provider === 'feed' ? 'feed_page' : 'page', attempt, ...(page.sweep ? { sweep: page.sweep } : {}), ...response })
   }
   if (work.kind === 'read') return read(work)
   await check()

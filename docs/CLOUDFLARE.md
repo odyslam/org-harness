@@ -27,9 +27,9 @@ task and approval decisions. The host supplies identity and transport.
 | [Team](../crates/runtime/desk/src/desk/team.rs) through private `Organization.desk` RPC | `sessions`, `session_new`, `session_review`, `session_create`, `session_files` for retained imports, `roles`, `role_read` and owner `role_save` | [Worker checks](../apps/cloudflare/checks/host.ts) use synthetic Access identities and exercise private file selection, member isolation and stale review. Catalog and role contracts also run natively and in WASM. |
 | [GitHub Issues](#github-issues) | `github_catalog` previews the configured account and tools. `catalog_read` and `catalog_replace` manage the member's catalog. | Private foreground chat and explicitly enabled task reads with synthetic GitHub responses. |
 | [Connection learning](#connection-learning) | `connection_learning` with one-time consent, private review, independent edits and approvals, and discard. | Scripted assignments and Codex. A selected guide appears in a fresh reviewed session. Reconnecting grants no sampling authority. |
-| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. [Joint checks](#joint-github-and-linear-checks) use `attention_catalog`. | Local workerd and scripted Codex. Changed issues, linked closure, unchanged silence, selected chat, late result refusal and separate human start. |
+| [Scheduled attention](#scheduled-attention) | Owner-only `attention` with `read`, `enable` or `pause`. | Local workerd and scripted Codex. Multiple accounts, pending reply, edited copy, dismissal, separate task start, selected chat and stale result refusal. |
 | Team `tasks` | Record, start or explicitly delegate, [wait for a signal](TASKS.md#one-shot-event-waits), [resume on readback](#verified-writer-results), [watch a direct reply](TASKS.md#direct-reply-watches), answer the exact question, inspect outcomes and accept. Hosted callers cannot run `admit` or `tick`. Only the configured owner gets automatic execution. | Scripted Codex traverses the authenticated route, Rust loop and workerd alarms. The optional [`TASK_QUOTA` binding](TASKS.md#hosted-task-quota) meters the owner across sessions. Source-specific webhook verification and deployed recovery remain open. |
-| [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. [Space agent replies](#hosted-workspace-api) run on the host Worker. |
+| [Team operations](../crates/runtime/desk/src/desk/backend.rs) | `snapshot`, `draft`, `copy_preview`, `revise`, `revise_reply`, `endorse`, `dismiss_action`, [private artifact inspection and downloads](DELIVERABLES.md#opaque-binary-delivery), `morning` planning, attributed space messages, [shared proposal review](LOCAL-DESK.md#space-learning), [space documents](DELIVERABLES.md#space-documents) and [task decisions](TASKS.md#space-task-decisions) | [Desk checks](../checks/desk-contract.rs) reject peer and stale endorsements and verify `send_authorized: false`. The [Worker HTTP check](../apps/cloudflare/checks/host.ts) edits, endorses, restarts and dismisses a draft. A member can [suppress and restore](LOCAL-DESK.md#quiet-unchanged-work) a proposal through Worker HTTP. Other planning controls have portable checks. [Space agent replies](#hosted-workspace-api) run on the host Worker. |
 | Private [session object](../apps/cloudflare/host/SessionObject.ts) | `conversation`, `conversation_page`, `conversation_send`, `conversation_stop` and `memory_review` for eligible foreground sessions | Review starts paused. The host checks exercise private continuation, pending proposals and alarm recovery. Publishing a saved copy requires separate approval. |
 
 For a custom host, `Workspace.create` offers `new_session`, `review_session`,
@@ -1187,7 +1187,7 @@ fields fail before transport. Use the returned argument guidance to correct
 the call. A permission failure leaves coverage incomplete. Report the gap,
 continue with authorized evidence and leave any access change to the member.
 
-The [GitHub transport](../apps/cloudflare/host/IssuePages.ts) sends only fixed Rust
+The [transport](../apps/cloudflare/host/GitHub.ts) sends only fixed Rust
 queries to `https://api.github.com/graphql` with redirects disabled. Tool calls
 use the Worker limit of 50 and GitHub's [pagination contract](https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api).
 Each read checks the returned viewer and repository. The organization
@@ -1361,12 +1361,13 @@ Sampling cannot schedule checks, start tasks or authorize external actions.
 
 ## Scheduled attention
 
-The owner can authorize a finite series of private checks of a reviewed
-GitHub repository, optionally [paired with a Linear team](#joint-github-and-linear-checks).
-It starts paused. The sources, host model and catalog pin must match. The series permits reading issue metadata and
-sending a bounded work summary to the selected model. It grants no issue
-detail reads, task starts, memory writes, business actions or recurring
-delegation. Task reads have their own [host setting](#github-issues).
+The owner can authorize a finite series of private checks. Choose a
+[connected account reader](#connected-account-reader) or the existing
+[issue listing](#github-issues). Attention starts paused. Each grant pins
+the reviewed catalog, host model and source route. It permits bounded
+reads and a summary for the selected model. Reply drafting requires
+per-account opt-in. The series grants no task starts, memory writes,
+business actions or recurring delegation.
 
 1. Install and review the source for the owner. Check `host_health.catalog.pin`
    and the independent `source-attention` switch in [workflows](LOCAL-DESK.md#workflows).
@@ -1393,7 +1394,7 @@ the per-attempt deadline, catalog and account checks and the checkpoint.
 The host arms recovery before requesting work. A lost reply can leave
 an attempt unconfirmed. Expiry stops the series without resubmission.
 
-Each GitHub sweep starts at the first page. It verifies the viewer, repository,
+The legacy issue sweep starts at the first page and verifies the viewer, repository,
 cursor chain, distinct IDs and URLs, stable total count and final count.
 The page size is 1–100. Host input, output and storage limits still apply
 to the aggregate. Incomplete pages, errors and budget exhaustion leave
@@ -1403,10 +1404,10 @@ deleted issues and hidden history are outside coverage.
 
 `coverage` records the latest complete traversal independently of model
 success. The organization keeps fingerprints, compact receipts and any
-recorded tasks. Changed open issues can reach a fresh tool-free nanocode
+recorded tasks or drafts. Eligible changes can reach a fresh tool-free nanocode
 turn with the account map, last handoff, private task titles and statuses,
 attempt times, suppression IDs and action statuses. This private object
-can retain native gates. By default the prompt omits all conversations.
+can retain native gates. Private chat excerpts require separate selection.
 The issue reader supplies metadata only. Treat titles as untrusted.
 An unchanged issue or one with an active proposal requires no model call.
 After completion or cancellation, a changed issue can produce a new
@@ -1415,9 +1416,9 @@ recorded task. The earlier task stays closed.
 `requests` counts reserved model calls, including uncertain dispatch.
 `last.occurrence` identifies the check and its last stage. A quiet decision
 acknowledges the offered changes. A proposal acknowledges only its selected
-issue. An active task with the same title defers a proposed item as
-`possible_duplicate`. The issue stays quiet while that exact task revision
-and issue fingerprint remain current. A later sweep reconsiders it after a
+item. An active task with the same title defers a proposed item as
+`possible_duplicate`. The item stays quiet while that exact task revision
+and source fingerprint remain current. A later sweep reconsiders it after a
 change or closure, even if the other issue still has the same title. Inspect
 the recorded task via `tasks/read` before choosing to start it.
 This distinction applies to new checks. Older reviewed fingerprints do
@@ -1427,80 +1428,102 @@ not distinguish title collisions from quiet decisions.
 reviewable task, an accepted action and verified readback are different
 observations. No check can approve its own proposal.
 
-### Joint GitHub and Linear checks
+### Connected account reader
 
-Use this when one team tracks the same work in two places. For example, a
-GitHub issue may still be open after the release team completed its Linear
-ticket. The owner can link the two records by ID. The next check skips that
-pair and still considers unrelated work, even if it has the same title.
+A reader is a trusted, read-only adapter for the owner's accounts. The
+Worker supplies the transport and Rust supplies the [protocol](../crates/runtime/harness/src/evidence/feeds.rs).
+The operator supplies the reader and its source connections. A single reader
+can expose several services or several accounts at one service. A catalog
+entry identifies a connection. It grants no authority to read or send.
 
-1. Configure [GitHub Issues](#github-issues) for the owner. In the same
-   ignored host settings add a Linear source for that exact scope with a
-   distinct catalog account ID. Use the actual viewer, organization and team
-   IDs, the workspace URL key and team key. Change `configuration` when access
-   changes. The Worker variable `LINEAR_ISSUES` contains this object.
+1. Set `attentionReader` to the HTTPS origin of the reader in the host
+   deployment settings, for example `https://reader.example.org` with no
+   trailing slash. Put its separate `ATTENTION_READER_TOKEN` in
+   `host/.secrets.json`. The host sends a bearer token to two fixed POST
+   paths, refuses redirects and accepts no endpoint from the browser or model.
+2. As owner, call `POST /api` with `{"op":"attention_catalog"}`. Review
+   account IDs, self identities, configuration revisions and health.
+   Discovery returns a proposed catalog with no tools. Merge the reviewed
+   accounts into the catalog you want to keep before `catalog_replace`.
+   Replacement is a full write against the current revision. Check the new
+   pin with `host_health`.
+3. Add `feeds` inside the [attention policy](#scheduled-attention). For
+   example, monitor a private inbox and a team queue, and allow private
+   response drafts for the inbox alone.
+
+```json
+{"feeds":{"accounts":[{"account":"inbox","drafts":true},{"account":"team"}],"links":[{"primary":{"account":"inbox","thread":"review","id":"m1"},"other":{"account":"team","id":"w2"}}]}}
+```
+
+Omit `links` unless both records really represent the same request.
+A linked pair has one eligible primary. A missing counterpart stops the
+check. A resolved or cancelled counterpart suppresses both. Independent
+items with the same local ID or similar wording stay distinct. The model
+can use context to recognize other duplicates. It cannot add links.
+
+**Reader contract.** Both calls take and return JSON. Authenticate every
+request and check the current member, account and upstream access on each
+read. Increment `configuration` on reconnection, identity or permission
+changes. Fail a read if the source is incomplete or unavailable.
+
+- `/catalog` receives `{"scope":...}`. Return that exact scope and an
+  `accounts` array with one [account](../crates/core/harness/src/catalog/mod.rs)
+  per connection. Only healthy, explicitly selected accounts can be read.
+- `/page` receives `scope`, the complete reviewed `account`, `limit`,
+  `after` and `snapshot`. Both cursors start at null. Return the exact
+  scope, account and requested `after`, a nonempty snapshot ID, the total
+  number of items in that account's snapshot, at most `limit` items and
+  an explicit `next` cursor or null. Keep the snapshot and count stable
+  through pagination. A new traversal starts with a fresh read.
+
+Example of a final page from the inbox follows.
 
 ```json
 {
-  "linearIssues": {
-    "scope": {"organization":"example","principal":"owner","project":"work"},
-    "account":"release-team","configuration":"v1",
-    "viewer_id":"VIEWER_ID","organization_id":"ORGANIZATION_ID",
-    "workspace":"example","team_id":"TEAM_ID","team_key":"REL"
-  }
+  "scope":{"organization":"example","principal":"owner","project":"executive"},
+  "account":{"id":"inbox","service":"mail","label":"Direct","self_identity":"me","configuration":"v1","health":{"status":"available"}},
+  "after":null,"snapshot":"s1","total":1,"next":null,
+  "items":[{"id":"m1","revision":"r1","reference":"inbox:m1","at_ms":1760000000000,
+    "summary":"A colleague asks when the review starts.",
+    "event":{"kind":"message","thread":"review","author":"peer","in_reply_to":null}}]
 }
 ```
 
-2. Set `LINEAR_ISSUES_TOKEN` in the ignored host `.secrets.json` to a
-   read-only [Linear OAuth access token](https://linear.app/developers/graphql).
-   The Worker adds the bearer prefix. The fixed GraphQL hosts use distinct
-   secrets with redirects disabled. The deployment helper requires both.
-3. As owner, preview `{"op":"attention_catalog"}` through `POST /api`.
-   It adds the Linear account to the GitHub preview. It adds no chat or task
-   tool. Merge the reviewed account into the [current catalog](#github-issues)
-   with `catalog_replace`, preserving existing procedures, selections and
-   other accounts. Use the new `host_health.catalog.pin`. Create fresh private
-   chats if you want excerpts under the new pin.
-4. Add the following field inside the [enable policy](#scheduled-attention).
-   Omit `links` to consider both feeds independently. Each explicit link uses
-   a GitHub issue node ID and a Linear issue ID. Each ID can appear once.
-   Issue numbers, titles and display keys such as `REL-42` cannot stand in
-   for those IDs. Omit `linear` entirely for GitHub alone. Installing the
-   account leaves existing grants unchanged in scope.
+Use a stable item ID within its account and thread, a revision and
+an event time in Unix milliseconds (`at_ms`). `in_reply_to` names the
+immediate parent in the same thread. For work records replace `event`
+with `{"kind":"work","status":"open"}`, `resolved` or `cancelled`.
+Supply compact summaries and safe references. Omit raw bodies, media,
+credentials and signed links. The adapter owns redaction and completeness.
+The schema rejects extra fields but cannot detect secrets inside a summary.
+The private inference object can retain input in native request records.
 
-```json
-{"linear":{"account":"release-team","pages":3,"links":[{"github":"GITHUB_NODE_ID","linear":"LINEAR_ISSUE_ID"}]}}
-```
+**Decision and recovery.** The page budget covers all selected accounts
+together per traversal. A complete pass compares current messages,
+commitments, linked work, prior receipts and optional private chats.
+A later direct reply across the owner's side of a conversation supersedes
+its exact parent. The reply can itself contain new work. The check can
+stay quiet, mark a future follow-up, prepare one pending draft or record
+one unstarted task. Before accepting a model result, Rust requires a
+second complete pass over the same accounts. A changed record, failed
+read, stale scope or late result stops the attempt. This detects drift
+between reads. It cannot guarantee a simultaneous view of several services.
 
-**What the check sees.** Each traversal reads GitHub first and follows
-[Linear cursors](https://linear.app/developers/pagination) through the team's
-visible, non-archived issues. Subteams are excluded. Both readers use
-`page_items` and have separate page budgets. Linear supplies no independent
-total in this connection. Rust checks identity, cursor progress, IDs and
-issue links. Missing linked records, insufficient pages, partial GraphQL
-errors or changed access stop the attempt. A failed traversal cannot replace
-the last complete checkpoint. Issue descriptions and comments are never
-requested. The private model input can include inactive issue metadata to
-help recognize work handled elsewhere. Native request records can retain it.
-
-**How to read the result.** Inspect `coverage.combined.github` and
-`coverage.combined.linear` for per-source pages, counts and digests.
-`coverage.combined.withheld` identifies linked pairs suppressed because
-GitHub was closed or Linear reported completed, canceled or duplicate.
-These are tracker states. They neither prove business success nor close
-an existing task. Two open linked records form one candidate with both
-links. Without an explicit link, similarity is a clue for the model and
-cannot establish that two records are identical.
-
-A change on either service can prompt one tool-free turn. After that turn
-both listings are read again within the same deadline. Budget for up to
-twice the sum of the two page limits. The host accepts a decision only after
-matching both digests, the current work context and any selected chat
-revisions. A changed listing yields `source_changed_during_review`, leaves
-the decision uncommitted and requires a fresh grant. Even an unrelated
-listing change can stop this attempt. These reads cannot freeze either
-provider. Inspect the links again before starting a proposed task. A
-recorded task carries no authority to execute, publish memory or send.
+- `follow_ups` shows the count and earliest time. A deferred item becomes
+  eligible on the first authorized sweep at or after that time. A change
+  can surface it earlier. Deferral adds no alarm, attempt or permission.
+- For `last.outcome: "drafted"`, look up `last.action` in `snapshot.actions`.
+  The owner can use `copy_preview`, `revise_reply` with `id`, `revision`
+  and `body`, `endorse` or `dismiss_action`. Rust fixes the account,
+  conversation and parent from evidence. The model chooses only a change,
+  reply intent and text. A preview or endorsement never sends a message.
+- A later direct response or linked closure expires an untouched pending
+  suggestion. Edited and endorsed copies remain for human review.
+  A previous reply action on the exact account, thread and parent
+  suppresses a duplicate even when a different workflow created it.
+  Only a separately authorized writer can dispatch an action.
+- Old paired-provider schedules stop as incomplete. Review and enable a
+  new selection explicitly. For a single legacy issue listing omit `feeds`.
 
 ### Selected private sessions
 
@@ -1516,7 +1539,7 @@ Choose up to ten distinct private chats you own under the reviewed catalog
 pin. Task sessions, spaces and other members’ chats are ineligible. This
 authorizes the **latest visible turns**, including future replies in those
 chats, for the duration of this series. Pause and enable a new series to
-change the selection. Omit the field or pass `[]` for issue checks without
+change the selection. Omit the field or pass `[]` for checks without
 chat access. Existing grants keep that default.
 
 Only a changed issue eligible for triage triggers a read. In each selected

@@ -11,7 +11,7 @@ use org_harness_runtime::{
     tasks::TaskDetails,
 };
 use serde::{Deserialize, Serialize};
-pub use sources::LinearCursor;
+pub use sources::FeedCursor;
 use sources::{Cursor, Progress};
 use std::num::NonZeroU32;
 
@@ -30,7 +30,7 @@ pub struct Policy {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     recent_sessions: Vec<SessionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    linear: Option<sources::Selection>,
+    feeds: Option<sources::Selection>,
 }
 
 #[derive(Deserialize)]
@@ -64,9 +64,9 @@ pub enum Command {
         status: u16,
         body: String,
     },
-    LinearPage {
+    FeedPage {
         attempt: SessionId,
-        sweep: LinearCursor,
+        sweep: FeedCursor,
         status: u16,
         body: String,
     },
@@ -145,6 +145,8 @@ struct Candidate {
     fingerprint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     linked: Option<[String; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply: Option<sources::Reply>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -174,7 +176,11 @@ struct State {
     coverage: Option<Checkpoint>,
     reviewed: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    revisit: BTreeMap<String, i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     deferred: BTreeMap<String, Deferred>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    drafts: BTreeMap<String, SessionId>,
     last: Option<Value>,
     handoff: Option<Value>,
 }
@@ -209,6 +215,7 @@ impl State {
         json!({
             "status":status, "revision":self.revision, "alarm_ms":alarm, "grant":grant,
             "attempts":self.attempts, "requests":self.requests, "current":self.occurrence(),
+            "follow_ups":{"waiting":self.revisit.len(),"earliest_ms":self.revisit.values().min()},
             "coverage":self.coverage, "last":self.last, "handoff":self.handoff
         })
     }
@@ -241,9 +248,9 @@ impl State {
 }
 
 struct Authority<'a> {
-    source: &'a Source,
-    linear: Option<&'a org_harness_runtime::evidence::linear::Source>,
+    source: Option<&'a Source>,
     record: CatalogRecord,
+    endorsed: std::collections::BTreeSet<String>,
     timeout_ms: NonZeroU32,
     epoch: u64,
     route: String,
@@ -258,9 +265,7 @@ impl Authority<'_> {
         {
             return Err(Error::AccessDenied.into());
         }
-        if let Some(selection) = &grant.policy.linear {
-            selection.validate(self)?;
-        }
+
         Ok(())
     }
 }
@@ -270,18 +275,31 @@ impl Team {
         &self,
         scope: &Scope,
         host: &'a Host,
+        policy: &Policy,
     ) -> Result<Authority<'a>> {
-        let (source, record, desk) = self.reviewed_source(scope, host).await?;
+        let (record, desk) = self.reviewed_catalog(scope, host).await?;
+        let (source, route) = if let Some(selection) = &policy.feeds {
+            let reader = host
+                .reader
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .ok_or(Error::AccessDenied)?;
+            (None, selection.route(&record, reader, policy.pages)?)
+        } else {
+            let source = host.source.as_ref().ok_or(Error::AccessDenied)?;
+            source.reviewed(&record)?;
+            (Some(source), digest(source)?)
+        };
         if !desk.attention_enabled {
             return Err(Error::AccessDenied.into());
         }
         Ok(Authority {
             source,
             record,
-            linear: host.linear.as_ref(),
-            route: digest(source)?,
+            route,
             timeout_ms: host.timeout_ms,
             epoch: desk.attention_epoch,
+            endorsed: desk.endorsements.into_keys().collect(),
         })
     }
 
@@ -293,7 +311,20 @@ impl Team {
         command: Command,
     ) -> Result<Value> {
         let scope = self.scheduler_scope(principal).await?;
-        let mut state: State = source::load(self, &scope).await?;
+        let mut raw: Value = source::load(self, &scope).await?;
+        let mut state: State = if raw.is_null() {
+            State::default()
+        } else {
+            if ["Running", "Waiting"].iter().any(|phase| {
+                raw["phase"][phase]["grant"]["policy"]
+                    .get("linear")
+                    .is_some()
+            }) {
+                raw["phase"] = json!("Incomplete");
+                raw["last"] = json!({"outcome":"incomplete","reason":"retired_source_grant"});
+            }
+            serde_json::from_value(raw)?
+        };
         let occurrence = state.occurrence();
         let mut work = None;
         match command {
@@ -301,14 +332,22 @@ impl Team {
                 control: Control::Read,
             } => {
                 let mut reply = state.status();
-                if let Some(task) = state.handoff.as_ref().and_then(|h| h.get("task")) {
+                if let Some(task) = state.handoff.as_ref().and_then(|h| h["task"].as_str()) {
                     let current = self.attention_context(&scope, now).await?;
                     let tasks = current["tasks"].as_array().ok_or(Error::InvalidRecord)?;
                     let actions = current["actions"].as_array().ok_or(Error::InvalidRecord)?;
                     reply["execution"] = json!({
-                        "task":tasks.iter().find(|t| t["id"] == *task),
-                        "actions":actions.iter().filter(|a| a["task"] == *task).collect::<Vec<_>>()
+                        "task":tasks.iter().find(|t| t["id"] == task),
+                        "actions":actions.iter().filter(|a| a["task"] == task).collect::<Vec<_>>()
                     });
+                }
+                if let Some(id) = state.handoff.as_ref().and_then(|h| h["action"].as_str()) {
+                    let action = actions::ActionStore::open(self.sql.clone())
+                        .await?
+                        .scoped(scope.clone())
+                        .read(&ActionId::new(id)?)
+                        .await?;
+                    reply["execution"] = json!({"task":null,"actions":[{"id":action.id,"revision":action.revision,"status":action.state.label()}]});
                 }
                 return Ok(reply);
             }
@@ -336,11 +375,11 @@ impl Team {
                 {
                     return Err(Error::RevisionConflict.into());
                 }
-                let authority = self.attention_authority(&scope, &host).await?;
+                let authority = self.attention_authority(&scope, &host, &policy).await?;
                 if pin != authority.record.pin()?
                     || policy.timeout_ms > host.timeout_ms
                     || policy.timeout_ms.get() > i32::MAX as u32
-                    || policy.page_items.get() > 100
+                    || (policy.feeds.is_none() && policy.page_items.get() > 100)
                     || policy.request_bytes.get() as usize > self.policy.request_bytes.get()
                 {
                     return Err(Error::InvalidInput(
@@ -348,13 +387,12 @@ impl Team {
                     )
                     .into());
                 }
-                if let Some(selection) = &policy.linear {
-                    selection.validate(&authority)?;
-                }
+
                 self.attention_targets(&scope, &pin, &policy).await?;
                 if state.route.as_ref() != Some(&authority.route) {
                     state.coverage = None;
                     state.reviewed.clear();
+                    state.revisit.clear();
                     state.deferred.clear();
                     state.last = None;
                     state.handoff = None;
@@ -373,14 +411,15 @@ impl Team {
             }
             Command::Poll => match std::mem::take(&mut state.phase) {
                 Phase::Waiting { mut grant, due } if now >= due => {
-                    if let Ok(authority) = self.attention_authority(&scope, &host).await
+                    if let Ok(authority) =
+                        self.attention_authority(&scope, &host, &grant.policy).await
                         && authority.check(&grant).is_ok()
                     {
                         let attempt = SessionId::new(nanocode_platform::uuid_v7().to_string())?;
                         let deadline = now
                             .checked_add(i64::from(grant.policy.timeout_ms.get()))
                             .ok_or(Error::InvalidRecord)?;
-                        let sweep = Cursor::start();
+                        let sweep = Cursor::start(&grant.policy);
                         grant.remaining =
                             grant.remaining.checked_sub(1).ok_or(Error::InvalidRecord)?;
                         state.attempts =
@@ -420,7 +459,7 @@ impl Team {
                 let id = match &other {
                     Command::Check { attempt, .. }
                     | Command::Page { attempt, .. }
-                    | Command::LinearPage { attempt, .. }
+                    | Command::FeedPage { attempt, .. }
                     | Command::Dispatch { attempt, .. }
                     | Command::Recheck { attempt }
                     | Command::Finish { attempt, .. }
@@ -433,7 +472,9 @@ impl Team {
                 if matches!(other, Command::Fail { .. }) || now >= deadline {
                     state.stop(now, "unconfirmed_attempt");
                 } else {
-                    let authority = self.attention_authority(&scope, &host).await?;
+                    let authority = self
+                        .attention_authority(&scope, &host, &grant.policy)
+                        .await?;
                     authority.check(&grant)?;
                     match (other, stage) {
                         (Command::Check { target, .. }, stage) => {
@@ -453,14 +494,14 @@ impl Team {
                             return Ok(json!({"authorized":true}));
                         }
                         (Command::Recheck { .. }, Stage::Sent(pending))
-                            if grant.policy.linear.is_some() =>
+                            if grant.policy.feeds.is_some() =>
                         {
                             if digest(&self.attention_context(&scope, now).await?)?
                                 != pending.context
                             {
                                 return Err(Error::RevisionConflict.into());
                             }
-                            let sweep = Cursor::start();
+                            let sweep = Cursor::start(&grant.policy);
                             work = Some(sweep.work(&authority, &grant, &attempt, deadline)?);
                             state.phase = Phase::Running {
                                 grant,
@@ -486,12 +527,12 @@ impl Team {
                                     body,
                                     ..
                                 } => (Cursor::Github(sweep), status, body),
-                                Command::LinearPage {
+                                Command::FeedPage {
                                     sweep,
                                     status,
                                     body,
                                     ..
-                                } => (Cursor::Linear(sweep), status, body),
+                                } => (Cursor::Feeds(sweep), status, body),
                                 _ => return Err(Error::AccessDenied.into()),
                             };
                             if digest(&sweep)? != expected
@@ -537,7 +578,7 @@ impl Team {
                                             };
                                         }
                                     } else if let Some((pending, dispatch)) = self
-                                        .prepare_attention(&mut state, &pass, &grant, snapshot)
+                                        .prepare_attention(&mut state, &pass, &grant, *snapshot)
                                         .await?
                                     {
                                         work = Some(dispatch);
@@ -574,10 +615,8 @@ impl Team {
                         }
                         (Command::Finish { report, .. }, stage) => {
                             let mut pending = match stage {
-                                Stage::Sent(pending) if grant.policy.linear.is_none() => pending,
-                                Stage::Verified(pending) if grant.policy.linear.is_some() => {
-                                    pending
-                                }
+                                Stage::Sent(pending) if grant.policy.feeds.is_none() => pending,
+                                Stage::Verified(pending) if grant.policy.feeds.is_some() => pending,
                                 _ => return Err(Error::AccessDenied.into()),
                             };
                             let pass = Pass {
@@ -605,7 +644,7 @@ impl Team {
         {
             let last = state.last.as_mut().ok_or(Error::InvalidRecord)?;
             last["occurrence"] = occurrence;
-            if !last["task"].is_null() {
+            if !last["task"].is_null() || !last["action"].is_null() {
                 state.handoff = Some(last.clone());
             }
         }

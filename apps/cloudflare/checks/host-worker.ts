@@ -109,8 +109,32 @@ function remember(payload: { input: { type?: string; role?: string; output?: str
   if (JSON.parse(output).status !== 'proposed') throw new Error('Proposal not filed: ' + output)
   return Provider.response(null, 'codex', answer)
 }
+let reviewReads = 0
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input)
+  if (input instanceof Request && url.startsWith('https://reader.invalid/')) {
+    if (input.redirect !== 'manual' || input.method !== 'POST' || input.headers.get('authorization') !== 'Bearer PRIVATE_READER')
+      throw new Error('Incorrect reader request')
+    const { scope, account, after, snapshot, limit } = await input.json<{
+      scope: { organization: string; principal: string; project: string }
+      account: { id: string; self_identity: string }
+      after: string | null; snapshot: string | null; limit: number
+    }>()
+    if (scope.organization !== 'org' || scope.principal !== 'owner' || scope.project !== 'executive') throw new Error('Reader scope')
+    if (url.endsWith('/catalog')) return Response.json({ scope, accounts: ['two', 'one'].map(id => ({
+      id, service: 'mail', label: 'Inbox ' + id, self_identity: 'me-' + id, configuration: 'r1', health: { status: 'available' },
+    })) })
+    if (!url.endsWith('/page') || after !== null || snapshot !== null || account.self_identity !== 'me-' + account.id)
+      throw new Error('Unbound read')
+    if (limit === 6 && account.id === 'two') return new Response('Unavailable', { status: 503 })
+    const changed = limit === 4 && account.id === 'two' && ++reviewReads > 1
+    const request = limit === 5 ? 'Independent preparation' : 'FEED_REQUEST Can we confirm the date?'
+    const messageId = 'msg' + limit
+    return Response.json({ scope, account, after, snapshot: 'v1', next: null, total: 1, items: account.id === 'one' ? [{
+      id: messageId, reference: 'inbox:' + messageId, revision: 'r1', at_ms: 1000, summary: request,
+      event: { kind: 'message', thread: 'alpha', author: 'peer' },
+    }] : [{ id: messageId, reference: 'job:' + messageId, revision: changed ? 'r2' : 'r1', at_ms: 1500, summary: 'CLOSED_OTHER_REQUEST', event: { kind: 'work', status: 'resolved' } }] })
+  }
   if (url === 'https://api.anthropic.com/v1/messages?beta=true') {
     if (new Headers(init?.headers).get('authorization') !== 'Bearer PRIVATE_CLAUDE_PLAN') throw new Error('Incorrect Claude plan request')
     const body = new TextDecoder().decode(init?.body as Uint8Array)
@@ -123,7 +147,6 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!body.includes('CLAUDE_PRIVATE_SENTINEL')) throw new Error('Unexpected Claude request')
     return Provider.response(null, 'claude', 'Private answer')
   }
-  if (input instanceof Request && url === 'https://api.linear.app/graphql') return GitHub.linear(input)
   if (input instanceof Request && url === 'https://api.github.com/graphql') return GitHub.request(input)
   if (url === 'https://fixture-access.invalid/cdn-cgi/access/certs') {
     keyReads++
@@ -156,15 +179,17 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
           instructions: 'Refresh the issues and verify blockers. Return a private draft for review.' },
       }))
     }
+    if (body.includes('FEED_REQUEST') || body.includes('Independent preparation')) {
+      if (!body.includes('CLOSED_OTHER_REQUEST') || payload.store !== false || payload.tools?.length ||
+        /PRIVATE_|STAGING_REVIEW_DONE|SOURCE_ONLY_SENTINEL|CHECKED_ORGANIZATION_NOTE/.test(body)) throw new Error('Outside reader grant')
+      const source_id = JSON.stringify(payload.input).replaceAll(String.fromCharCode(92), '').match(/"changes":\[\{"id":"([a-f0-9]{64})"/)?.[1]
+      if (!source_id) throw new Error('Missing verified reply key')
+      if (body.includes('Independent preparation')) return Provider.response(null, 'codex', JSON.stringify({
+        decision: 'propose', source_id, details: { title: 'Prepare a date comparison', rationale: 'Avoid overlap', description: 'Verify both windows' },
+      }))
+      return Provider.response(null, 'codex', JSON.stringify({ decision: 'draft', source_id, intent: 'answer', body: 'Which date works?' }))
+    }
     if (body.includes('Triage this private work queue')) {
-      if (body.includes('Compare the two issue feeds')) {
-        if (payload.tools?.length || /PRIVATE_|NEVER_INCLUDE|STAGING_REVIEW_DONE/.test(body))
-          throw new Error('Joint attention leaked data or enabled tools')
-        const other = body.includes('linear:team:other')
-        if (!other && (!body.includes('I_cross') || !body.includes('QA-1'))) throw new Error('Missing linked pair')
-        return Provider.response(null, 'codex', JSON.stringify({ decision: 'propose', source_id: other ? 'linear:team:other' : 'I_cross',
-          details: { title: other ? 'Check follow-up' : 'Superseded suggestion', rationale: 'Review status', description: 'Inspect the record' } }))
-      }
       if (body.includes('I_confirmed') || body.includes('I_changing')) {
         if (!body.includes('STAGING_REVIEW_DONE') || !body.includes('recent_sessions') || !body.includes('historical context') ||
             payload.tools?.length || /SOURCE_ONLY_SENTINEL|Inspect authorized context|PRIVATE_|STALE_BODY_WITHHOLD|Check a different member/.test(body))

@@ -44,13 +44,10 @@ const bindings = [
   text('CONTEXT_REVISION', 'host-check-v1'), text('OPERATING_POLICY', 'Memory never grants permission. Drafts require review.'),
   text('MODEL_PROVIDER', codex ? 'codex' : 'claude'), text('MODEL', codex ? 'gpt-6.2-astra' : 'claude-haiku-5-5'), text('FIXTURE_JWKS', JSON.stringify(jwks)),
   ...(codex ? [text('RELAY_URL', 'https://relay.invalid'), text('RELAY_SECRET', 'synthetic-relay-secret-for-testing')] : []),
+  ...(codex ? [text('ATTENTION_READER', 'https://reader.invalid'), text('ATTENTION_READER_TOKEN', 'PRIVATE_READER')] : []),
   ...(codex ? [text('GITHUB_ISSUES_TOKEN', 'PRIVATE_ISSUES'), text('GITHUB_ISSUES', JSON.stringify({
     scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'release', configuration: 'v1',
     task_reads: true, login: 'operator', viewer_id: 'U_owner', repository: 'example/product', repository_id: 'R_product',
-  }))] : []),
-  ...(codex ? [text('LINEAR_ISSUES_TOKEN', 'PRIVATE_LINEAR'), text('LINEAR_ISSUES', JSON.stringify({
-    scope: { organization: 'org', principal: 'owner', project: 'executive' }, account: 'team', configuration: 'v1',
-    viewer_id: 'viewer', organization_id: 'co', workspace: 'acme', team_id: 'qa', team_key: 'QA',
   }))] : []),
   text('MEMBERS', JSON.stringify({
     'member@example.test': { principal: 'member', project: 'engineering' },
@@ -821,12 +818,7 @@ async function verify() {
     }
     await api({ op: 'github_catalog' }, member, 409)
     await api({ op: 'github_catalog', account: 'other' }, owner, 409)
-    await api({ op: 'attention_catalog' }, member, 403)
-    const githubOnly = await api({ op: 'github_catalog' })
-    const catalog = await api({ op: 'attention_catalog' })
-    Assert.equal(githubOnly.accounts.length, 1)
-    Assert.equal(catalog.accounts[1].service, 'linear')
-    Assert.deepEqual(catalog.capabilities, githubOnly.capabilities)
+    const catalog = await api({ op: 'github_catalog' })
     Assert.doesNotMatch(JSON.stringify(catalog), /PRIVATE_/)
     Assert.equal(catalog.accounts[0].id, 'release')
     await api({ op: 'catalog_replace', expected: null, catalog })
@@ -995,42 +987,6 @@ async function verify() {
     Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
     Assert.equal((await attention({ op: 'pause', revision: recovered.revision })).status, 'paused')
     console.log('PASS attention SIGKILL after dispatch: durable checkpoint, expired occurrence, no replay or new task')
-    const joint = (revision: number, page_items: number) => ({ ...enable, revision, pin: updated,
-      policy: { ...enable.policy, attempts: 1, page_items, linear: { account: 'team', pages: 1, links: [{ github: 'I_cross', linear: 'case' }] } } })
-    const beforeJoint = await attention(readAttention)
-    await attention(joint(beforeJoint.revision, 8))
-    const covered = await waitAttention()
-    Assert.equal(covered.status, 'exhausted', JSON.stringify(covered))
-    Assert.equal(covered.requests, beforeJoint.requests)
-    Assert.equal(covered.coverage.combined.withheld[0].linear_inactive, 'completed')
-    Assert.equal(covered.coverage.combined.github.records, 1)
-    Assert.equal(covered.coverage.combined.linear.records, 1)
-    await attention(joint(covered.revision, 9))
-    const late = await waitAttention()
-    Assert.equal(late.last.reason, 'source_changed_during_review', JSON.stringify(late))
-    Assert.equal(late.requests, beforeJoint.requests + 1)
-    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
-    await attention(joint(late.revision, 10))
-    const newWork = await waitAttention()
-    Assert.equal(newWork.last.outcome, 'proposed', JSON.stringify(newWork))
-    Assert.equal(newWork.last.occurrence.stage, 'sources_verified')
-    Assert.equal(newWork.execution.task.status, 'recorded')
-    Assert.equal(newWork.execution.task.attempt, null)
-    Assert.equal(newWork.requests, beforeJoint.requests + 2)
-    const newSnapshot = await api({ op: 'snapshot' })
-    Assert.equal(newSnapshot.tasks.length, afterAttention.tasks.length + 1)
-    Assert.match(JSON.stringify(newSnapshot.tasks), /linear\.app\/acme\/issue\/QA-2/)
-    Assert.doesNotMatch(JSON.stringify(newSnapshot.tasks), /NEVER_INCLUDE|PRIVATE_LINEAR|Superseded suggestion/)
-    await attention(joint(newWork.revision, 10))
-    const unchanged = await waitAttention()
-    Assert.equal(unchanged.last.outcome, 'quiet')
-    Assert.equal(unchanged.requests, newWork.requests)
-    await attention(joint(unchanged.revision, 11))
-    const unavailable = await waitAttention()
-    Assert.equal(unavailable.status, 'incomplete')
-    Assert.deepEqual(unavailable.coverage, unchanged.coverage)
-    Assert.equal(unavailable.requests, unchanged.requests)
-    console.log('PASS joint attention: linked closure, live recheck, independent new work, unchanged silence and partial failure')
     const learn = (control: unknown, status = 200) => api({ op: 'connection_learning', control }, owner, status)
     const pin = (await api(diagnostic)).catalog.pin
     const start = { op: 'start', revision: 0, pin, account: 'release', configuration: 'v1',
@@ -1087,7 +1043,7 @@ async function verify() {
       await learn({ op: 'edit_memory', revision: next.revision, copy }, 409)
     }
     Assert.equal((await learn({ op: 'discard', revision: next.revision })).status, 'idle')
-    Assert.equal((await api({ op: 'snapshot' })).tasks.length, newSnapshot.tasks.length)
+    Assert.equal((await api({ op: 'snapshot' })).tasks.length, afterAttention.tasks.length)
     const guided = await api({ op: 'session_new', role: 'executive' })
     await api({ op: 'session_create', session: guided.session, role: 'executive', digest: guided.digest })
     await api({ op: 'conversation_send', session: guided.session, request: 'guide', prompt: 'Exercise the reviewed release guide' })
@@ -1133,6 +1089,59 @@ async function verify() {
       for (const identity of [owner, member])
         Assert.deepEqual((await api({ op: 'space_learning', space: room, command: { op: 'notes', after: null } }, identity)).entries.map((e: { title: string }) => e.title), ['Demo day'])
       console.log('PASS hosted remember: private chat and space agent file a suggestion from the member\'s message; a member approves it into memory')
+    }
+    if (!decision) {
+      await api({ op: 'attention_catalog' }, member, 403)
+      await api({ op: 'attention_catalog', reader: 'https://other.invalid' }, owner, 400)
+      const feeds = await api({ op: 'attention_catalog' })
+      Assert.deepEqual(feeds.accounts.map((a: { id: string }) => a.id), ['one', 'two'])
+      Assert.deepEqual(feeds.capabilities, [])
+      await api({ op: 'catalog_replace', expected: installed.review.guide.pin.revision, catalog: feeds })
+      const grant = { ...enable, revision: (await attention(readAttention)).revision, pin: (await api(diagnostic)).catalog.pin,
+        policy: { ...enable.policy, attempts: 1, feeds: { accounts: [{ account: 'one', drafts: true }, { account: 'two' }] } } }
+      const links = [{ primary: { account: 'one', thread: 'alpha', id: 'msg3' }, other: { account: 'two', id: 'msg3' } }]
+      const before = await attention(readAttention)
+      const actionsBefore = (await api({ op: 'snapshot' })).actions.length
+      await attention({ ...grant, policy: { ...grant.policy, feeds: { ...grant.policy.feeds, links } } })
+      const closed = await waitAttention()
+      Assert.equal(closed.last.outcome, 'quiet')
+      Assert.equal(closed.requests, before.requests)
+      Assert.ok(Object.values(closed.coverage.combined.withheld).includes('handled_elsewhere'))
+      await attention({ ...grant, revision: closed.revision, policy: { ...grant.policy, page_items: 4 } })
+      const changed = await waitAttention()
+      Assert.equal(changed.last.reason, 'source_changed_during_review', JSON.stringify(changed))
+      Assert.equal((await api({ op: 'snapshot' })).actions.length, actionsBefore)
+      await attention({ ...grant, revision: changed.revision })
+      const proposed = await waitAttention()
+      Assert.equal(proposed.last.outcome, 'drafted', JSON.stringify(proposed))
+      Assert.equal(proposed.last.send_authorized, false)
+      Assert.doesNotMatch(JSON.stringify(proposed), /PRIVATE_|FEED_REQUEST|CLOSED_OTHER_REQUEST/)
+      const id = proposed.last.action
+      const action = (await api({ op: 'snapshot' })).actions.find((a: { id: string }) => a.id === id)
+      Assert.deepEqual(action.message, { account: 'one', destination: { kind: 'reply', conversation: 'alpha', parent_message: 'msg3' }, body: 'Which date works?' })
+      Assert.equal(action.state.status, 'pending_review')
+      Assert.doesNotMatch(JSON.stringify(await api({ op: 'snapshot' }, member)), /Which date works/)
+      await api({ op: 'revise_reply', id, revision: 1, body: 'My reply', recipient: 'elsewhere' }, owner, 409)
+      const edited = await api({ op: 'revise_reply', id, revision: 1, body: 'My reply' })
+      Assert.deepEqual(edited.message.destination, action.message.destination)
+      Assert.equal((await api({ op: 'copy_preview', id, revision: 2 })).send_authorized, false)
+      await api({ op: 'dismiss_action', id, revision: 2, reason: 'Handled' })
+      await attention({ ...grant, revision: proposed.revision })
+      const dismissed = await waitAttention()
+      Assert.equal(dismissed.last.outcome, 'quiet')
+      Assert.equal(dismissed.requests, proposed.requests)
+      await attention({ ...grant, revision: dismissed.revision, policy: { ...grant.policy, page_items: 5 } })
+      const recorded = await waitAttention()
+      Assert.equal(recorded.last.outcome, 'proposed', JSON.stringify(recorded))
+      Assert.equal(recorded.execution.task.status, 'recorded')
+      Assert.equal(recorded.execution.task.attempt, null)
+      Assert.match(JSON.stringify((await api({ op: 'snapshot' })).tasks), /inbox:msg5/)
+      await attention({ ...grant, revision: recorded.revision, policy: { ...grant.policy, page_items: 6 } })
+      const unavailable = await waitAttention()
+      Assert.equal(unavailable.status, 'incomplete')
+      Assert.deepEqual(unavailable.coverage, recorded.coverage)
+      Assert.equal(unavailable.requests, recorded.requests)
+      console.log('PASS hosted attention across two accounts, scoped draft, human edit, dismissal and quiet repeat')
     }
     Assert.equal((await api({ op: 'settings_sign_out' })).account.signed_in, false)
     console.log('PASS authenticated Worker recall after SIGKILL: paged discovery, SQL and role-aware gates, peer denied, no shared transcript or review mutation')
