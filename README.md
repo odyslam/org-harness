@@ -23,7 +23,8 @@ and scripted model responses.
   saved work, reminders and token use across a late decision change.
   [Session continuity](docs/PROMPTS.md#session-continuity) connects existing files
   to current procedures. The [hosted request limit](docs/CLOUDFLARE.md#api-admission-and-recovery)
-  reserves room to report results and requires acknowledgment after interruption.
+  disables speculative duplicate calls, reserves room to report results and
+  requires acknowledgment after interruption.
   The [organizational week](docs/IDEAS.md#organizational-week) defines the larger test.
   [Historical comparisons](docs/IDEAS.md#live-codex-comparison) cover earlier builds.
 - [Run locally](#use-the-local-backend) or check [Worker coverage](docs/CLOUDFLARE.md#worker-and-adapter-coverage).

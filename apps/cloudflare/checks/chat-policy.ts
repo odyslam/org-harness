@@ -63,7 +63,7 @@ control({op:'send',request:'first',prompt:'PRIVATE_INPUT',approve:true},false)
 control({op:'send',request:'first',prompt:'PRIVATE_INPUT',after:'stale'},false)
 control({op:'send',request:'first',prompt:'PRIVATE_INPUT',started_at_ms:1},false)
 control({op:'send',request:'first',prompt:'PRIVATE_INPUT',started_at_ms:1,event:{task:'session',session:'session',revision:1,cause:{kind:'start'}}},false)
-Assert.ok(control({op:'send',request:'first',prompt:'PRIVATE_INPUT'}).dispatch)
+Assert.deepEqual(control({op:'send',request:'first',prompt:'PRIVATE_INPUT'}).dispatch.hedge,{cap_percent:0})
 active='first'
 Assert.equal(control({op:'send',request:'first',prompt:'PRIVATE_INPUT'}).dispatch,null)
 control({op:'send',request:'first',prompt:'changed'},false)

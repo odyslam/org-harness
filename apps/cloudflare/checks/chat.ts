@@ -3,6 +3,7 @@ import * as Fs from 'node:fs/promises'
 import * as Path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { open } from './chat-fixture.ts'
+import { response } from './Provider.ts'
 
 const provider = process.env.CHECK_PROVIDER ?? 'claude'
 const running = await open(provider)
@@ -235,3 +236,27 @@ try {
  console.log('PASS hosted workspace '+provider+': reviewed session creation/open, stale rejection, artifact readback, replacement, shared-space management/CAS/isolation and cold restart; no space execution enabled')
  console.log('PASS hosted desk '+provider+': authenticated Rust inference, memory, private progress, stop, dedup, revocation, SIGKILL restart/no replay; '+dir)
 } finally { await running.stop() }
+
+if (provider === 'codex') {
+  const requests = 12
+  let calls = 0
+  const slow = await open(provider, AbortSignal.timeout(60_000), {
+    arm: 'harness', model: 'gpt-6.2-astra',
+    async dispatch() {
+      calls++
+      if (calls >= requests - 1) await new Promise(resolve => setTimeout(resolve, 3000))
+      return response(calls < requests ? { name: 'artifacts_list', input: {} } : null, provider).text()
+    },
+  })
+  try {
+    await slow.initialize()
+    await slow.fixture(slow.id, 'setup', { binding: slow.binding(slow.id), provider, policy: { requests_per_turn: requests } })
+    await slow.restart()
+    await slow.api(slow.send('slow-final', 'Inspect saved files, then report.'))
+    const result = await slow.until(v => v.conversation.turns.at(-1)?.state.status !== 'running')
+    Assert.equal(result.conversation.turns.at(-1).state.status, 'completed')
+    Assert.equal(calls, requests)
+    Assert.equal((await slow.fixture(slow.id, 'requests')).length, calls)
+    console.log('PASS slow final requests retain the admitted budget without speculative duplicates')
+  } finally { await slow.stop() }
+}

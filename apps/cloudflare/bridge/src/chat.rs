@@ -400,7 +400,7 @@ pub async fn execute(
                         });
                         save(&*sql, limits, &state).await?;
                         dispatch = Some(
-                            json!({"request":request,"prompt":prompt,"deadline_ms":deadline,"event":event,"recover":recover}),
+                            json!({"request":request,"prompt":prompt,"deadline_ms":deadline,"event":event,"recover":recover,"hedge":{"cap_percent":0}}),
                         );
                     }
                 }

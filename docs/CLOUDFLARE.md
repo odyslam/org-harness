@@ -804,7 +804,10 @@ opens the native session again and may cancel the single acknowledged entry.
 Unrelated or multiple pending entries stop execution for review.
 
 The [Rust chat host](../apps/cloudflare/bridge/src/chat.rs) counts each
-model request before dispatch. The turn-start guard reports the available
+model request before dispatch. It sets nanocode's `hedge.cap_percent` to
+zero for budgeted chat and attached tasks. A slow response therefore
+cannot start a speculative duplicate that consumes the remaining budget
+or cancels the final answer. The turn-start guard reports the available
 budget. Once the last request is in flight, a final answer is still valid.
 The pre-tool guard blocks another tool because there is no request left
 to inspect its result. Earlier writes and pending approvals survive.

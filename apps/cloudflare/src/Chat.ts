@@ -8,7 +8,7 @@ export type Identity = { scope: Session.Scope; session: string }
 export type Policy = { max_turns: number; requests_per_turn: number; timeout_ms: number; request_bytes: number }
 /** `event` marks a task turn: the task event that the organization admitted. The organization then checks the session with the task permit rule. */
 export type Command = { op: 'page'; window: unknown } | { op: 'read'; event?: unknown } | { op: 'send'; request: string; prompt: string; after: string | null; acknowledge: string | null; event?: unknown } | { op: 'stop'; request: string }
-type Dispatch = { request: string; prompt: string; deadline_ms: number; recover: string | null; event?: unknown }
+type Dispatch = { request: string; prompt: string; deadline_ms: number; recover: string | null; hedge: NonNullable<Contracts.AgentConfiguration['hedge']>; event?: unknown }
 type Reply = { conversation: unknown; host: unknown; dispatch: Dispatch | null; stop: string | null }
 type Active = { request: string; abort: AbortController; done: Promise<void> }
 
@@ -55,7 +55,7 @@ export async function create(options: create.Options) {
           catch { job.abort.abort() }
         },
         configuration: {
-          ...Turn.configuration(options.configuration, identity.session), ...connection.configuration, scope: identity.session,
+          ...Turn.configuration(options.configuration, identity.session), ...connection.configuration, scope: identity.session, hedge: input.hedge,
         },
         runtime: {
           ...connection.options,

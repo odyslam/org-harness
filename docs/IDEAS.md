@@ -708,7 +708,8 @@ The S1–S5 workstreams and S01–S08 space contracts are separate numbering sys
 
 The [launch trial](#the-first-independent-trial) exposed two risks. The
 [hosted guard](CLOUDFLARE.md#api-admission-and-recovery) now protects the
-last model request and signals cancellation on local refusal. The
+last model request, disables speculative duplicates and signals cancellation
+on local refusal. The
 [turn context](PROMPTS.md#session-continuity) now surfaces reviewed
 procedure metadata and calls for checking prior work against current evidence.
 
