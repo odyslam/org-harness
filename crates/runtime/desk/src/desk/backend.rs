@@ -401,17 +401,7 @@ impl Backend {
     pub async fn sweep(&mut self) -> Result<()> {
         self.recover().await?;
         let mut state = self.desk.load().await?;
-        let changed = state.last_sweep.as_ref().is_none_or(|receipt| {
-            receipt.learning_ran != state.learning_enabled
-                || receipt.attention_ran != state.attention_enabled
-                || receipt.source_revisions
-                    != state
-                        .sources
-                        .iter()
-                        .map(|(id, s)| (id.clone(), s.revision))
-                        .collect()
-        });
-        if changed {
+        if state.needs_sweep() {
             state.sweep(super::now()?)?;
             self.desk.save(&state).await?;
         }

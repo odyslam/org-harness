@@ -28,6 +28,33 @@ pub fn correction_id(
     ])
 }
 
+impl DeskState {
+    pub fn needs_sweep(&self) -> bool {
+        let Some(receipt) = &self.last_sweep else {
+            return true;
+        };
+        if self.learning_enabled != receipt.learning_ran
+            || self.attention_enabled != receipt.attention_ran
+        {
+            return true;
+        }
+        let mut imports = self
+            .sources
+            .values()
+            .filter(|source| source.origin.is_none());
+        if imports.clone().count() != receipt.imported_sources {
+            return true;
+        }
+        imports.any(|source| {
+            let seen = receipt.coverage.get(&source.id);
+            (self.learning_enabled
+                && seen.and_then(|c| c.learning_revision) != Some(source.revision))
+                || (self.attention_enabled
+                    && seen.and_then(|c| c.attention_revision) != Some(source.revision))
+        })
+    }
+}
+
 pub(super) fn sweep(state: &mut DeskState, now: i64) -> Result<(), Error> {
     let mut new_candidates = 0;
     let mut new_attention = 0;
@@ -111,18 +138,31 @@ pub(super) fn sweep(state: &mut DeskState, now: i64) -> Result<(), Error> {
             }
         }
     }
+    let mut coverage = state
+        .last_sweep
+        .take()
+        .map(|receipt| receipt.coverage)
+        .unwrap_or_default();
+    let mut source_revisions = std::collections::BTreeMap::new();
+    let imports = state.sources.values().filter(|s| s.origin.is_none());
+    let imported_sources = imports.clone().count();
+    for source in imports {
+        if state.learning_enabled || state.attention_enabled {
+            source_revisions.insert(source.id.clone(), source.revision);
+            let checked = coverage.entry(source.id.clone()).or_default();
+            if state.learning_enabled {
+                checked.learning_revision = Some(source.revision);
+            }
+            if state.attention_enabled {
+                checked.attention_revision = Some(source.revision);
+            }
+        }
+    }
     state.last_sweep = Some(SweepReceipt {
         completed_at_ms: now,
-        imported_sources: state
-            .sources
-            .values()
-            .filter(|source| source.origin.is_none())
-            .count(),
-        source_revisions: state
-            .sources
-            .iter()
-            .map(|(id, source)| (id.clone(), source.revision))
-            .collect(),
+        imported_sources,
+        source_revisions,
+        coverage,
         learning_ran: state.learning_enabled,
         attention_ran: state.attention_enabled,
         new_candidates,

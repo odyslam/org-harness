@@ -219,11 +219,20 @@ pub struct Endorsement {
     pub reviewed_at_ms: i64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportCoverage {
+    pub learning_revision: Option<u64>,
+    pub attention_revision: Option<u64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SweepReceipt {
     pub completed_at_ms: i64,
     pub imported_sources: usize,
     pub source_revisions: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub coverage: BTreeMap<String, ImportCoverage>,
     pub learning_ran: bool,
     pub attention_ran: bool,
     pub new_candidates: usize,

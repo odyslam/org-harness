@@ -466,6 +466,21 @@ retry. Failed passes do not advance the completed source-revision anchor. Paused
 phases are recorded as paused, not successfully checked. Startup exposes a
 recoverable pass failure instead of preventing API access.
 
+### Import coverage
+
+`snapshot.desk.last_sweep.coverage` stores the last completed
+`learning_revision` and `attention_revision` for each imported source.
+A null or missing checkpoint means there is no verified pass for that phase.
+Pausing one phase keeps its last checkpoint while the other processes edits.
+A failed save leaves both previous checkpoints in place. Removing an import
+clears its checkpoints. Older receipts without phase coverage trigger a new
+pass when an eligible phase is enabled.
+
+`source_revisions` lists only imports processed on the latest pass.
+`imported_sources` counts available imports. Captured conversation turns
+belong to private review and never count as scanned imports. A completed
+import pass says nothing about a live account, a model answer or delivery.
+
 Learning candidate identities include source ID, heading and exact section text.
 Unchanged candidates retain their accepted/dismissed state. Changed content gets
 a new proposal; superseded proposals remain inspectable, but cannot be accepted.

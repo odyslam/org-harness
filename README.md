@@ -542,6 +542,9 @@ Procedure packs are selected by the host rather than inferred from task keywords
 
 ## Historical recall and source evidence
 
+[Import coverage](docs/LOCAL-DESK.md#import-coverage) records the last revision
+checked for learning and attention independently. Pausing one preserves its checkpoint.
+
 Use [`Brain::history_tool`](docs/BRAIN.md#history-composition) for local
 organizational recall. It rechecks membership, filters private sessions by
 member, project and account, and includes permitted space sessions under

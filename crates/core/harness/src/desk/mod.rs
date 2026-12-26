@@ -153,6 +153,10 @@ impl DeskState {
                     ));
                 }
                 self.sources.remove(&id).ok_or(Error::NotFound)?;
+                if let Some(receipt) = &mut self.last_sweep {
+                    receipt.coverage.remove(&id);
+                    receipt.source_revisions.remove(&id);
+                }
                 self.candidates.retain(|_, c| c.source != id);
                 self.attention.retain(|_, a| !matches!(&a.origin, AttentionOrigin::Source { source, .. } if source == &id));
             }

@@ -84,6 +84,111 @@ async fn call(team: &mut Team, principal: &PrincipalId, operation: Value) -> Res
         .await
 }
 
+async fn import_coverage(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
+    use desk::Command;
+    let scope = Scope::new(
+        OrganizationId::new("coverage")?,
+        PrincipalId::new("owner")?,
+        ProjectId::new("private")?,
+    );
+    let account = AccountId::new("imports")?;
+    let bytes = Policy::local()?.workspace_bytes;
+    let store = desk::DeskStore::open(sql.clone(), scope.clone(), account.clone(), bytes).await?;
+    let mut desk = store.load().await?;
+    let import = |id: &str, content: &str| Command::Import {
+        id: id.into(),
+        title: "Notes".into(),
+        content: content.into(),
+    };
+    desk.apply(import("alpha", "- [ ] Review dates"), 1)?;
+    desk.apply(import("beta", "Check requirements"), 1)?;
+    desk.apply(
+        Command::CaptureUserTurn {
+            session: SessionId::new("private")?,
+            request: RequestId::new("one")?,
+            content: "Keep private".into(),
+        },
+        1,
+    )?;
+    desk.sweep(2)?;
+    assert!(!desk.needs_sweep());
+    assert_eq!(desk.last_sweep.as_ref().unwrap().source_revisions.len(), 2);
+    let mut desk = store.save(&desk).await?;
+    desk.apply(
+        Command::Settings {
+            learning_enabled: false,
+            attention_enabled: true,
+        },
+        3,
+    )?;
+    desk.apply(import("alpha", "- [ ] Review prices"), 3)?;
+    desk.sweep(4)?;
+    let mut desk = store.save(&desk).await?;
+    assert!(!desk.needs_sweep());
+    let receipt = desk.last_sweep.as_ref().unwrap();
+    assert_eq!(receipt.coverage.len(), 2);
+    assert_eq!(receipt.coverage["alpha"].learning_revision, Some(1));
+    assert_eq!(receipt.coverage["alpha"].attention_revision, Some(2));
+    assert_eq!(receipt.coverage["beta"].attention_revision, Some(1));
+    let mut stale = desk.clone();
+    desk.apply(
+        Command::Settings {
+            learning_enabled: false,
+            attention_enabled: false,
+        },
+        5,
+    )?;
+    desk.apply(import("alpha", "- [ ] Verify names"), 5)?;
+    desk.sweep(6)?;
+    store.save(&desk).await?;
+    stale.apply(
+        Command::Settings {
+            learning_enabled: true,
+            attention_enabled: true,
+        },
+        7,
+    )?;
+    stale.sweep(8)?;
+    assert!(store.save(&stale).await.is_err());
+    let store = desk::DeskStore::open(sql, scope, account, bytes).await?;
+    let mut resumed = store.load().await?;
+    let receipt = resumed.last_sweep.as_ref().unwrap();
+    assert!(receipt.source_revisions.is_empty());
+    assert_eq!(receipt.coverage["alpha"].learning_revision, Some(1));
+    assert_eq!(receipt.coverage["alpha"].attention_revision, Some(2));
+    resumed.apply(
+        Command::Settings {
+            learning_enabled: true,
+            attention_enabled: false,
+        },
+        9,
+    )?;
+    assert!(resumed.needs_sweep());
+    resumed.sweep(10)?;
+    let receipt = resumed.last_sweep.as_ref().unwrap();
+    assert_eq!(receipt.coverage["alpha"].learning_revision, Some(3));
+    assert_eq!(receipt.coverage["alpha"].attention_revision, Some(2));
+    resumed.apply(Command::RemoveSource { id: "alpha".into() }, 11)?;
+    assert!(
+        !resumed
+            .last_sweep
+            .as_ref()
+            .unwrap()
+            .coverage
+            .contains_key("alpha")
+    );
+    resumed.apply(import("alpha", "Replacement"), 12)?;
+    assert!(resumed.needs_sweep());
+    resumed.sweep(13)?;
+    let mut legacy = serde_json::to_value(&resumed)?;
+    legacy["last_sweep"]
+        .as_object_mut()
+        .unwrap()
+        .remove("coverage");
+    assert!(serde_json::from_value::<desk::DeskState>(legacy)?.needs_sweep());
+    Ok(())
+}
+
 async fn task_quota_contract(sql: Arc<dyn Sql + Send + Sync>) -> Result<()> {
     let mut policy = Policy::local()?;
     policy.scope = Scope::new(
@@ -849,6 +954,7 @@ pub async fn verify(sql: Arc<dyn Sql + Send + Sync>) -> Result<Value> {
     let writer = writer_contract(sql.clone()).await?;
     let alarms = session_alarm_contract(sql.clone()).await?;
     let attempts = task_attempts_contract::verify(sql.clone()).await?;
+    Box::pin(import_coverage(sql.clone())).await?;
     Box::pin(task_quota_contract(sql.clone())).await?;
     Box::pin(missed_schedule_contract(sql.clone())).await?;
     Box::pin(external_event_contract(sql.clone())).await?;
